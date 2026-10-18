@@ -33,14 +33,13 @@ class KeystoreCredentialCipher : CredentialCipher {
 
     private fun key(): SecretKey = synchronized(keyLock) {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        try {
-            (store.getKey(ALIAS, null) as? SecretKey) ?: generateKey()
-        } catch (e: Exception) {
-            // Na nakładkach OEM (HyperOS, OneUI, MagicOS) po zmianie blokady ekranu
-            // lub błędzie sprzętowym: bezpiecznie usuwamy uszkodzony klucz i generujemy nowy.
-            runCatching { store.deleteEntry(ALIAS) }
-            generateKey()
-        }
+        // A transient Keystore failure must never destroy the existing encryption key.
+        // Only a confirmed permanent invalidation permits automatic replacement.
+        loadCredentialKey(
+            read = { store.getKey(ALIAS, null) as? SecretKey },
+            create = ::generateKey,
+            delete = { store.deleteEntry(ALIAS) }
+        )
     }
 
     private val cipher = AesGcmCredentialCipher(::key)
@@ -51,6 +50,16 @@ class KeystoreCredentialCipher : CredentialCipher {
         const val ALIAS = "elektron.calendar.credentials.v1"
         val keyLock = Any()
     }
+}
+
+internal fun loadCredentialKey(read: () -> SecretKey?, create: () -> SecretKey, delete: () -> Unit): SecretKey {
+    val existing = try {
+        read()
+    } catch (e: android.security.keystore.KeyPermanentlyInvalidatedException) {
+        delete()
+        return create()
+    }
+    return existing ?: create()
 }
 
 class AesGcmCredentialCipher(private val keyProvider: () -> SecretKey) : CredentialCipher {

@@ -46,7 +46,8 @@ class EduVulcanWebAuthenticator @Inject constructor(
          * Zbiera wszystkie ciasteczka sesyjne z systemowego CookieManagera dla domeny eduVULCAN.
          */
         fun collectCookiesHeader(domain: String, symbol: String): String {
-            require(EduVulcanWebSecurity.isTrustedUrl("https://uczen.$domain")) { "Nieprawidłowa domena eduVULCAN" }
+            require(EduVulcanWebSecurity.isTrustedDiaryDomain(domain) &&
+                Regex("[A-Za-z0-9_-]+").matches(symbol)) { "Nieprawidłowa domena eduVULCAN" }
             val cm = CookieManager.getInstance()
             runCatching { cm.flush() }
 
@@ -138,7 +139,7 @@ class EduVulcanWebAuthenticator @Inject constructor(
             loginPassword: String
         ): Result<EduVulcanSession> {
             return runCatching {
-                require(EduVulcanWebSecurity.isTrustedUrl("https://uczen.$domain") &&
+                require(EduVulcanWebSecurity.isTrustedDiaryDomain(domain) &&
                     Regex("[A-Za-z0-9_-]+").matches(symbol)) { "Nieprawidłowy adres dziennika eduVULCAN" }
                 val root = JSONObject(contextJson)
                 val arr = root.optJSONArray("uczniowie")

@@ -45,6 +45,7 @@ class VulcanApiClient @Inject constructor(
     private fun accountBaseUrl(account: VulcanAccount): String? {
         val domain = account.domain.ifBlank { "eduvulcan.pl" }
         val symbol = account.symbol.trim()
+        if (!EduVulcanWebSecurity.isTrustedDiaryDomain(domain)) return null
         if (!Regex("[A-Za-z0-9_-]+").matches(symbol)) return null
         val url = "https://uczen.$domain/$symbol"
         return url.takeIf { EduVulcanWebSecurity.isTrustedUrl(it) }
@@ -871,6 +872,10 @@ class VulcanApiClient @Inject constructor(
             return Result.failure(IllegalArgumentException("Token, Symbol i PIN nie mogą być puste"))
         }
 
+        if (!Regex("[A-Za-z0-9_-]+").matches(cleanSymbol)) {
+            return Result.failure(IllegalArgumentException("Nieprawidłowy symbol VULCAN"))
+        }
+
         val keyPair = VulcanCrypto.generateKeyAndCertificate()
 
         val requestBodyJson = JSONObject().apply {
@@ -934,6 +939,9 @@ class VulcanApiClient @Inject constructor(
 
     private fun fetchHebeEvents(account: VulcanAccount): Result<List<SchoolEvent>> {
         val baseRestUrl = account.restUrl.trimEnd('/')
+        if (!EduVulcanWebSecurity.isTrustedApiBase(baseRestUrl)) {
+            return Result.failure(IOException("Nieprawidłowy adres API VULCAN."))
+        }
         val endpoints = listOf(
             "api/mobile/exam/byPupil?pupilId=${account.pupilId}",
             "api/mobile/schedule/exam?pupilId=${account.pupilId}"
@@ -1007,6 +1015,8 @@ class VulcanApiClient @Inject constructor(
         val restUrl = envelopeObj?.optString("RestURL")
             ?.takeIf { it.isNotBlank() }
             ?: "https://uonetplus-uczen.vulcan.net.pl/${input.symbol.trim()}/"
+
+        require(EduVulcanWebSecurity.isTrustedApiBase(restUrl)) { "Nieprawidłowy adres API VULCAN." }
 
         val pupilObj = envelopeObj?.optJSONObject("Pupil")
         val pupilId = pupilObj?.optInt("Id", 0) ?: envelopeObj?.optInt("PupilId", 0) ?: 0

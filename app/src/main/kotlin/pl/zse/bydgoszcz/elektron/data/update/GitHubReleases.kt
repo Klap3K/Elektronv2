@@ -58,7 +58,7 @@ object GitHubReleases {
                 val name = a.optString("name")
                 val url = a.optString("browser_download_url")
                 name.endsWith(".apk", ignoreCase = true) &&
-                    ALLOWED_RELEASE_PAGES.any { base -> url.startsWith("$base/download/") }
+                    ApkDownloadPolicy.isReleaseAsset(url)
             }
         return validApks.firstOrNull { !it.optString("name").contains("debug", ignoreCase = true) }
             ?: validApks.firstOrNull()

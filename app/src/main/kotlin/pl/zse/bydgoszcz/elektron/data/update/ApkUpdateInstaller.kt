@@ -85,6 +85,8 @@ class ApkUpdateInstaller @Inject constructor(
     }
 
     private suspend fun download(update: AppUpdate, url: String): File {
+        if (!ApkDownloadPolicy.isReleaseAsset(url)) throw UpdateException("Nieprawidłowy adres aktualizacji.")
+        ApkDownloadPolicy.checkSize(update.sizeBytes)
         dir.mkdirs()
         dir.listFiles()?.forEach { it.delete() }
         val part = File(dir, "download.part")
@@ -94,6 +96,7 @@ class ApkUpdateInstaller @Inject constructor(
         http.newCall(Request.Builder().url(url).get().build()).execute().use { resp ->
             if (!resp.isSuccessful) throw UpdateException("Serwer GitHuba odpowiedział błędem (HTTP ${resp.code}).")
             val body = resp.body ?: throw UpdateException("Pusta odpowiedź serwera.")
+            ApkDownloadPolicy.checkSize(body.contentLength(), update.sizeBytes)
             val total = body.contentLength().takeIf { it > 0 } ?: update.sizeBytes.takeIf { it > 0 }
             var done = 0L
             var lastPercent = -1
@@ -104,6 +107,7 @@ class ApkUpdateInstaller @Inject constructor(
                         currentCoroutineContext().ensureActive()
                         val n = input.read(buf)
                         if (n < 0) break
+                        ApkDownloadPolicy.checkSize(done + n, update.sizeBytes)
                         out.write(buf, 0, n)
                         digest.update(buf, 0, n)
                         done += n
@@ -116,6 +120,9 @@ class ApkUpdateInstaller @Inject constructor(
                         }
                     }
                 }
+            }
+            if (done == 0L || (update.sizeBytes > 0 && done != update.sizeBytes)) {
+                throw UpdateException("Pobrany plik ma nieprawidłowy rozmiar.")
             }
         }
 

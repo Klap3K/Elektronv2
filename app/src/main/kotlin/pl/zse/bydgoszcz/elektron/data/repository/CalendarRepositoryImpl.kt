@@ -153,6 +153,7 @@ class CalendarRepositoryImpl @Inject constructor(
 
     private suspend fun connectEduVulcanLocked(session: EduVulcanSession): Result<VulcanAccount> = withContext(Dispatchers.IO) {
         val account = session.toVulcanAccount()
+        clearPrivateSchoolData()
         saveEduVulcanSessionToPrefs(session, account)
         // Natychmiastowa synchronizacja sprawdzianów oraz frekwencji
         syncLocked()
@@ -211,6 +212,7 @@ class CalendarRepositoryImpl @Inject constructor(
         val result = vulcanApiClient.register(input)
         result.fold(
             onSuccess = { account ->
+                clearPrivateSchoolData()
                 store.edit { prefs ->
                     prefs.remove(Keys.EDU_STUDENT_KEY)
                     prefs.remove(Keys.EDU_DOMAIN)
@@ -271,8 +273,8 @@ class CalendarRepositoryImpl @Inject constructor(
             }
 
             // 3. Wyczyszczenie danych z bazy Room
-            attendanceDao.clear()
-            gradeDao.replaceAll(gradeDao.getAll().filter { it.id.startsWith("manual_") })
+            // Logout must remove private events even if the remaining ICS feed is offline.
+            clearPrivateSchoolData()
 
             // 4. Wyczyszczenie ciasteczek i pamięci podręcznej WebView na wątku głównym
             withContext(Dispatchers.Main) {
@@ -296,6 +298,12 @@ class CalendarRepositoryImpl @Inject constructor(
     }
 
     override val lastSyncEpochSeconds: Flow<Long?> = store.data.map { it[Keys.LAST_SYNC_EPOCH] }.distinctUntilChanged()
+
+    private suspend fun clearPrivateSchoolData() {
+        schoolEventDao.clearVulcanEvents()
+        attendanceDao.clear()
+        gradeDao.replaceAll(gradeDao.getAll().filter { it.id.startsWith("manual_") })
+    }
 
     override val lastSyncError: Flow<String?> = store.data.map { it[Keys.LAST_SYNC_ERROR] }.distinctUntilChanged()
 

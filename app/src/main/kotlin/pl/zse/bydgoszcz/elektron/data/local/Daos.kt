@@ -255,6 +255,9 @@ interface SchoolEventDao {
     @Query("DELETE FROM school_events")
     suspend fun clear()
 
+    @Query("DELETE FROM school_events WHERE id GLOB 'vulcan_*' OR id GLOB 'notif_eduvulcan_*'")
+    suspend fun clearVulcanEvents()
+
     @Transaction
     suspend fun replaceAll(items: List<SchoolEventEntity>) {
         clear()
