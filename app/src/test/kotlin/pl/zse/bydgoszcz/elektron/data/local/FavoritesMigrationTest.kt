@@ -44,6 +44,9 @@ class FavoritesMigrationTest {
                 old.version = version
             }
             val upgraded = Room.databaseBuilder(ctx, AppDatabase::class.java, name)
+                // sqlite4java (Robolectric on Windows) cannot reliably reopen WAL databases.
+                // These tests validate schema/data migration, independently of journal mode.
+                .setJournalMode(androidx.room.RoomDatabase.JournalMode.TRUNCATE)
                 .allowMainThreadQueries().addMigrations(*DatabaseMigrations.ALL).build()
             try {
                 val article = upgraded.announcementDao().getById("saved")!!

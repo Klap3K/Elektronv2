@@ -28,6 +28,22 @@ object EduVulcanWebSecurity {
             domains.any { url.host == it || url.host.endsWith(".$it") }
     }
 
+    /** Domain is a hostname component, never a URL/path supplied by JavaScript. */
+    fun isTrustedDiaryDomain(domain: String): Boolean =
+        Regex("[A-Za-z0-9.-]+").matches(domain) && isTrustedUrl("https://uczen.$domain")
+
+    fun isTrustedContext(origin: String, domain: String, symbol: String): Boolean {
+        val source = origin.toHttpUrlOrNull() ?: return false
+        return isTrustedUrl(origin) && isTrustedDiaryDomain(domain) &&
+            source.host.equals("uczen.$domain", ignoreCase = true) &&
+            Regex("[A-Za-z0-9_-]+").matches(symbol)
+    }
+
+    fun isTrustedApiBase(value: String): Boolean {
+        val url = value.toHttpUrlOrNull() ?: return false
+        return isTrustedUrl(value) && url.query == null && url.fragment == null
+    }
+
     fun installBridge(view: WebView, bridge: EduVulcanBridge) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             bridge.onLoginError("Zaktualizuj Android System WebView, aby bezpiecznie zalogować się do eduVULCAN.")
@@ -44,7 +60,7 @@ object EduVulcanWebSecurity {
                         "onLoginError" -> bridge.onLoginError(args?.optString(0).orEmpty())
                         "onContextSuccess" -> {
                             val domain = args?.optString(0).orEmpty()
-                            if (isTrustedUrl("https://uczen.$domain")) {
+                            if (isTrustedContext(origin.toString(), domain, args?.optString(1).orEmpty())) {
                                 bridge.onContextSuccess(domain, args?.optString(1).orEmpty(), args?.optString(2).orEmpty())
                             }
                         }
