@@ -29,7 +29,9 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Grade
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -81,6 +83,7 @@ fun GradesDialog(
     val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val vulcanAccount by viewModel.vulcanAccount.collectAsStateWithLifecycle()
+    val needsEduVulcanReauth by viewModel.needsEduVulcanReauth.collectAsStateWithLifecycle()
 
     var showEduVulcanLogin by remember { mutableStateOf(false) }
     var showAddGradeDialog by remember { mutableStateOf(false) }
@@ -148,12 +151,20 @@ fun GradesDialog(
                             )
                             Text(
                                 text = if (vulcanAccount != null) {
-                                    "Połączono z eduVULCAN (${vulcanAccount!!.pupilName})"
+                                    if (needsEduVulcanReauth) {
+                                        "Sesja eduVULCAN wygasĹ‚a (${vulcanAccount!!.pupilName})"
+                                    } else {
+                                        "PoĹ‚Ä…czono z eduVULCAN (${vulcanAccount!!.pupilName})"
+                                    }
                                 } else {
-                                    "Importuj z eduVULCAN lub dodaj własne oceny"
+                                    "Importuj z eduVULCAN lub dodaj wĹ‚asne oceny"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (vulcanAccount != null && needsEduVulcanReauth) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
                             )
                         }
                     }
@@ -247,32 +258,50 @@ fun GradesDialog(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Button(
-                                onClick = {
-                                    if (vulcanAccount != null) {
-                                        viewModel.importFromEduVulcan()
-                                    } else {
-                                        showEduVulcanLogin = true
-                                    }
-                                },
-                                enabled = !isSyncing,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                if (isSyncing) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.onPrimary
+                            if (vulcanAccount != null && needsEduVulcanReauth) {
+                                Button(
+                                    onClick = { showEduVulcanLogin = true },
+                                    modifier = Modifier.weight(1f),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.error
                                     )
-                                } else {
-                                    Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                ) {
+                                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = "Zaloguj ponownie",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = if (vulcanAccount != null) "Importuj z eduVULCAN" else "Zaloguj i importuj",
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                            } else {
+                                Button(
+                                    onClick = {
+                                        if (vulcanAccount != null) {
+                                            viewModel.importFromEduVulcan()
+                                        } else {
+                                            showEduVulcanLogin = true
+                                        }
+                                    },
+                                    enabled = !isSyncing,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    if (isSyncing) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                    } else {
+                                        Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    }
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = if (vulcanAccount != null) "Importuj z eduVULCAN" else "Zaloguj i importuj",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
 
                             OutlinedButton(
