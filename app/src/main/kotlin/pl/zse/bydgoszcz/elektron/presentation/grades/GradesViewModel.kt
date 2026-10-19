@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import pl.zse.bydgoszcz.elektron.data.remote.vulcan.EduVulcanSessionExpiredException
 import pl.zse.bydgoszcz.elektron.domain.model.EduVulcanSession
 import pl.zse.bydgoszcz.elektron.domain.model.GradeCalculator
 import pl.zse.bydgoszcz.elektron.domain.model.StudentGrade
@@ -35,6 +36,9 @@ class GradesViewModel @Inject constructor(
 
     private val _isSyncing = MutableStateFlow(false)
     val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
+
+    private val _needsEduVulcanReauth = MutableStateFlow(false)
+    val needsEduVulcanReauth: StateFlow<Boolean> = _needsEduVulcanReauth.asStateFlow()
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
@@ -131,16 +135,27 @@ class GradesViewModel @Inject constructor(
                 // Pełna synchronizacja w CalendarRepository odświeża zarówno sesję, oceny, jak i sprawdziany/prace klasowe/frekwencję
                 val fullSync = calendarRepository.sync()
                 if (fullSync.isSuccess) {
+                    _needsEduVulcanReauth.value = false
                     val totalNow = gradeRepository.grades.first().count { g -> g.value.isNotBlank() }
                     _statusMessage.value = "Zaimportowano $totalNow ocen oraz zsynchronizowano sprawdziany z eduVULCAN."
                 } else {
+                    val fullErr = fullSync.exceptionOrNull()
+                    if (fullErr is EduVulcanSessionExpiredException) {
+                        _needsEduVulcanReauth.value = true
+                        _statusMessage.value = fullErr.localizedMessage ?: "Sesja eduVULCAN wygasła. Zaloguj się ponownie."
+                        return@launch
+                    }
                     val res = gradeRepository.syncFromEduVulcan(account)
                     res.fold(
                         onSuccess = { count ->
+                            _needsEduVulcanReauth.value = false
                             _statusMessage.value = "Zaimportowano $count ocen z dziennika eduVULCAN."
                         },
-                        onFailure = {
-                            _statusMessage.value = it.localizedMessage ?: "Błąd importu ocen z eduVULCAN"
+                        onFailure = { err ->
+                            if (err is EduVulcanSessionExpiredException || err.message?.contains("sesja", ignoreCase = true) == true) {
+                                _needsEduVulcanReauth.value = true
+                            }
+                            _statusMessage.value = err.localizedMessage ?: "Błąd importu ocen z eduVULCAN"
                         }
                     )
                 }
@@ -157,9 +172,13 @@ class GradesViewModel @Inject constructor(
             _statusMessage.value = "Pobieranie ocen z eduVULCAN..."
             try {
                 calendarRepository.connectEduVulcan(session)
+                _needsEduVulcanReauth.value = false
                 val totalNow = gradeRepository.grades.first().count { it.value.isNotBlank() }
                 _statusMessage.value = "Połączono z eduVULCAN i zaimportowano oceny ($totalNow)."
             } catch (e: Exception) {
+                if (e is EduVulcanSessionExpiredException) {
+                    _needsEduVulcanReauth.value = true
+                }
                 _statusMessage.value = e.localizedMessage ?: "Błąd podczas importu ocen"
             } finally {
                 _isSyncing.value = false

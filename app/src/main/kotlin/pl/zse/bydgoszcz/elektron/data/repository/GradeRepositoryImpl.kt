@@ -8,17 +8,21 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import pl.zse.bydgoszcz.elektron.data.local.GradeDao
 import pl.zse.bydgoszcz.elektron.data.local.GradeEntity
+import pl.zse.bydgoszcz.elektron.data.remote.vulcan.EduVulcanSessionExpiredException
 import pl.zse.bydgoszcz.elektron.data.remote.vulcan.VulcanApiClient
 import pl.zse.bydgoszcz.elektron.domain.model.StudentGrade
 import pl.zse.bydgoszcz.elektron.domain.model.VulcanAccount
+import pl.zse.bydgoszcz.elektron.domain.repository.CalendarRepository
 import pl.zse.bydgoszcz.elektron.domain.repository.GradeRepository
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 
 @Singleton
 class GradeRepositoryImpl @Inject constructor(
     private val dao: GradeDao,
-    private val vulcanApiClient: VulcanApiClient
+    private val vulcanApiClient: VulcanApiClient,
+    private val calendarRepositoryProvider: Provider<CalendarRepository>
 ) : GradeRepository {
 
     override val grades: Flow<List<StudentGrade>> = dao.observeAll()
@@ -27,7 +31,22 @@ class GradeRepositoryImpl @Inject constructor(
         .flowOn(Dispatchers.Default)
 
     override suspend fun syncFromEduVulcan(account: VulcanAccount): Result<Int> = withContext(Dispatchers.IO) {
-        val res = vulcanApiClient.fetchEduVulcanGrades(account)
+        var effectiveAccount = account
+        var res = vulcanApiClient.fetchEduVulcanGrades(effectiveAccount)
+
+        if (res.isFailure && res.exceptionOrNull() is EduVulcanSessionExpiredException) {
+            val refreshed = calendarRepositoryProvider.get().refreshEduVulcanSession()
+            if (refreshed.isSuccess) {
+                effectiveAccount = refreshed.getOrThrow()
+                res = vulcanApiClient.fetchEduVulcanGrades(effectiveAccount)
+            } else {
+                return@withContext Result.failure(
+                    refreshed.exceptionOrNull()
+                        ?: EduVulcanSessionExpiredException("Sesja eduVULCAN wygasła – wymagane ponowne logowanie.")
+                )
+            }
+        }
+
         res.map { remoteGrades ->
             val manualGrades = dao.getAll().filter { it.id.startsWith("manual_") }
             val entities = (remoteGrades.map { it.toEntity() } + manualGrades).distinctBy { it.id }

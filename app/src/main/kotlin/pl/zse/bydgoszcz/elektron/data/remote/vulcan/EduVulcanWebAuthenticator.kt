@@ -1,4 +1,4 @@
-package pl.zse.bydgoszcz.elektron.data.remote.vulcan
+﻿package pl.zse.bydgoszcz.elektron.data.remote.vulcan
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -170,7 +170,7 @@ class EduVulcanWebAuthenticator @Inject constructor(
                 }
 
                 val pupilName = u.optString("uczen").ifBlank { u.optString("Uczen") }.trim().ifBlank { "Uczeń" }
-                val idDziennik = u.optInt("idDziennik", u.optString("idDziennik").toIntOrNull() ?: 0)
+                val idDziennik = listOf("idDziennik", "IdDziennik", "idDziennikUcznia", "IdDziennikUcznia").firstNotNullOfOrNull { kName -> if (u.has(kName)) { val num = u.optInt(kName, 0); if (num > 0) num else u.optString(kName).toIntOrNull()?.takeIf { it > 0 } } else null } ?: 0
                 val schoolName = u.optString("jednostka").ifBlank { u.optString("Jednostka") }.trim().ifBlank { symbol }
                 val className = u.optString("oddzial").ifBlank { u.optString("Oddzial") }.trim()
 
