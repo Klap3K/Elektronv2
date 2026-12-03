@@ -3,10 +3,13 @@ package pl.zse.bydgoszcz.elektron.presentation.common
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -15,12 +18,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
@@ -30,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -68,7 +74,7 @@ fun Modifier.pressable(enabled: Boolean = true, onClickLabel: String? = null, on
             onLongClick = onLongClick, onLongClickLabel = onLongClickLabel)
 }
 
-/** Karta z domyślnym tłem powierzchni (biała / #1C1C1E), bez cienia. */
+/** Karta z domyślnym tłem powierzchni oraz subtelną nowoczesną obwódką hairline. */
 @Composable
 fun ElektronCard(
     modifier: Modifier = Modifier,
@@ -78,39 +84,64 @@ fun ElektronCard(
     onClickLabel: String? = null,
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
+    border: BorderStroke? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val resolvedBorder = border ?: when (containerColor) {
+        scheme.surfaceContainerHighest,
+        scheme.surfaceContainerHigh,
+        scheme.surfaceContainerLow,
+        scheme.surfaceVariant -> BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.7f))
+        scheme.primaryContainer -> BorderStroke(1.dp, scheme.primary.copy(alpha = 0.18f))
+        scheme.tertiaryContainer -> BorderStroke(1.dp, scheme.tertiary.copy(alpha = 0.22f))
+        scheme.errorContainer -> BorderStroke(1.dp, scheme.error.copy(alpha = 0.22f))
+        else -> null
+    }
     Card(
         modifier = modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.pressable(onClickLabel = onClickLabel, onClick = onClick, onLongClick = onLongClick, onLongClickLabel = onLongClickLabel) else Modifier),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = containerColor),
+        border = resolvedBorder,
         content = content
     )
 }
 
-/** Nagłówek sekcji na ekranach list (ikona w kolorze akcentu + pogrubiony tytuł). */
+/** Nagłówek sekcji na ekranach list (ikona w miękkiej plakietce + wyrazisty tytuł). */
 @Composable
 fun SectionTitle(title: String, icon: ImageVector? = null, modifier: Modifier = Modifier) {
     Row(
         // Odstęp od karty pod spodem daje lista (spacedBy) - dawniej dodatkowe 8 dp robiło przerwę
         // między nagłówkiem a jego kartą większą niż między kartami.
-        modifier.fillMaxWidth().padding(start = 4.dp, top = 16.dp)
+        modifier.fillMaxWidth().padding(start = 2.dp, top = 16.dp)
             .semantics(mergeDescendants = true) { heading() },
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Spacer(Modifier.width(10.dp))
         }
         Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
     }
 }
 
 /**
- * Grupowana sekcja w stylu Ustawień iOS: nagłówek (z ikoną w kolorze akcentu) NAD kartą,
+ * Grupowana sekcja w stylu nowoczesnego panelu ustawień: nagłówek z plakietką NAD kartą,
  * zawartość w karcie, opcjonalna stopka pod kartą.
  */
 @Composable
@@ -123,14 +154,32 @@ fun GroupedSection(
     Column(Modifier.fillMaxWidth()) {
         if (title != null) {
             Row(
-                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).semantics(mergeDescendants = true) { heading() },
+                Modifier.padding(start = 12.dp, end = 16.dp, bottom = 8.dp).semantics(mergeDescendants = true) { heading() },
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (icon != null) {
-                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                    Box(
+                        Modifier
+                            .size(24.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            icon,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                     Spacer(Modifier.width(8.dp))
                 }
-                Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
         ElektronCard {
@@ -141,14 +190,14 @@ fun GroupedSection(
                 footer,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)
+                modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp)
             )
         }
     }
 }
 
 /**
- * Duży tytuł jak w iOS — zwija się do małego paska przy przewijaniu.
+ * Duży tytuł jak w nowoczesnym panelu — zwija się do kompaktowego paska przy przewijaniu.
  * Ekran musi podpiąć scrollBehavior.nestedScrollConnection do Scaffolda.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -159,12 +208,18 @@ fun LargeTitleBar(
     actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}
 ) {
     LargeTopAppBar(
-        title = { Text(title, modifier = Modifier.semantics { heading() }) },
+        title = {
+            Text(
+                title,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.semantics { heading() }
+            )
+        },
         actions = actions,
         scrollBehavior = scrollBehavior,
         colors = TopAppBarDefaults.largeTopAppBarColors(
             containerColor = MaterialTheme.colorScheme.background,
-            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.96f)
         )
     )
 }

@@ -5,8 +5,12 @@ import pl.zse.bydgoszcz.elektron.presentation.common.revealWhen
 import pl.zse.bydgoszcz.elektron.presentation.common.UpdateActions
 import pl.zse.bydgoszcz.elektron.presentation.common.LocalPersonalization
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +26,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.HourglassTop
 import java.util.Locale
@@ -29,9 +34,16 @@ import pl.zse.bydgoszcz.elektron.domain.model.CountdownSettings
 import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.FreeBreakfast
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.MeetingRoom
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -59,7 +71,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -478,95 +493,172 @@ private fun WarningNote(text: String) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NextLessonCard(state: DashboardViewModel.State, onClick: () -> Unit) {
     val lesson = state.nextLesson
     val sub = lesson?.substitution
-    val container = if (sub != null) MaterialTheme.colorScheme.tertiaryContainer
-        else MaterialTheme.colorScheme.primaryContainer
-    val onContainer = if (sub != null) MaterialTheme.colorScheme.onTertiaryContainer
-        else MaterialTheme.colorScheme.onPrimaryContainer
-    ElektronCard(containerColor = container, modifier = Modifier.animateContentSize(), onClick = onClick) {
-        Column(Modifier.padding(18.dp)) {
+    val scheme = MaterialTheme.colorScheme
+    val container = if (sub != null) scheme.tertiaryContainer else scheme.primaryContainer
+    val containerEnd = if (sub != null) lerp(container, scheme.tertiary, 0.14f) else lerp(container, scheme.primary, 0.14f)
+    val onContainer = if (sub != null) scheme.onTertiaryContainer else scheme.onPrimaryContainer
+    val borderColor = if (sub != null) scheme.tertiary.copy(alpha = 0.28f) else scheme.primary.copy(alpha = 0.25f)
+
+    ElektronCard(
+        containerColor = container,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = Modifier.animateContentSize(),
+        onClick = onClick
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(Brush.linearGradient(listOf(container, containerEnd)))
+                .padding(18.dp)
+        ) {
             if (lesson == null) {
-                Text("Brak nadchodzących lekcji", style = MaterialTheme.typography.bodyLarge,
-                    color = onContainer)
+                Text(
+                    "Brak nadchodzących lekcji",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = onContainer
+                )
             } else {
                 Row(verticalAlignment = Alignment.Top) {
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
                         val personal = LocalPersonalization.current
                         val subjectName = lesson.groups.mapNotNull { g -> personal.subjectName(g.subject) }
                             .distinct().joinToString(" / ").ifBlank { null }
                         if (sub != null) {
-                            // Zastępstwo: na pierwszym planie informacja szkoły, a bez niej nauczyciel zastępujący; potem sala i uwagi.
-                            Text(SubstitutionDisplay.headline(sub, infoFirst = true), style = MaterialTheme.typography.headlineSmall,
-                                color = onContainer, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Spacer(Modifier.height(4.dp))
-                            Text(listOfNotNull("${lesson.timeFrom}–${lesson.timeTo}", SubstitutionDisplay.place(sub, infoFirst = true)).joinToString(" · "),
-                                style = MaterialTheme.typography.bodyLarge, color = onContainer)
-                            Text("Za: " + listOfNotNull(subjectName, sub.originalTeacher).joinToString(" · "),
-                                style = MaterialTheme.typography.bodyMedium, color = onContainer.copy(alpha = 0.8f))
+                            Text(
+                                SubstitutionDisplay.headline(sub, infoFirst = true),
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = onContainer,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                HeroMetaPill(Icons.Filled.Schedule, "${lesson.timeFrom}–${lesson.timeTo}", onContainer)
+                                SubstitutionDisplay.place(sub, infoFirst = true)?.let { place ->
+                                    HeroMetaPill(Icons.Outlined.MeetingRoom, place, onContainer)
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "Za: " + listOfNotNull(subjectName, sub.originalTeacher).joinToString(" · "),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = onContainer.copy(alpha = 0.82f)
+                            )
                             SubstitutionDisplay.notes(sub)?.let {
-                                Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
-                                    color = onContainer)
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = onContainer
+                                )
                             }
                         } else {
-                            Text(subjectName ?: "Lekcja", style = MaterialTheme.typography.headlineSmall,
-                                color = onContainer, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                subjectName ?: "Lekcja",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = onContainer,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(10.dp))
                             val room = lesson.groups.firstOrNull()?.room ?: "—"
-                            Text("${lesson.timeFrom}–${lesson.timeTo} · sala $room",
-                                style = MaterialTheme.typography.bodyLarge, color = onContainer)
                             val teacher = lesson.groups.firstOrNull()?.teacherFullName
                                 ?: lesson.groups.firstOrNull()?.teacherCode
-                            teacher?.let {
-                                Text(it, style = MaterialTheme.typography.bodyMedium,
-                                    color = onContainer.copy(alpha = 0.8f))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                HeroMetaPill(Icons.Filled.Schedule, "${lesson.timeFrom}–${lesson.timeTo}", onContainer)
+                                HeroMetaPill(Icons.Outlined.MeetingRoom, "sala $room", onContainer)
+                                teacher?.let { HeroMetaPill(Icons.Outlined.Person, it, onContainer) }
                             }
                         }
                     }
                     LessonNumberBadge(lesson.number, onContainer)
                 }
                 if (state.lessonProgress != null && state.minutesLeft != null) {
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(14.dp))
                     LinearProgressIndicator(
                         progress = { state.lessonProgress },
-                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                        modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
                         color = onContainer,
-                        trackColor = onContainer.copy(alpha = 0.15f),
+                        trackColor = onContainer.copy(alpha = 0.16f),
                         drawStopIndicator = {}
                     )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        if (state.nextLessonStatus == DashboardViewModel.LessonStatus.Break) "Lekcja za ${state.minutesLeft} min"
-                        else "Zostało ${state.minutesLeft} min",
-                        style = MaterialTheme.typography.labelLarge, color = onContainer
-                    )
-                }
-                state.countdownMinutes?.let { mins ->
-                    Spacer(Modifier.height(12.dp))
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = onContainer.copy(alpha = 0.12f)
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Za $mins min",
-                            Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                            style = MaterialTheme.typography.labelLarge, color = onContainer)
+                        Text(
+                            if (state.nextLessonStatus == DashboardViewModel.LessonStatus.Break) "Lekcja za ${state.minutesLeft} min"
+                            else "Zostało ${state.minutesLeft} min",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = onContainer
+                        )
+                        state.countdownMinutes?.let { mins ->
+                            Text(
+                                "Za $mins min",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = onContainer.copy(alpha = 0.8f)
+                            )
+                        }
+                    }
+                } else {
+                    state.countdownMinutes?.let { mins ->
+                        Spacer(Modifier.height(12.dp))
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = onContainer.copy(alpha = 0.12f)
+                        ) {
+                            Text(
+                                "Za $mins min",
+                                Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = onContainer
+                            )
+                        }
                     }
                 }
                 if (state.autoDndActive) {
                     Spacer(Modifier.height(10.dp))
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = onContainer.copy(alpha = 0.15f)
+                        shape = RoundedCornerShape(10.dp),
+                        color = onContainer.copy(alpha = 0.14f)
                     ) {
-                        Text(
-                            "🔕 Auto DND wycisza telefon",
-                            Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = onContainer
-                        )
+                        Row(
+                            Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                Icons.Filled.NotificationsOff,
+                                contentDescription = null,
+                                tint = onContainer,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                "Auto DND wycisza telefon",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = onContainer
+                            )
+                        }
                     }
                 }
             }
@@ -575,10 +667,56 @@ private fun NextLessonCard(state: DashboardViewModel.State, onClick: () -> Unit)
 }
 
 @Composable
-private fun LessonNumberBadge(number: Int, color: androidx.compose.ui.graphics.Color) {
-    Surface(shape = RoundedCornerShape(12.dp), color = color.copy(alpha = 0.12f)) {
-        Text("$number", Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = color)
+private fun HeroMetaPill(icon: ImageVector, text: String, tint: Color) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = tint.copy(alpha = 0.11f)
+    ) {
+        Row(
+            Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = tint.copy(alpha = 0.85f), modifier = Modifier.size(14.dp))
+            Text(
+                text,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = tint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun CardIconBadge(icon: ImageVector, tint: Color, bgAlpha: Float = 0.14f) {
+    Box(
+        Modifier
+            .size(30.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(tint.copy(alpha = bgAlpha)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(17.dp))
+    }
+}
+
+@Composable
+private fun LessonNumberBadge(number: Int, color: Color) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = color.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, color.copy(alpha = 0.18f))
+    ) {
+        Text(
+            "$number",
+            Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.ExtraBold,
+            color = color
+        )
     }
 }
 
@@ -712,25 +850,36 @@ private fun UpcomingEventsCard(
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val evColor = if (ev.type == pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType.EXAM) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                    val icon = if (ev.type == pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType.EXAM) "📝" else if (ev.type == pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType.QUIZ) "📄" else "📌"
+                    val evColor = when (ev.type) {
+                        pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType.EXAM -> MaterialTheme.colorScheme.error
+                        pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType.QUIZ -> MaterialTheme.colorScheme.tertiary
+                        else -> MaterialTheme.colorScheme.primary
+                    }
 
                     Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "$icon ${ev.badgeLabel()}",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = evColor
-                            )
-                            Spacer(Modifier.width(8.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(7.dp),
+                                color = evColor.copy(alpha = 0.12f)
+                            ) {
+                                Text(
+                                    ev.badgeLabel(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = evColor,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
                             Text(
                                 dayLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Spacer(Modifier.height(2.dp))
+                        Spacer(Modifier.height(4.dp))
                         Text(
                             ev.subject?.takeIf { it.isNotBlank() } ?: ev.title,
                             style = MaterialTheme.typography.bodyMedium,
@@ -794,24 +943,29 @@ private fun DutyCard(
     onConfigure: () -> Unit
 ) {
     val isToday = duty.isDutyToday
-    val containerBg = if (isToday) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceVariant
-    val contentColor = if (isToday) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    val containerBg = if (isToday) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest
+    val contentColor = if (isToday) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurface
+    val badgeTint = if (isToday) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.primary
 
     ElektronCard(containerColor = containerBg) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    if (isToday) "🧹 Dzisiaj jesteś dyżurnym!" else "🧹 Dyżurny klasowy",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = contentColor
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    CardIconBadge(Icons.Outlined.CleaningServices, badgeTint)
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        if (isToday) "Dzisiaj jesteś dyżurnym!" else "Dyżurny klasowy",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = contentColor
+                    )
+                }
                 TextButton(onClick = onConfigure) {
-                    Text(if (duty.studentNumber == null) "Ustaw numer" else "Zmień #${duty.studentNumber}")
+                    Text(if (duty.studentNumber == null) "Ustaw numer" else "#${duty.studentNumber}")
                 }
             }
 
@@ -873,58 +1027,64 @@ private fun AttendanceGuardianCard(
     val isAnyCritical = atRiskCount > 0 || bal.isCritical
     val color = when {
         isAnyCritical -> MaterialTheme.colorScheme.error
-        bal.isBelowTarget -> Color(0xFFF57C00)
-        else -> Color(0xFF2E7D32)
+        bal.isBelowTarget -> Color(0xFFD97706)
+        else -> Color(0xFF16A34A)
     }
 
     ElektronCard(
         containerColor = if (isAnyCritical) {
-            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
+            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
         } else {
-            MaterialTheme.colorScheme.surfaceVariant
+            MaterialTheme.colorScheme.surfaceContainerHighest
         },
+        border = BorderStroke(
+            1.dp,
+            if (isAnyCritical) MaterialTheme.colorScheme.error.copy(alpha = 0.28f)
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+        ),
         onClick = onClick
     ) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Filled.Shield,
-                        contentDescription = null,
-                        tint = color,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
+                    CardIconBadge(Icons.Filled.Shield, color)
+                    Spacer(Modifier.width(10.dp))
                     Text(
                         "Strażnik Frekwencji",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
                 }
-                Text(
-                    String.format(java.util.Locale.US, "%.1f%%", pct),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = color
-                )
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = color.copy(alpha = 0.13f)
+                ) {
+                    Text(
+                        String.format(java.util.Locale.US, "%.1f%%", pct),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = color,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             LinearProgressIndicator(
                 progress = { (pct / 100f).coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().height(6.dp),
+                modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
                 color = color,
-                trackColor = color.copy(alpha = 0.2f),
+                trackColor = color.copy(alpha = 0.16f),
                 drawStopIndicator = {}
             )
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             val balanceText = when {
-                atRiskCount > 0 -> "⚠️ Zagrożone przedmioty: $atRiskCount (<50%)"
+                atRiskCount > 0 -> "Zagrożone przedmioty: $atRiskCount (<50%)"
                 bal.isBelowTarget -> "Do ${targetPercent}%: +${bal.recoveryNeededToTarget} h (zapas: ${bal.maxMissableTo50} h)"
                 else -> "Zapas do ${targetPercent}%: ${bal.maxMissableToTarget} h (do 50%: ${bal.maxMissableTo50} h)"
             }
@@ -933,22 +1093,44 @@ private fun AttendanceGuardianCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    balanceText,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = if (atRiskCount > 0) FontWeight.Bold else FontWeight.Medium,
-                    color = when {
-                        atRiskCount > 0 -> MaterialTheme.colorScheme.error
-                        bal.isBelowTarget -> Color(0xFFF57C00)
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                ) {
+                    if (atRiskCount > 0) {
+                        Icon(
+                            Icons.Filled.Warning,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(14.dp)
+                        )
                     }
-                )
-                Text(
-                    "Szczegóły ›",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold
-                )
+                    Text(
+                        balanceText,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = if (atRiskCount > 0) FontWeight.Bold else FontWeight.Medium,
+                        color = when {
+                            atRiskCount > 0 -> MaterialTheme.colorScheme.error
+                            bal.isBelowTarget -> Color(0xFFD97706)
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Szczegóły",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
     }
@@ -962,10 +1144,10 @@ private fun GradesSummaryCard(
     onClick: () -> Unit
 ) {
     ElektronCard(
-        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         onClick = onClick
     ) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -975,16 +1157,23 @@ private fun GradesSummaryCard(
                     modifier = Modifier.weight(1f).padding(end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    CardIconBadge(Icons.Outlined.School, MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(10.dp))
                     Text(
-                        text = "🎓 Oceny",
+                        text = "Oceny",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )
                 }
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (overallAverage != null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (overallAverage != null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(
+                        1.dp,
+                        if (overallAverage != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                        else MaterialTheme.colorScheme.outlineVariant
+                    )
                 ) {
                     Text(
                         text = overallAverage?.let { String.format(java.util.Locale.US, "Średnia %.2f", it) } ?: "Importuj",
@@ -998,7 +1187,7 @@ private fun GradesSummaryCard(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1015,14 +1204,22 @@ private fun GradesSummaryCard(
                     modifier = Modifier.weight(1f).padding(end = 8.dp),
                     maxLines = 1
                 )
-                Text(
-                    "Szczegóły ›",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    softWrap = false
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Szczegóły",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
     }
@@ -1035,26 +1232,38 @@ private fun TodayActivitiesCard(
     onOpenTimetable: () -> Unit
 ) {
     ElektronCard(
-        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         onClick = onOpenTimetable
     ) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    "Twoje plany na dziś (${activities.size})",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    "Plan lekcji ›",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CardIconBadge(Icons.Outlined.TaskAlt, MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "Plany na dziś (${activities.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Plan",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
 
             Spacer(Modifier.height(6.dp))
@@ -1161,17 +1370,18 @@ private fun CountdownCard(
         ) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.primaryContainer
+                color = MaterialTheme.colorScheme.primaryContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
             ) {
                 Box(
-                    modifier = Modifier.size(54.dp),
+                    modifier = Modifier.size(52.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         Icons.Filled.HourglassTop,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(26.dp)
                     )
                 }
             }
@@ -1188,7 +1398,7 @@ private fun CountdownCard(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        if (totalDays > 0) "za ${CountdownSettings.formatDays(totalDays)}" else "Dziś! 🎉",
+                        if (totalDays > 0) "za ${CountdownSettings.formatDays(totalDays)}" else "Dziś!",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary

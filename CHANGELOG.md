@@ -4,7 +4,16 @@ Wszystkie istotne zmiany w Elektron-Vulcan. Format oparty na
 [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numeracja wersji zgodna z
 [SemVer](https://semver.org/lang/pl/). W nawiasie `versionCode` z Androida.
 
-**Aktualna wersja stabilna: [2.1.4] (build 51)** • [Pobierz Elektron-Vulcan.apk (v2.1.4)](https://github.com/Klap3K/Elektronv2/releases/download/v2.1.4/Elektron-Vulcan.apk)
+**Aktualna wersja stabilna: [2.1.5] (build 52)** • [Pobierz Elektron-Vulcan.apk (v2.1.5)](https://github.com/Klap3K/Elektronv2/releases/download/v2.1.5/Elektron-Vulcan.apk)
+
+## [2.1.5] - 2026-12-03 (52)
+
+Szczegóły: [release-notes/2.1.5.md](release-notes/2.1.5.md).
+
+- **Nowe, minimalistyczne logo i ikony systemu Android:**
+  - Czysty monochromatyczny sygnet atomu dla ikony domyślnej, wariantu ciemnego, ikony tematycznej Androida 13+, paska stanu i ekranu startowego.
+- **Nowoczesne odświeżenie UI aplikacji:**
+  - Odświeżona paleta kolorów, typografia, obwódki kart hairline, kapsułkowy pasek nawigacji, ulepszony hero widget najbliższej lekcji, czyste plakietki ikon zamiast surowych emoji na ekranie głównym i w planie lekcji.
 
 ## [2.1.4] - 2026-12-03 (51)
 

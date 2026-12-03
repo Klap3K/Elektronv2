@@ -15,75 +15,78 @@ import androidx.compose.ui.graphics.Color
 object ElektronColors {
     val Brand = Color(0xFF00B6DD)
 
-    // iOS: pomarańcz (systemOrange) — wyróżnienie zastępstw.
-    val SubstitutionLight = Color(0xFFFF9500)
-    val SubstitutionDark = Color(0xFFFF9F0A)
+    // Wyróżnienie zastępstw i statusów
+    val SubstitutionLight = Color(0xFFF59E0B)
+    val SubstitutionDark = Color(0xFFFBBF24)
+    val SuccessLight = Color(0xFF16A34A)
+    val SuccessDark = Color(0xFF4ADE80)
+    val WarningLight = Color(0xFFD97706)
+    val WarningDark = Color(0xFFFBBF24)
 }
 
 val LightColors = lightColorScheme(
-    primary = Color(0xFF007C98),     // kontrast 4.8:1 na białym (dawniej #0091B0 - 3.7:1)
+    primary = Color(0xFF007896),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFDDF5FB),
-    onPrimaryContainer = Color(0xFF003845),
-    secondary = Color(0xFF5B6770),
+    primaryContainer = Color(0xFFD9F3FA),
+    onPrimaryContainer = Color(0xFF003544),
+    secondary = Color(0xFF4F5D6B),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE6ECEF),
-    onSecondaryContainer = Color(0xFF1C2328),
-    tertiary = Color(0xFFC96F00),
+    secondaryContainer = Color(0xFFE4ECF2),
+    onSecondaryContainer = Color(0xFF18222C),
+    tertiary = Color(0xFFB85D00),
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFFFF0DB),
-    onTertiaryContainer = Color(0xFF4F2C00),
-    error = Color(0xFFFF3B30),
+    tertiaryContainer = Color(0xFFFFEED9),
+    onTertiaryContainer = Color(0xFF4A2500),
+    error = Color(0xFFDC2626),
     onError = Color.White,
-    errorContainer = Color(0xFFFFE5E3),
-    onErrorContainer = Color(0xFF5C0A05),
-    background = Color(0xFFF2F2F7),
-    onBackground = Color(0xFF000000),
-    surface = Color(0xFFF2F2F7),
-    onSurface = Color(0xFF000000),
+    errorContainer = Color(0xFFFEE2E2),
+    onErrorContainer = Color(0xFF640B0B),
+    background = Color(0xFFF3F5F8),
+    onBackground = Color(0xFF0F172A),
+    surface = Color(0xFFF3F5F8),
+    onSurface = Color(0xFF0F172A),
     // Celowo o odcień inny niż karty (surfaceContainer*): Material wybiera kolor treści po samym
-    // kolorze tła i przy identycznym surfaceVariant tytuły w kartach i arkuszach były szare
-    // (onSurfaceVariant) zamiast czarne.
-    surfaceVariant = Color(0xFFFEFEFE),
-    onSurfaceVariant = Color(0xFF6C6C70),
+    // kolorze tła i przy identycznym surfaceVariant tytuły w kartach i arkuszach były szare.
+    surfaceVariant = Color(0xFFF9FBFD),
+    onSurfaceVariant = Color(0xFF5A6573),
     surfaceContainerLowest = Color(0xFFFFFFFF),
     surfaceContainerLow = Color(0xFFFFFFFF),
-    surfaceContainer = Color(0xFFF9F9F9),
+    surfaceContainer = Color(0xFFECEFF4),
     surfaceContainerHigh = Color(0xFFFFFFFF),
     surfaceContainerHighest = Color(0xFFFFFFFF),
-    outline = Color(0xFFC6C6C8),
-    outlineVariant = Color(0xFFE5E5EA)
+    outline = Color(0xFFCBD5E1),
+    outlineVariant = Color(0xFFE2E8F0)
 )
 
 val DarkColors = darkColorScheme(
-    primary = Color(0xFF3DCFEF),
-    onPrimary = Color(0xFF00313D),
-    primaryContainer = Color(0xFF0B3440),
-    onPrimaryContainer = Color(0xFFBDF0FB),
-    secondary = Color(0xFFB5C1C8),
-    onSecondary = Color(0xFF1C2328),
-    secondaryContainer = Color(0xFF2C2C2E),
-    onSecondaryContainer = Color(0xFFE6ECEF),
-    tertiary = Color(0xFFFF9F0A),
-    onTertiary = Color(0xFF3A2000),
-    tertiaryContainer = Color(0xFF3A2A12),
-    onTertiaryContainer = Color(0xFFFFDDB0),
-    error = Color(0xFFFF453A),
-    onError = Color.White,
-    errorContainer = Color(0xFF3B1412),
-    onErrorContainer = Color(0xFFFFDAD6),
-    background = Color(0xFF000000),
-    onBackground = Color(0xFFFFFFFF),
-    surface = Color(0xFF000000),
-    onSurface = Color(0xFFFFFFFF),
-    // Jak w jasnym: o odcień inny niż karty (#1C1C1E), inaczej tytuły w kartach były szare.
-    surfaceVariant = Color(0xFF1D1D1F),
-    onSurfaceVariant = Color(0xFF8E8E93),
-    surfaceContainerLowest = Color(0xFF000000),
-    surfaceContainerLow = Color(0xFF1C1C1E),
-    surfaceContainer = Color(0xFF121212),
-    surfaceContainerHigh = Color(0xFF1C1C1E),
-    surfaceContainerHighest = Color(0xFF1C1C1E),
-    outline = Color(0xFF48484A),
-    outlineVariant = Color(0xFF38383A)
+    primary = Color(0xFF38D4F5),
+    onPrimary = Color(0xFF002D3A),
+    primaryContainer = Color(0xFF0B313F),
+    onPrimaryContainer = Color(0xFFBDF2FF),
+    secondary = Color(0xFF9FB0C2),
+    onSecondary = Color(0xFF141E28),
+    secondaryContainer = Color(0xFF1E2636),
+    onSecondaryContainer = Color(0xFFE2E8F0),
+    tertiary = Color(0xFFFFA929),
+    onTertiary = Color(0xFF381F00),
+    tertiaryContainer = Color(0xFF332310),
+    onTertiaryContainer = Color(0xFFFFDFB3),
+    error = Color(0xFFF87171),
+    onError = Color(0xFF450A0A),
+    errorContainer = Color(0xFF3B1518),
+    onErrorContainer = Color(0xFFFECACA),
+    background = Color(0xFF070A10),
+    onBackground = Color(0xFFF8FAFC),
+    surface = Color(0xFF070A10),
+    onSurface = Color(0xFFF8FAFC),
+    // Jak w jasnym: o odcień inny niż karty (#111622), inaczej tytuły w kartach były szare.
+    surfaceVariant = Color(0xFF151B29),
+    onSurfaceVariant = Color(0xFF94A3B8),
+    surfaceContainerLowest = Color(0xFF070A10),
+    surfaceContainerLow = Color(0xFF111622),
+    surfaceContainer = Color(0xFF0C1019),
+    surfaceContainerHigh = Color(0xFF111622),
+    surfaceContainerHighest = Color(0xFF111622),
+    outline = Color(0xFF334155),
+    outlineVariant = Color(0xFF1E2738)
 )

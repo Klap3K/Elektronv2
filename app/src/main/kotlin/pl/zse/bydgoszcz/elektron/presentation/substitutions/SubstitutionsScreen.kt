@@ -13,6 +13,7 @@ import androidx.compose.material3.TextButton
 import pl.zse.bydgoszcz.elektron.presentation.common.DelayedLoading
 import pl.zse.bydgoszcz.elektron.presentation.common.revealWhen
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -220,10 +221,14 @@ private fun SubstitutionRow(
         onLongClick = onShare, onLongClickLabel = "Udostępnij zastępstwo"
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.22f))
+            ) {
                 Text("${s.lessonNumber}",
                     Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onTertiaryContainer)
             }
             Spacer(Modifier.width(14.dp))

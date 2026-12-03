@@ -1,10 +1,10 @@
 <resources>
-    <color name="elektron_window_background">#000000</color>
-    <color name="widget_bg">#FF1C1C1E</color>
-    <color name="widget_text">#FFFFFFFF</color>
-    <color name="widget_text2">#FF8E8E93</color>
-    <color name="widget_accent">#FF3DCFEF</color>
-    <color name="widget_accent_bg">#FF0B3440</color>
-    <color name="widget_sub">#FFFF9F0A</color>
-    <color name="widget_sub_bg">#FF3A2A12</color>
+    <color name="elektron_window_background">#070A10</color>
+    <color name="widget_bg">#FF111622</color>
+    <color name="widget_text">#FFF8FAFC</color>
+    <color name="widget_text2">#FF94A3B8</color>
+    <color name="widget_accent">#FF38D4F5</color>
+    <color name="widget_accent_bg">#FF0B313F</color>
+    <color name="widget_sub">#FFFFA929</color>
+    <color name="widget_sub_bg">#FF332310</color>
 </resources>

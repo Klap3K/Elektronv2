@@ -1,14 +1,16 @@
 package pl.zse.bydgoszcz.elektron.presentation.common
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.AbsoluteAlignment
@@ -20,10 +22,12 @@ import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.semantics.*
@@ -109,9 +113,9 @@ fun ElektronBottomBar(
     // Podpis zawsze w jednej linii (patrz labelStyle) - miejsce na jedną linię, nie dwie: pasek
     // 84 dp zamiast 100 dp przy zwykłej czcionce (132 -> 100 dp przy 2,0), więcej miejsca na plan.
     val labelHeight = (16 * density.fontScale).dp
-    val barHeight = (68 + 16 * density.fontScale).dp
+    val barHeight = (58 + 16 * density.fontScale).dp
     Column {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f))
         Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
             BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(NavigationBarDefaults.windowInsets).height(barHeight)) {
                 val widthPx = constraints.maxWidth.toFloat()
@@ -171,7 +175,16 @@ fun ElektronBottomBar(
                             val scale by animateFloatAsState(if (isDragged) 1.12f else 1f, label = "tabLift")
                             val interaction = remember { MutableInteractionSource() }
                             val selected = currentRoute == route
-                            val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            val color by animateColorAsState(
+                                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                label = "tabTint"
+                            )
+                            val pillColor by animateColorAsState(
+                                if (selected || isDragged) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)
+                                else Color.Transparent,
+                                label = "tabPill"
+                            )
+                            val pillShape = RoundedCornerShape(16.dp)
                             val caption = if (route == ElektronRoutes.DASHBOARD) "Start" else dest.label
                             Column(
                                 Modifier.align(AbsoluteAlignment.TopLeft).width(slotWidth).fillMaxHeight().zIndex(if (isDragged) 1f else 0f)
@@ -196,23 +209,40 @@ fun ElektronBottomBar(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Top
                             ) {
-                                // Keep the slot stationary in size: only the circular icon lifts.
-                                // The shared interaction source confines pressed feedback to the circle.
+                                // Keep the slot stationary in size: only the pill icon indicator lifts.
+                                // The shared interaction source confines pressed feedback to the pill.
                                 Box(
-                                    Modifier.size(minOf(48.dp, slotWidth)).graphicsLayer { scaleX = scale; scaleY = scale }
-                                        .shadow(if (isDragged) 4.dp else 0.dp, CircleShape)
-                                        .clip(CircleShape)
-                                        .background(if (selected || isDragged) MaterialTheme.colorScheme.secondaryContainer
-                                            else MaterialTheme.colorScheme.surfaceContainer)
+                                    Modifier
+                                        .width(minOf(56.dp, (slotWidth - 8.dp).coerceAtLeast(36.dp)))
+                                        .height(34.dp)
+                                        .graphicsLayer { scaleX = scale; scaleY = scale }
+                                        .shadow(if (isDragged) 6.dp else 0.dp, pillShape)
+                                        .clip(pillShape)
+                                        .background(pillColor)
+                                        .then(
+                                            if (selected || isDragged) Modifier.border(
+                                                1.dp,
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                                                pillShape
+                                            ) else Modifier
+                                        )
                                         .indication(interaction, LocalIndication.current),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(if (selected) dest.selectedIcon else dest.icon, null, tint = color, modifier = Modifier.size(24.dp))
+                                    Icon(if (selected) dest.selectedIcon else dest.icon, null, tint = color, modifier = Modifier.size(22.dp))
                                 }
-                                Spacer(Modifier.height(4.dp))
+                                Spacer(Modifier.height(5.dp))
                                 Box(Modifier.fillMaxWidth().height(labelHeight).padding(horizontal = 4.dp), contentAlignment = Alignment.TopCenter) {
-                                    Text(caption, color = color, style = labelStyle,
-                                        textAlign = TextAlign.Center, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        caption,
+                                        color = color,
+                                        style = labelStyle,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }

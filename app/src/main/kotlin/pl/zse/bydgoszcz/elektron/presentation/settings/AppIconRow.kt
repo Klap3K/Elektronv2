@@ -70,22 +70,27 @@ private fun AppIconDialog(selected: AppIcon, onSelect: (AppIcon) -> Unit, onDism
     )
 }
 
-/** Podgląd jak na ekranie głównym: tło ikony w kółku, logo w bezpiecznej strefie (72 z 108 dp). */
+/** Podgląd jak na ekranie głównym: tło ikony w nowoczesnym zaokrąglonym kształcie i czyste logo w bezpiecznej strefie. */
 @Composable
 private fun IconPreview(icon: AppIcon, selected: Boolean) {
     val colors = MaterialTheme.colorScheme
     val background = when (icon) {
-        AppIcon.DEFAULT -> Color.White
-        AppIcon.LIGHT -> Color.Black
+        AppIcon.DEFAULT -> Color(0xFFF8FAFC)
+        AppIcon.LIGHT -> Color(0xFF0B111E)
     }
+    val foregroundRes = when (icon) {
+        AppIcon.DEFAULT -> R.drawable.ic_launcher_foreground
+        AppIcon.LIGHT -> R.drawable.ic_launcher_foreground_light
+    }
+    val shape = RoundedCornerShape(18.dp)
     Box(
-        Modifier.size(64.dp)
-            .border(if (selected) 3.dp else 1.dp, if (selected) colors.primary else colors.outlineVariant, CircleShape)
+        Modifier.size(68.dp)
+            .border(if (selected) 2.5.dp else 1.dp, if (selected) colors.primary else colors.outlineVariant, shape)
             .padding(4.dp)
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(14.dp))
             .background(background),
         contentAlignment = Alignment.Center
     ) {
-        Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.requiredSize(84.dp))
+        Image(painterResource(foregroundRes), contentDescription = null, modifier = Modifier.requiredSize(84.dp))
     }
 }

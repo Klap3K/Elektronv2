@@ -6,6 +6,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import pl.zse.bydgoszcz.elektron.domain.model.LessonNote
 import androidx.compose.foundation.clickable
@@ -286,11 +287,27 @@ private fun LessonTile(
         if (sub != null) append(", zastępstwo: ${SubstitutionDisplay.headline(sub)}")
     }
     Row(
-        modifier.padding(horizontal = 2.dp, vertical = 1.dp).clip(RoundedCornerShape(6.dp)).background(bg)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Dodaj lub edytuj notatkę").semantics(mergeDescendants = true) { contentDescription = description }
+        modifier
+            .padding(horizontal = 2.dp, vertical = 1.5.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(bg)
+            .border(
+                width = if (ongoing) 1.5.dp else 1.dp,
+                color = if (ongoing) scheme.primary else bar.copy(alpha = 0.24f),
+                shape = RoundedCornerShape(9.dp)
+            )
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Dodaj lub edytuj notatkę")
+            .semantics(mergeDescendants = true) { contentDescription = description }
     ) {
-        Box(Modifier.width(3.dp).fillMaxHeight().background(bar))
-        Box(Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 3.dp)) {
+        Box(
+            Modifier
+                .padding(start = 3.dp, top = 4.dp, bottom = 4.dp)
+                .width(3.dp)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(2.dp))
+                .background(bar)
+        )
+        Box(Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 4.dp)) {
             // Zastępstwo: zamiast samej strzałki - co się dzieje (informacja szkoły albo zastępca) i sala.
             val tileText = if (sub != null) listOfNotNull(SubstitutionDisplay.headline(sub), SubstitutionDisplay.place(sub)).joinToString(" · ")
                 else name

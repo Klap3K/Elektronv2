@@ -74,7 +74,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -464,41 +466,61 @@ private fun DayEventsCard(events: List<pl.zse.bydgoszcz.elektron.domain.model.Sc
     Card(
         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
         shape = MaterialTheme.shapes.large
     ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
             Text(
-                "Sprawdziany, prace klasowe i zadania w tym dniu (${events.size})",
-                style = MaterialTheme.typography.labelMedium,
+                "Sprawdziany, prace klasowe i zadania (${events.size})",
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSecondaryContainer
             )
             events.forEach { ev ->
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(6.dp))
                 Column {
-                    val icon = if (ev.type == pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType.EXAM) "📝 " else if (ev.type == pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType.QUIZ) "📄 " else "📌 "
-                    val labelColor = if (ev.type == pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType.EXAM) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSecondaryContainer
+                    val isExam = ev.type == pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType.EXAM
+                    val isQuiz = ev.type == pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType.QUIZ
+                    val labelColor = when {
+                        isExam -> MaterialTheme.colorScheme.error
+                        isQuiz -> MaterialTheme.colorScheme.tertiary
+                        else -> MaterialTheme.colorScheme.primary
                     }
-                    Text(
-                        "$icon${ev.title}",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Bold,
-                        color = labelColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = labelColor.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                ev.badgeLabel(),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = labelColor,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
+                        Text(
+                            ev.title,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     ev.description?.lineSequence()?.firstOrNull { !it.startsWith("Nauczyciel:", ignoreCase = true) }
                         ?.takeIf { it.isNotBlank() }
                         ?.let { topic ->
                             Text(
                                 topic,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
                                 maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 2.dp)
                             )
                         }
                 }
@@ -516,21 +538,33 @@ private fun DayActivitiesSection(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
         shape = MaterialTheme.shapes.large
     ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    "Moje plany i zadania (${activities.size})",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        Icons.Outlined.TaskAlt,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        "Moje plany i zadania (${activities.size})",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
                 androidx.compose.material3.TextButton(
                     onClick = onAdd,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
@@ -708,7 +742,12 @@ private fun GroupBadge(text: String) {
 
 @Composable
 private fun NoLessonsCard() {
-    Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
+    Card(
+        Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+    ) {
         Text("Brak lekcji w tym dniu",
             Modifier.padding(16.dp),
             style = MaterialTheme.typography.bodyLarge,
@@ -736,7 +775,12 @@ private fun EmptyOrLoading(loading: Boolean, pastWeek: Boolean) {
 
 @Composable
 private fun MessageCard(loading: Boolean, text: String, hint: String? = null) {
-    Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
+    Card(
+        Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+    ) {
         Column(
             Modifier.padding(16.dp).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -788,19 +832,40 @@ private fun LessonRow(
     // Trwającą lekcję widać po obramowaniu, pasku i "zostało X min" - bez powtórzonego "Trwa teraz".
     val shownBadge = badge?.takeUnless { ongoing }
 
-    Card(modifier = modifier.fillMaxWidth().padding(vertical = 1.dp)
+    val scheme = MaterialTheme.colorScheme
+    val cardBorder = when {
+        ongoing -> BorderStroke(2.dp, emphasis)
+        sub != null -> BorderStroke(1.dp, scheme.tertiary.copy(alpha = 0.25f))
+        else -> BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.7f))
+    }
+
+    Card(modifier = modifier.fillMaxWidth().padding(vertical = 1.5.dp)
             .then(if (onClick != null) Modifier.clip(MaterialTheme.shapes.large).combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Dodaj lub edytuj notatkę") else Modifier)
             .semantics(mergeDescendants = true) {},
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = bg),
-        border = if (ongoing) BorderStroke(2.dp, emphasis) else null) {
+        border = cardBorder) {
       Column {
         Row(
             Modifier
                 .drawBehind {
-                    subjectColor?.let { drawRect(it, size = Size(5.dp.toPx(), size.height)) }
+                    subjectColor?.let {
+                        val barWidth = 4.dp.toPx()
+                        val insetY = 10.dp.toPx().coerceAtMost(size.height * 0.25f)
+                        drawRoundRect(
+                            color = it,
+                            topLeft = androidx.compose.ui.geometry.Offset(6.dp.toPx(), insetY),
+                            size = Size(barWidth, (size.height - insetY * 2f).coerceAtLeast(8f)),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f, barWidth / 2f)
+                        )
+                    }
                 }
-                .padding(horizontal = 14.dp, vertical = 7.dp),
+                .padding(
+                    start = if (subjectColor != null) 18.dp else 14.dp,
+                    end = 14.dp,
+                    top = 9.dp,
+                    bottom = 9.dp
+                ),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("${lesson.number}",
@@ -865,30 +930,33 @@ private fun LessonRow(
                         color = emphasis, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 schoolEvents.forEach { ev ->
-                    val evColor = if (ev.type == pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType.EXAM) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                    val icon = if (ev.type == pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType.EXAM) "📝" else if (ev.type == pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType.QUIZ) "📄" else "📌"
+                    val evColor = when (ev.type) {
+                        pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType.EXAM -> MaterialTheme.colorScheme.error
+                        pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType.QUIZ -> MaterialTheme.colorScheme.tertiary
+                        else -> MaterialTheme.colorScheme.primary
+                    }
                     val topicLine = ev.description?.lineSequence()
                         ?.firstOrNull { !it.startsWith("Nauczyciel:", ignoreCase = true) }
                         ?.trim()
                         ?.takeIf { it.isNotBlank() }
                     val badgeText = if (topicLine != null) {
-                        "$icon ${ev.badgeLabel()}: $topicLine"
+                        "${ev.badgeLabel()}: $topicLine"
                     } else if (ev.title.startsWith(ev.badgeLabel(), ignoreCase = true)) {
-                        "$icon ${ev.title}"
+                        ev.title
                     } else {
-                        "$icon ${ev.badgeLabel()}: ${ev.title}"
+                        "${ev.badgeLabel()}: ${ev.title}"
                     }
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = evColor.copy(alpha = 0.14f),
-                        modifier = Modifier.padding(top = 2.dp)
+                        shape = RoundedCornerShape(7.dp),
+                        color = evColor.copy(alpha = 0.13f),
+                        modifier = Modifier.padding(top = 3.dp)
                     ) {
                         Text(
                             badgeText,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = evColor,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

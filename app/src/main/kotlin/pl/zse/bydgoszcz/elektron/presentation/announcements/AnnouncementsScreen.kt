@@ -68,6 +68,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import coil.request.ImageRequest
 import pl.zse.bydgoszcz.elektron.domain.model.Announcement
 import pl.zse.bydgoszcz.elektron.presentation.common.ElektronCard
@@ -250,10 +251,11 @@ private fun AnnouncementCard(
     }
 }
 
-/** Pole wyszukiwania w stylu iOS: zaokrąglone, szare tło, lupa i przycisk czyszczenia. */
+/** Nowoczesne pole wyszukiwania w kształcie kapsułki z subtelną obwódką. */
 @Composable
 private fun SearchField(query: String, onQuery: (String) -> Unit) {
     val focus = LocalFocusManager.current
+    val shape = RoundedCornerShape(24.dp)
     TextField(
         value = query,
         onValueChange = onQuery,
@@ -267,7 +269,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
             }
         },
         singleLine = true,
-        shape = RoundedCornerShape(12.dp),
+        shape = shape,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
         colors = TextFieldDefaults.colors(
@@ -276,6 +278,9 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent
         ),
-        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 6.dp)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f), shape)
     )
 }
