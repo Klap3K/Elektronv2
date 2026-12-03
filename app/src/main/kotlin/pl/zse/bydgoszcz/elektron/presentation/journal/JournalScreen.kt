@@ -38,11 +38,14 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -978,6 +981,18 @@ private fun ExamsTabContent(
     }
     val dateFormatter = remember { DateTimeFormatter.ofPattern("dd.MM") }
     val dayFormatter = remember { DateTimeFormatter.ofPattern("EEE", Locale("pl", "PL")) }
+    var selectedEvent by remember { mutableStateOf<SchoolEvent?>(null) }
+
+    selectedEvent?.let { event ->
+        ExamDetailsSheet(
+            event = event,
+            onDismiss = { selectedEvent = null },
+            onOpenDay = {
+                selectedEvent = null
+                onOpenEventDate(it)
+            }
+        )
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -1001,7 +1016,7 @@ private fun ExamsTabContent(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onOpenEventDate(event.date) },
+                        .clickable { selectedEvent = event },
                     shape = RoundedCornerShape(18.dp),
                     color = if (isExam) swiss.signalTint else swiss.bgSurface,
                     border = BorderStroke(1.dp, if (isExam) swiss.signalBorder else swiss.borderSubtle)
@@ -1073,6 +1088,103 @@ private fun ExamsTabContent(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ExamDetailsSheet(
+    event: SchoolEvent,
+    onDismiss: () -> Unit,
+    onOpenDay: (LocalDate) -> Unit
+) {
+    val swiss = LocalSwissColors.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val timeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm") }
+    val fullDate = remember(event.date) {
+        event.date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale("pl", "PL")))
+    }
+    val timeRange = when {
+        event.timeFrom != null && event.timeTo != null ->
+            "${event.timeFrom.format(timeFormatter)}–${event.timeTo.format(timeFormatter)}"
+        event.timeFrom != null -> "od ${event.timeFrom.format(timeFormatter)}"
+        else -> null
+    }
+    val daysLeft = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), event.date)
+    val countdown = when {
+        daysLeft == 0L -> "dziś"
+        daysLeft == 1L -> "jutro"
+        daysLeft > 1L -> "za $daysLeft dni"
+        else -> null
+    }
+    val details = buildList {
+        add("Data" to fullDate)
+        timeRange?.let { add("Godzina" to it) }
+        event.location?.takeIf { it.isNotBlank() }?.let { add("Sala / miejsce" to it) }
+        add("Rodzaj" to event.badgeLabel())
+        event.description?.takeIf { it.isNotBlank() }?.let { add("Opis" to it.trim()) }
+        event.rawSummary
+            .takeIf { it.isNotBlank() && it.trim() != event.title.trim() && it.trim() != event.description?.trim() }
+            ?.let { add("Szczegóły" to it.trim()) }
+    }
+    val isExam = event.type == SchoolEventType.EXAM
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = swiss.bgSurface,
+        contentColor = swiss.inkPrimary,
+        dragHandle = { androidx.compose.material3.BottomSheetDefaults.DragHandle(color = swiss.borderActive) }
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = if (isExam) swiss.signal else swiss.bgSurfaceElevated,
+                    border = BorderStroke(1.dp, if (isExam) swiss.signal else swiss.borderActive)
+                ) {
+                    Text(
+                        event.badgeLabel().uppercase(Locale("pl", "PL")),
+                        style = SwissType.monoBadge,
+                        color = if (isExam) swiss.inkOnLight else swiss.inkPrimary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+                countdown?.let {
+                    Text(it.uppercase(Locale("pl", "PL")), style = SwissType.kicker, color = swiss.inkMuted)
+                }
+            }
+
+            Text(
+                event.subject?.takeIf { it.isNotBlank() } ?: event.title,
+                style = MaterialTheme.typography.headlineSmall,
+                color = swiss.inkPrimary
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                details.forEach { (label, value) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(label.uppercase(Locale("pl", "PL")), style = SwissType.kicker, color = swiss.inkMuted)
+                        Text(value, style = MaterialTheme.typography.bodyLarge, color = swiss.inkPrimary)
+                    }
+                }
+            }
+
+            Button(
+                onClick = { onOpenDay(event.date) },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = swiss.heroBg,
+                    contentColor = swiss.inkOnLight
+                )
+            ) {
+                Text("Pokaż w planie dnia", style = MaterialTheme.typography.labelLarge)
             }
         }
     }

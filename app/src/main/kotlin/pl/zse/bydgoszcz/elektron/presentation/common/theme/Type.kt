@@ -2,12 +2,28 @@ package pl.zse.bydgoszcz.elektron.presentation.common.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import pl.zse.bydgoszcz.elektron.R
 
-private val Sans = FontFamily.SansSerif
-private val Mono = FontFamily.Monospace
+/** Inter — czytelny grotesk interfejsu, pełne polskie znaki. */
+private val Sans = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
+    Font(R.font.inter_bold, FontWeight.Bold),
+    Font(R.font.inter_extrabold, FontWeight.ExtraBold)
+)
+
+/** IBM Plex Mono — techniczne cyfry o stałej szerokości (godziny, numery lekcji). */
+private val Mono = FontFamily(
+    Font(R.font.ibmplexmono_regular, FontWeight.Normal),
+    Font(R.font.ibmplexmono_medium, FontWeight.Medium),
+    Font(R.font.ibmplexmono_semibold, FontWeight.SemiBold),
+    Font(R.font.ibmplexmono_bold, FontWeight.Bold)
+)
 
 /** Typografia Swiss Signal: czytelna hierarchia + cyfry o stałej szerokości (tabular-nums). */
 object SwissType {

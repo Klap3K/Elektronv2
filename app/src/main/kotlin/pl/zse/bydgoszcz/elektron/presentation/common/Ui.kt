@@ -198,6 +198,7 @@ fun LargeTitleBar(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}
 ) {
+    val swiss = LocalSwissColors.current
     LargeTopAppBar(
         title = {
             Text(
@@ -210,8 +211,11 @@ fun LargeTitleBar(
         actions = actions,
         scrollBehavior = scrollBehavior,
         colors = TopAppBarDefaults.largeTopAppBarColors(
-            containerColor = MaterialTheme.colorScheme.background,
-            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.96f)
+            containerColor = swiss.bgBase,
+            scrolledContainerColor = swiss.bgBase.copy(alpha = 0.96f),
+            titleContentColor = swiss.inkPrimary,
+            navigationIconContentColor = swiss.inkPrimary,
+            actionIconContentColor = swiss.inkSecondary
         )
     )
 }

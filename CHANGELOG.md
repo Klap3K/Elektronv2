@@ -4,7 +4,16 @@ Wszystkie istotne zmiany w Elektron-Vulcan. Format oparty na
 [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numeracja wersji zgodna z
 [SemVer](https://semver.org/lang/pl/). W nawiasie `versionCode` z Androida.
 
-**Aktualna wersja stabilna: [2.2.0] (build 53)** • [Pobierz Elektron-Vulcan.apk (v2.2.0)](https://github.com/Klap3K/Elektronv2/releases/download/v2.2.0/Elektron-Vulcan.apk)
+**Aktualna wersja stabilna: [2.2.1] (build 54)** • [Pobierz Elektron-Vulcan.apk (v2.2.1)](https://github.com/Klap3K/Elektronv2/releases/download/v2.2.1/Elektron-Vulcan.apk)
+
+## [2.2.1] - 2026-12-03 (54)
+
+Szczegóły: [release-notes/2.2.1.md](release-notes/2.2.1.md).
+
+- **Nowa typografia:** Inter dla całego interfejsu oraz IBM Plex Mono dla godzin, numerów lekcji i dat. Czytelne polskie znaki i techniczne cyfry o stałej szerokości.
+- **Nagłówek planu tygodnia:** miesiące i numery dni przerysowane w stylu Swiss (mniejszy, spójny krój zamiast ciężkiego monospace).
+- **Sprawdziany i kartkówki:** dotknięcie karty otwiera arkusz szczegółów z rodzajem, datą, godziną, salą, opisem, licznikiem dni i skrótem „Pokaż w planie dnia".
+- **Ustawienia w systemie Swiss:** nagłówki kategorii, separatory, wiersze akcji i przełączniki używają tokenów OLED zamiast domyślnych kolorów Material.
 
 ## [2.2.0] - 2026-12-03 (53)
 

@@ -5,6 +5,12 @@ object Changelog {
     data class Entry(val versionCode: Int, val versionName: String, val items: List<String>)
 
     val entries: List<Entry> = listOf(
+        Entry(54, "2.2.1", listOf(
+            "Nowa typografia: Inter w całym interfejsie oraz IBM Plex Mono dla godzin, numerów lekcji i dat — czytelne polskie znaki i stała szerokość cyfr",
+            "Nagłówek planu tygodnia: miesiące i numery dni w lekkim, spójnym kroju zamiast ciężkiego monospace",
+            "Sprawdziany i kartkówki: dotknięcie karty otwiera szczegóły — rodzaj, data, godzina, sala, opis, licznik dni i skrót „Pokaż w planie dnia”",
+            "Ustawienia w systemie Swiss Signal: nagłówki kategorii, separatory, wiersze akcji i przełączniki w tokenach OLED zamiast domyślnych kolorów Material"
+        )),
         Entry(53, "2.2.0", listOf(
             "Nowy system wizualny Swiss Signal OLED v2: czysta czerń OLED (#000000), tryb Grafit (#0B0B0D) oraz koralowy akcent sygnałowy (#FF4D2E)",
             "Nawigacja Split Floating Dock (3+1): pływająca kapsuła Start | Plan | Dziennik + niezależny przycisk Menu z kropką powiadomień",

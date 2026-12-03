@@ -133,18 +133,18 @@ internal fun WeekGrid(
 
 @Composable
 private fun WeekHeader(days: List<TimetableViewModel.DayColumn>, selectedDay: LocalDate?) {
+    val swiss = LocalSwissColors.current
     val months = remember(days) { days.map { it.date.monthValue }.distinct() }
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            months.joinToString("/\n") { MONTH_SHORT[it - 1] },
+            months.joinToString("\n") { MONTH_SHORT[it - 1] },
             modifier = Modifier.width(TIME_COLUMN),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary,
+            style = SwissType.kicker.copy(fontSize = 9.sp, letterSpacing = 0.6.sp),
+            color = swiss.inkMuted,
             textAlign = TextAlign.Center
         )
         days.forEach { day ->
             val isToday = day.date == selectedDay
-            val swiss = LocalSwissColors.current
             Column(
                 Modifier.weight(1f).semantics(mergeDescendants = true) {},
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -158,7 +158,7 @@ private fun WeekHeader(days: List<TimetableViewModel.DayColumn>, selectedDay: Lo
                 ) {
                     Text(
                         "${day.date.dayOfMonth}",
-                        style = SwissType.monoNumber.copy(fontWeight = FontWeight.Bold),
+                        style = SwissType.monoNumber.copy(fontWeight = FontWeight.SemiBold, fontSize = 18.sp),
                         color = if (isToday) swiss.inkOnLight else swiss.inkSecondary
                     )
                 }

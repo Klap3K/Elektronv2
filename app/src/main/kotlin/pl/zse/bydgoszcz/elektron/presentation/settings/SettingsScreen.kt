@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.width
 import pl.zse.bydgoszcz.elektron.crash.openContactEmail
 import pl.zse.bydgoszcz.elektron.crash.ReportDialog
 import pl.zse.bydgoszcz.elektron.presentation.common.revealWhen
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.LocalSwissColors
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.SwissType
 import androidx.compose.foundation.layout.Box
 import pl.zse.bydgoszcz.elektron.presentation.common.UpdateActions
 import pl.zse.bydgoszcz.elektron.crash.CrashReport
@@ -237,7 +239,7 @@ fun SettingsScreen(
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = LocalSwissColors.current.bgBase,
         topBar = {
             LargeTitleBar(
                 title = "Ustawienia",
@@ -613,6 +615,7 @@ fun SettingsScreen(
 
 @Composable
 private fun CategoryHeader(title: String, icon: ImageVector) {
+    val swiss = LocalSwissColors.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -621,24 +624,24 @@ private fun CategoryHeader(title: String, icon: ImageVector) {
     ) {
         Surface(
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-            modifier = Modifier.size(32.dp)
+            color = swiss.bgSurfaceElevated,
+            border = BorderStroke(1.dp, swiss.borderSubtle),
+            modifier = Modifier.size(30.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
+                    tint = swiss.inkSecondary,
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
         Spacer(Modifier.width(10.dp))
         Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
+            text = title.uppercase(),
+            style = SwissType.kicker,
+            color = swiss.inkMuted
         )
     }
 }
@@ -662,7 +665,7 @@ private fun AnnotatedString.Builder.link(text: String, url: String, color: Color
 
 @Composable
 internal fun RowDivider() {
-    HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+    HorizontalDivider(Modifier.padding(start = 16.dp), color = LocalSwissColors.current.borderSubtle)
 }
 
 /** Etykieta wiersza z opcjonalnym opisem pod spodem (zamiast długich stopek pod sekcją). */
@@ -671,7 +674,7 @@ private fun RowLabel(label: String, supporting: String?, color: Color, modifier:
     Column(modifier) {
         Text(label, style = MaterialTheme.typography.bodyLarge, color = color)
         supporting?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Text(it, style = MaterialTheme.typography.bodySmall, color = LocalSwissColors.current.inkSecondary,
                 modifier = Modifier.padding(top = 2.dp))
         }
     }
@@ -679,6 +682,7 @@ private fun RowLabel(label: String, supporting: String?, color: Color, modifier:
 
 @Composable
 internal fun SwitchRow(label: String, checked: Boolean, enabled: Boolean = true, supporting: String? = null, onChange: (Boolean) -> Unit) {
+    val swiss = LocalSwissColors.current
     Row(
         Modifier.fillMaxWidth().then(Modifier.toggleable(value = checked, enabled = enabled, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onChange))
             // Obszar dotyku co najmniej 52 dp (dawniej ok. 44 dp: 32 dp przełącznika + marginesy).
@@ -687,7 +691,7 @@ internal fun SwitchRow(label: String, checked: Boolean, enabled: Boolean = true,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         RowLabel(label, supporting,
-            if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            if (enabled) swiss.inkPrimary else swiss.inkMuted,
             Modifier.weight(1f).padding(end = 12.dp))
         Switch(
             checked = checked, onCheckedChange = null, enabled = enabled,
@@ -696,8 +700,8 @@ internal fun SwitchRow(label: String, checked: Boolean, enabled: Boolean = true,
                 checkedThumbColor = Color.White,
                 checkedBorderColor = Color.Transparent,
                 uncheckedBorderColor = Color.Transparent,
-                // outline, nie outlineVariant: wyłączony przełącznik był prawie niewidoczny na białej karcie.
-                uncheckedTrackColor = MaterialTheme.colorScheme.outline,
+                // Wyłączony przełącznik musi być wyraźnie widoczny na ciemnej karcie.
+                uncheckedTrackColor = swiss.borderActive,
                 uncheckedThumbColor = Color.White
             ),
             thumbContent = null
@@ -721,15 +725,16 @@ internal fun ActionRow(
     onClick: () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
+    val swiss = LocalSwissColors.current
     Row(
         Modifier.fillMaxWidth().pressable(enabled = enabled, onClick = onClick)
             .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         val color = when {
-            !enabled -> colors.onSurfaceVariant
-            destructive -> colors.error
-            trailingChevron || trailingIcon -> colors.onSurface
+            !enabled -> swiss.inkMuted
+            destructive -> swiss.signal
+            trailingChevron || trailingIcon -> swiss.inkPrimary
             else -> colors.primary
         }
         RowLabel(label, supporting, color, Modifier.weight(1f).padding(end = 8.dp))
@@ -737,10 +742,10 @@ internal fun ActionRow(
             trailing()
         } else if (trailingIcon) {
             Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null,
-                tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                tint = swiss.inkMuted, modifier = Modifier.size(18.dp))
         } else if (trailingChevron) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null,
-                tint = colors.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                tint = swiss.inkMuted, modifier = Modifier.size(22.dp))
         }
     }
 }
@@ -748,7 +753,7 @@ internal fun ActionRow(
 @Composable
 private fun UpdateNote(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = LocalSwissColors.current.inkSecondary,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
 }
 
@@ -767,7 +772,7 @@ internal fun SystemNotificationStatus() {
     if (!allowed) {
         Text("Android blokuje powiadomienia eLektrona. Zmiana opcji poniżej nie odblokuje ich w systemie.",
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            style = MaterialTheme.typography.bodySmall, color = LocalSwissColors.current.signal)
         // Z zapasowym ekranem aplikacji - bez awarii na systemach bez ustawień powiadomień.
         ActionRow("Otwórz ustawienia powiadomień", trailingIcon = true) { openNotificationSettings(context) }
         RowDivider()
