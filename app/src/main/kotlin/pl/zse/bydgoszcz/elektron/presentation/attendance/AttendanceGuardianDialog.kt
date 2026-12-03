@@ -74,7 +74,8 @@ fun AttendanceGuardianDialog(
             onSessionConnected = { session ->
                 showLoginDialog = false
                 viewModel.connectEduVulcan(session)
-            }
+            },
+            initialUsername = vulcanAccount?.loginUsername.orEmpty()
         )
     }
 

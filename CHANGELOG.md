@@ -4,7 +4,20 @@ Wszystkie istotne zmiany w Elektron-Vulcan. Format oparty na
 [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numeracja wersji zgodna z
 [SemVer](https://semver.org/lang/pl/). W nawiasie `versionCode` z Androida.
 
-**Aktualna wersja stabilna: [2.1.3] (build 50)** • [Pobierz Elektron-Vulcan.apk (v2.1.3)](https://github.com/Klap3K/Elektronv2/releases/download/v2.1.3/Elektron-Vulcan.apk)
+**Aktualna wersja stabilna: [2.1.4] (build 51)** • [Pobierz Elektron-Vulcan.apk (v2.1.4)](https://github.com/Klap3K/Elektronv2/releases/download/v2.1.4/Elektron-Vulcan.apk)
+
+## [2.1.4] - 2026-12-03 (51)
+
+Szczegóły: [release-notes/2.1.4.md](release-notes/2.1.4.md).
+
+- **Trwałość sesji eduVULCAN i obsługa `Set-Cookie`:**
+  - Przechwytywanie i utrwalanie rotowanych ciasteczek (`Set-Cookie` / sliding expiration) w `VulcanApiClient` oraz zapis zwrotny do `DataStore` i `CookieManager`.
+  - Bezpieczne podążanie za zaufanymi przekierowaniami SSO (`LoginEndpoint.aspx`) oraz rozróżnienie błędów `HTTP 5xx` od wygaśnięcia sesji.
+- **Niezawodne ciche odświeżanie sesji w tle:**
+  - Automatyczne dopasowanie profilu ucznia przy kontach wieloprofilowych (`selectMatchingProfileTile`) oraz próba bezhasłowego odnowienia przez żywą sesję SSO.
+  - Pętla odpytywania formularza w headless WebView i obsługa cichego odświeżania w `AttendanceRepositoryImpl`.
+- **Ochrona danych przy ponownym logowaniu:**
+  - Zachowanie zapisanych poświadczeń i danych ocen/frekwencji przy re-autoryzacji tego samego konta; poprawka nazwy pliku `calendar_prefs.preferences_pb` w regułach kopii zapasowej.
 
 ## [2.1.3] - 2026-10-19 (50)
 

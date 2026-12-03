@@ -1,0 +1,245 @@
+package pl.zse.bydgoszcz.elektron.data.repository
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import pl.zse.bydgoszcz.elektron.data.local.AesGcmCredentialCipher
+import pl.zse.bydgoszcz.elektron.data.local.AttendanceDao
+import pl.zse.bydgoszcz.elektron.data.local.AttendanceEntity
+import pl.zse.bydgoszcz.elektron.data.local.CredentialCipher
+import pl.zse.bydgoszcz.elektron.data.local.GradeDao
+import pl.zse.bydgoszcz.elektron.data.local.GradeEntity
+import pl.zse.bydgoszcz.elektron.data.local.SchoolEventDao
+import pl.zse.bydgoszcz.elektron.data.local.SchoolEventEntity
+import pl.zse.bydgoszcz.elektron.data.remote.vulcan.EduVulcanWebAuthenticator
+import pl.zse.bydgoszcz.elektron.data.remote.vulcan.VulcanApiClient
+import pl.zse.bydgoszcz.elektron.domain.model.EduVulcanSession
+import pl.zse.bydgoszcz.elektron.work.NotificationSink
+import java.security.GeneralSecurityException
+import javax.crypto.spec.SecretKeySpec
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class CalendarRepositoryImplSessionTest {
+
+    private class FakeSchoolEventDao : SchoolEventDao {
+        private val items = mutableListOf<SchoolEventEntity>()
+        private val flow = MutableStateFlow<List<SchoolEventEntity>>(emptyList())
+
+        override fun observeForDate(dateEpochDay: Long): Flow<List<SchoolEventEntity>> = flow
+        override fun observeForRange(fromEpochDay: Long, toEpochDay: Long): Flow<List<SchoolEventEntity>> = flow
+        override fun observeUpcoming(fromEpochDay: Long, limit: Int): Flow<List<SchoolEventEntity>> = flow
+        override suspend fun getForRange(fromEpochDay: Long, toEpochDay: Long): List<SchoolEventEntity> = items.toList()
+        override suspend fun upsertAll(events: List<SchoolEventEntity>) {
+            items.removeAll { existing -> events.any { it.id == existing.id } }
+            items.addAll(events)
+            flow.value = items.toList()
+        }
+        override suspend fun clear() {
+            items.clear()
+            flow.value = emptyList()
+        }
+        override suspend fun clearVulcanEvents() {
+            items.removeAll { it.id.startsWith("vulcan_") || it.id.startsWith("notif_eduvulcan_") }
+            flow.value = items.toList()
+        }
+        override suspend fun deleteOlderThan(beforeDay: Long) {
+            items.removeAll { it.dateEpochDay < beforeDay }
+            flow.value = items.toList()
+        }
+    }
+
+    private class FakeAttendanceDao : AttendanceDao {
+        private val items = mutableListOf<AttendanceEntity>()
+        private val flow = MutableStateFlow<List<AttendanceEntity>>(emptyList())
+        override fun getAll(): Flow<List<AttendanceEntity>> = flow
+        override suspend fun upsertAll(stats: List<AttendanceEntity>) {
+            items.removeAll { existing -> stats.any { it.subject == existing.subject } }
+            items.addAll(stats)
+            flow.value = items.toList()
+        }
+        override suspend fun clear() {
+            items.clear()
+            flow.value = emptyList()
+        }
+    }
+
+    private class FakeGradeDao : GradeDao {
+        private val items = mutableListOf<GradeEntity>()
+        private val flow = MutableStateFlow<List<GradeEntity>>(emptyList())
+        override fun observeAll(): Flow<List<GradeEntity>> = flow
+        override suspend fun getAll(): List<GradeEntity> = items.toList()
+        override suspend fun upsertAll(grades: List<GradeEntity>) {
+            items.removeAll { existing -> grades.any { it.id == existing.id } }
+            items.addAll(grades)
+            flow.value = items.toList()
+        }
+        override suspend fun upsert(grade: GradeEntity) {
+            items.removeAll { it.id == grade.id }
+            items.add(grade)
+            flow.value = items.toList()
+        }
+        override suspend fun deleteById(id: String) {
+            items.removeAll { it.id == id }
+            flow.value = items.toList()
+        }
+        override suspend fun clear() {
+            items.clear()
+            flow.value = emptyList()
+        }
+        override suspend fun replaceAll(grades: List<GradeEntity>) {
+            items.clear()
+            items.addAll(grades)
+            flow.value = items.toList()
+        }
+    }
+
+    private class NoOpNotificationSink : NotificationSink {
+        override suspend fun postSubstitution(sub: pl.zse.bydgoszcz.elektron.domain.model.Substitution, originalSubject: String?) {}
+        override suspend fun postAnnouncement(ann: pl.zse.bydgoszcz.elektron.domain.model.Announcement) {}
+        override suspend fun postGeneric(title: String, body: String, deepLink: String?) {}
+    }
+
+    @Test
+    fun reauthSameAccountWithoutPasswordPreservesExistingGradesAndCredentialsAndPersistsRotatedCookies() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val eventDao = FakeSchoolEventDao()
+        val attendanceDao = FakeAttendanceDao()
+        val gradeDao = FakeGradeDao()
+        val jsonType = "application/json; charset=utf-8".toMediaType()
+        val okHttp = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                val req = chain.request()
+                val path = req.url.encodedPath
+                when {
+                    path.endsWith("/api/Context") -> Response.Builder()
+                        .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                        .addHeader("Set-Cookie", "EfebSso=rotated_cookie_v2; Path=/; Secure")
+                        .body("""{"uczniowie":[{"key":"student-key-1","idDziennik":42,"uczen":"Jan Kowalski"}]}""".toResponseBody(jsonType))
+                        .build()
+                    path.endsWith("/api/SprawdzianyZadaniaDomowe") -> Response.Builder()
+                        .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                        .body("[]".toResponseBody(jsonType))
+                        .build()
+                    path.endsWith("/api/Przedmioty") -> Response.Builder()
+                        .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                        .body("[]".toResponseBody(jsonType))
+                        .build()
+                    path.endsWith("/api/OkresyKlasyfikacyjne") -> Response.Builder()
+                        .request(req).protocol(Protocol.HTTP_1_1).code(503).message("Service Unavailable")
+                        .body("".toResponseBody(jsonType))
+                        .build()
+                    else -> Response.Builder()
+                        .request(req).protocol(Protocol.HTTP_1_1).code(404).message("Not Found")
+                        .body("".toResponseBody(jsonType))
+                        .build()
+                }
+            })
+            .build()
+
+        val apiClient = VulcanApiClient(okHttp)
+        val repo = CalendarRepositoryImpl(
+            context = context,
+            schoolEventDao = eventDao,
+            attendanceDao = attendanceDao,
+            gradeDao = gradeDao,
+            okHttp = okHttp,
+            vulcanApiClient = apiClient,
+            eduVulcanAuthenticator = EduVulcanWebAuthenticator(context),
+            notificationSink = NoOpNotificationSink()
+        )
+        val baseCipher = AesGcmCredentialCipher { SecretKeySpec(ByteArray(16) { 5 }, "AES") }
+        repo.credentialCipher = baseCipher
+
+        // 1. Zapis pierwszej sesji z loginem i hasłem
+        val firstSession = EduVulcanSession(
+            domain = "eduvulcan.pl",
+            symbol = "bydgoszcz",
+            studentKey = "student-key-1",
+            idDziennik = 42,
+            pupilName = "Jan Kowalski",
+            schoolName = "ZSE Bydgoszcz",
+            className = "4TP",
+            cookiesHeader = "EfebSso=initial_v1",
+            loginUsername = "jan@zse.pl",
+            loginPassword = "super-secret-password"
+        )
+        val firstRes = repo.connectEduVulcan(firstSession)
+        assertTrue(firstRes.exceptionOrNull()?.stackTraceToString() ?: "no error", firstRes.isSuccess)
+
+        // Dodajmy ocenę w lokalnej bazie Room (symulacja zapisanych ocen przed ponownym logowaniem)
+        gradeDao.upsert(
+            GradeEntity(
+                id = "ev_1_Matematyka_1_0_5",
+                subject = "Matematyka",
+                value = "5",
+                weight = 2.0,
+                category = "Sprawdzian",
+                description = null,
+                teacher = null,
+                dateText = "01.10.2026",
+                periodNumber = 1,
+                isActivePeriod = true,
+                isSuperseded = false,
+                apiSubjectAverage = 5.0,
+                proposedGrade = null,
+                finalGrade = null,
+                updatedAtEpochSeconds = 1700000000L
+            )
+        )
+
+        // 2. Ponowne połączenie tego samego ucznia z pustym loginem/hasłem (np. tryb "Okno przeglądarki")
+        //    przy chwilowej awarii API ocen (503) — NIE może wyczyścić istniejących ocen ani loginu!
+        val browserOnlyReauth = EduVulcanSession(
+            domain = "eduvulcan.pl",
+            symbol = "bydgoszcz",
+            studentKey = "student-key-1",
+            idDziennik = 42,
+            pupilName = "Jan Kowalski",
+            schoolName = "ZSE Bydgoszcz",
+            className = "4TP",
+            cookiesHeader = "EfebSso=browser_v2",
+            loginUsername = "",
+            loginPassword = ""
+        )
+        repo.connectEduVulcan(browserOnlyReauth)
+
+        val savedAccount = repo.vulcanAccount.first()
+        assertNotNull(savedAccount)
+        // Zachowany login oraz zrotowane przez OkHttp ciasteczko EfebSso=rotated_cookie_v2!
+        assertEquals("jan@zse.pl", savedAccount?.loginUsername)
+        assertTrue(savedAccount?.cookiesHeader?.contains("EfebSso=rotated_cookie_v2") == true)
+        // Istniejące oceny w bazie zostały zachowane mimo błędu 503 dla ocen
+        assertEquals(1, gradeDao.getAll().size)
+
+        // 3. Uszkodzenie odszyfrowania jednego niekrytycznego pola nie wysypuje całego Flow vulcanAccount
+        repo.credentialCipher = object : CredentialCipher {
+            override fun encrypt(value: String, purpose: String): String = baseCipher.encrypt(value, purpose)
+            override fun decrypt(value: String, purpose: String): String {
+                if (purpose == "encrypted_edu_login") {
+                    throw GeneralSecurityException("Simulated transient keystore glitch on single key")
+                }
+                return baseCipher.decrypt(value, purpose)
+            }
+        }
+        val resilientAccount = repo.vulcanAccount.first()
+        assertNotNull(resilientAccount)
+        assertEquals("bydgoszcz", resilientAccount?.symbol)
+    }
+}

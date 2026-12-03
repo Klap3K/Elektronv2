@@ -48,6 +48,10 @@ class GradeRepositoryImpl @Inject constructor(
         }
 
         res.map { remoteGrades ->
+            val updatedCookies = vulcanApiClient.latestCookiesFor(effectiveAccount)
+            if (updatedCookies.isNotBlank() && updatedCookies != effectiveAccount.cookiesHeader) {
+                calendarRepositoryProvider.get().updateEduVulcanCookies(updatedCookies)
+            }
             val manualGrades = dao.getAll().filter { it.id.startsWith("manual_") }
             val entities = (remoteGrades.map { it.toEntity() } + manualGrades).distinctBy { it.id }
             dao.replaceAll(entities)

@@ -7,5 +7,5 @@
     <exclude domain="database" path="elektron.db-shm" />
     <exclude domain="sharedpref" path="." />
     <exclude domain="file" path="last_crash.txt" />
-    <exclude domain="file" path="datastore/calendar_preferences.preferences_pb" />
+    <exclude domain="file" path="datastore/calendar_prefs.preferences_pb" />
 </full-backup-content>

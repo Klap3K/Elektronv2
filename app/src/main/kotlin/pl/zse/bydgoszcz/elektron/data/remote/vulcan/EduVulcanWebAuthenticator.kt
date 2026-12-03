@@ -7,6 +7,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -136,7 +137,8 @@ class EduVulcanWebAuthenticator @Inject constructor(
             symbol: String,
             contextJson: String,
             loginUsername: String,
-            loginPassword: String
+            loginPassword: String,
+            preferredPupilName: String = ""
         ): Result<EduVulcanSession> {
             return runCatching {
                 require(EduVulcanWebSecurity.isTrustedDiaryDomain(domain) &&
@@ -149,14 +151,28 @@ class EduVulcanWebAuthenticator @Inject constructor(
                     throw IOException("Na tym koncie eduVULCAN nie znaleziono przypisanego ucznia.")
                 }
 
-                // Preferujemy ucznia szkoły (isPrzedszkolak == false), w ostateczności pierwszy wpis
+                val cleanPreferred = preferredPupilName.substringBefore(" (").trim()
                 var chosen: JSONObject? = null
-                for (i in 0 until arr.length()) {
-                    val item = arr.optJSONObject(i) ?: continue
-                    val keyCandidate = item.optString("key").ifBlank { item.optString("Key") }
-                    if (!item.optBoolean("isPrzedszkolak", false) && keyCandidate.isNotBlank()) {
-                        chosen = item
-                        break
+                if (cleanPreferred.isNotBlank()) {
+                    for (i in 0 until arr.length()) {
+                        val item = arr.optJSONObject(i) ?: continue
+                        val keyCandidate = item.optString("key").ifBlank { item.optString("Key") }
+                        val itemName = item.optString("uczen").ifBlank { item.optString("Uczen") }.trim()
+                        if (keyCandidate.isNotBlank() && itemName.contains(cleanPreferred, ignoreCase = true)) {
+                            chosen = item
+                            break
+                        }
+                    }
+                }
+                // Preferujemy ucznia szkoły (isPrzedszkolak == false), w ostateczności pierwszy wpis
+                if (chosen == null) {
+                    for (i in 0 until arr.length()) {
+                        val item = arr.optJSONObject(i) ?: continue
+                        val keyCandidate = item.optString("key").ifBlank { item.optString("Key") }
+                        if (!item.optBoolean("isPrzedszkolak", false) && keyCandidate.isNotBlank()) {
+                            chosen = item
+                            break
+                        }
                     }
                 }
                 if (chosen == null) {
@@ -191,6 +207,78 @@ class EduVulcanWebAuthenticator @Inject constructor(
             }
         }
 
+        fun selectMatchingProfileTile(
+            tiles: List<EduVulcanProfileTile>,
+            preferredSymbol: String = "",
+            preferredDomain: String = "",
+            preferredPupilName: String = ""
+        ): EduVulcanProfileTile? {
+            if (tiles.isEmpty()) return null
+            if (tiles.size == 1) return tiles.first()
+
+            val cleanDomain = preferredDomain.trim().lowercase()
+            val cleanSymbol = preferredSymbol.trim().lowercase()
+            val cleanPupil = preferredPupilName
+                .substringBefore(" (")
+                .trim()
+                .lowercase()
+
+            var candidates = tiles
+            if (cleanDomain.isNotBlank()) {
+                val byDomain = candidates.filter { it.url.lowercase().contains(cleanDomain) }
+                if (byDomain.size == 1) return byDomain.first()
+                if (byDomain.isNotEmpty()) candidates = byDomain
+            }
+            if (cleanSymbol.isNotBlank()) {
+                val bySymbol = candidates.filter { tile ->
+                    val u = tile.url.lowercase()
+                    u.contains("/$cleanSymbol/") ||
+                        u.endsWith("/$cleanSymbol") ||
+                        u.contains("/$cleanSymbol?") ||
+                        u.contains("symbol=$cleanSymbol")
+                }
+                if (bySymbol.size == 1) return bySymbol.first()
+                if (bySymbol.isNotEmpty()) candidates = bySymbol
+            }
+            if (cleanPupil.isNotBlank()) {
+                val byPupil = candidates.filter { tile ->
+                    val combined = "${tile.title} ${tile.subtitle}".lowercase()
+                    combined.contains(cleanPupil)
+                }
+                if (byPupil.size == 1) return byPupil.first()
+                if (byPupil.isNotEmpty()) return byPupil.first()
+            }
+            return null
+        }
+
+        fun seedCookies(domain: String, symbol: String, cookiesHeader: String) {
+            if (cookiesHeader.isBlank()) return
+            if (!EduVulcanWebSecurity.isTrustedDiaryDomain(domain) ||
+                !Regex("[A-Za-z0-9_-]+").matches(symbol)
+            ) return
+            val cm = CookieManager.getInstance()
+            cm.setAcceptCookie(true)
+            val targets = listOf(
+                "https://uczen.$domain/$symbol",
+                "https://uczen.$domain",
+                "https://$domain"
+            )
+            cookiesHeader.split(";").forEach { rawPair ->
+                val trimmed = rawPair.trim()
+                val eq = trimmed.indexOf('=')
+                if (eq > 0) {
+                    val name = trimmed.substring(0, eq).trim()
+                    val value = trimmed.substring(eq + 1).trim()
+                    if (name.isNotBlank()) {
+                        targets.forEach { targetUrl ->
+                            runCatching { cm.setCookie(targetUrl, "$name=$value; Path=/; Secure") }
+                        }
+                    }
+                }
+            }
+            runCatching { cm.flush() }
+        }
+
         /**
          * Buduje skrypt JS wykonujący krok po kroku:
          * - odblokowanie przewijania strony (CSS overflow: auto !important) i przekierowanie window.open w tym samym oknie,
@@ -204,11 +292,17 @@ class EduVulcanWebAuthenticator @Inject constructor(
         fun buildAutomationJs(
             username: String,
             password: String,
-            autoSelectSingleProfile: Boolean = true
+            autoSelectSingleProfile: Boolean = true,
+            preferredSymbol: String = "",
+            preferredPupilName: String = "",
+            failIfLoginFormWithoutCredentials: Boolean = false
         ): String {
             val safeUser = JSONObject.quote(username)
             val safePass = JSONObject.quote(password)
             val autoSelectFlag = if (autoSelectSingleProfile) "true" else "false"
+            val safePrefSymbol = JSONObject.quote(preferredSymbol.trim().lowercase())
+            val safePrefPupil = JSONObject.quote(preferredPupilName.substringBefore(" (").trim().lowercase())
+            val failNoCredsFlag = if (failIfLoginFormWithoutCredentials) "true" else "false"
 
             return """
                 (function() {
@@ -216,6 +310,9 @@ class EduVulcanWebAuthenticator @Inject constructor(
                         var uName = $safeUser;
                         var uPass = $safePass;
                         var autoSelect = $autoSelectFlag;
+                        var prefSymbol = $safePrefSymbol;
+                        var prefPupil = $safePrefPupil;
+                        var failNoCreds = $failNoCredsFlag;
                         var host = (window.location.hostname || '').toLowerCase();
                         var path = window.location.pathname || '';
                         var href = window.location.href || '';
@@ -495,12 +592,37 @@ class EduVulcanWebAuthenticator @Inject constructor(
                             }
 
                             var activeProfiles = foundProfiles.filter(function(p) { return !p.skipped; });
+                            var matchedProfile = null;
+                            if (activeProfiles.length === 1) {
+                                matchedProfile = activeProfiles[0];
+                            } else if (activeProfiles.length > 1 && (prefSymbol.length > 0 || prefPupil.length > 0)) {
+                                var candidates = activeProfiles;
+                                if (prefSymbol.length > 0) {
+                                    var bySym = candidates.filter(function(p) {
+                                        var u = (p.url || '').toLowerCase();
+                                        return u.indexOf('/' + prefSymbol + '/') !== -1 ||
+                                               u.indexOf('/' + prefSymbol + '?') !== -1 ||
+                                               u.slice(-prefSymbol.length - 1) === ('/' + prefSymbol) ||
+                                               u.indexOf('symbol=' + prefSymbol) !== -1;
+                                    });
+                                    if (bySym.length > 0) candidates = bySym;
+                                }
+                                if (candidates.length === 1) {
+                                    matchedProfile = candidates[0];
+                                } else if (prefPupil.length > 0) {
+                                    var byPupil = candidates.filter(function(p) {
+                                        var txt = ((p.title || '') + ' ' + (p.subtitle || '')).toLowerCase();
+                                        return txt.indexOf(prefPupil) !== -1;
+                                    });
+                                    if (byPupil.length > 0) matchedProfile = byPupil[0];
+                                }
+                            }
 
-                            // Jeśli jest dokładnie 1 aktywny profil ucznia, otwórz go automatycznie!
-                            if (activeProfiles.length === 1 && autoSelect) {
+                            // Jeśli jest dokładnie 1 aktywny profil ucznia (lub dopasowany po symbolu/uczniu), otwórz go automatycznie!
+                            if (matchedProfile && autoSelect) {
                                 if (!window.__evFollowingTile) {
                                     window.__evFollowingTile = true;
-                                    var chosen = activeProfiles[0];
+                                    var chosen = matchedProfile;
                                     try {
                                         sessionStorage.setItem('__evOpeningProfile', '1');
                                         sessionStorage.setItem('__evLastTriedProfileUrl', chosen.url);
@@ -523,6 +645,14 @@ class EduVulcanWebAuthenticator @Inject constructor(
                         // 5. Formularz logowania na eduvulcan.pl
                         var passField = document.getElementById('Password') || document.querySelector('input[name="Password"]');
                         var userField = document.getElementById('UserName') || document.querySelector('input[name="UserName"]');
+
+                        if (failNoCreds && ((passField && passField.offsetParent !== null) || (userField && userField.offsetParent !== null)) && uPass.length === 0) {
+                            if (!window.__evNoCredsReported) {
+                                window.__evNoCredsReported = true;
+                                AndroidEduVulcan.onLoginError('SESSION_REAUTH_REQUIRED');
+                            }
+                            return;
+                        }
 
                         // Sprawdzenie komunikatu o błędzie logowania
                         var errSummary = document.querySelector('.validation-summary-errors, .field-validation-error, .error-message, .alert-danger');
@@ -597,21 +727,31 @@ class EduVulcanWebAuthenticator @Inject constructor(
     }
 
     /**
-     * Ciche odświeżenie sesji eduVULCAN w tle przy użyciu zapisanego loginu i hasła.
+     * Ciche odświeżenie sesji eduVULCAN w tle: najpierw przez aktywną sesję SSO w WebView,
+     * a jeśli wymaga ponownego logowania — przy użyciu zapisanego loginu i hasła.
      * Wykorzystuje bezekranowy (headless) WebView na wątku głównym.
      */
     @SuppressLint("SetJavaScriptEnabled")
     suspend fun refreshSessionSilently(
         username: String,
         password: String,
-        timeoutMs: Long = 35_000L
+        timeoutMs: Long = 35_000L,
+        savedCookiesHeader: String = "",
+        preferredSymbol: String = "",
+        preferredDomain: String = "eduvulcan.pl",
+        preferredPupilName: String = ""
     ): Result<EduVulcanSession> {
-        if (username.isBlank() || password.isBlank()) {
-            return Result.failure(IOException("Brak zapisanego loginu lub hasła do odświeżenia sesji eduVULCAN."))
+        val hasCredentials = username.isNotBlank() && password.isNotBlank()
+        val hasSavedCookies = savedCookiesHeader.isNotBlank() &&
+            EduVulcanWebSecurity.isTrustedDiaryDomain(preferredDomain) &&
+            Regex("[A-Za-z0-9_-]+").matches(preferredSymbol)
+        if (!hasCredentials && !hasSavedCookies) {
+            return Result.failure(EduVulcanSessionExpiredException("Brak zapisanego loginu lub hasła do odświeżenia sesji eduVULCAN."))
         }
 
         return withContext(Dispatchers.Main) {
             var webView: WebView? = null
+            var pollingJob: kotlinx.coroutines.Job? = null
             try {
                 val sessionResult = withTimeoutOrNull(timeoutMs) {
                     suspendCancellableCoroutine<Result<EduVulcanSession>> { cont ->
@@ -621,6 +761,9 @@ class EduVulcanWebAuthenticator @Inject constructor(
                         val cm = CookieManager.getInstance()
                         cm.setAcceptCookie(true)
                         cm.setAcceptThirdPartyCookies(wv, true)
+                        if (hasSavedCookies) {
+                            runCatching { seedCookies(preferredDomain, preferredSymbol, savedCookiesHeader) }
+                        }
 
                         wv.settings.apply {
                             allowFileAccess = false
@@ -635,7 +778,10 @@ class EduVulcanWebAuthenticator @Inject constructor(
                         val jsCode = buildAutomationJs(
                             username = username,
                             password = password,
-                            autoSelectSingleProfile = true
+                            autoSelectSingleProfile = true,
+                            preferredSymbol = preferredSymbol,
+                            preferredPupilName = preferredPupilName,
+                            failIfLoginFormWithoutCredentials = !hasCredentials
                         )
 
                         EduVulcanWebSecurity.installBridge(wv,
@@ -649,14 +795,26 @@ class EduVulcanWebAuthenticator @Inject constructor(
                                 override fun onProfilesFound(profilesJson: String) {
                                     val tiles = parseProfileTiles(profilesJson)
                                     if (tiles.size > 1 && cont.isActive) {
-                                        cont.resume(Result.failure(IOException("Wybierz profil ucznia w oknie logowania eduVULCAN.")))
+                                        val matched = selectMatchingProfileTile(
+                                            tiles = tiles,
+                                            preferredSymbol = preferredSymbol,
+                                            preferredDomain = preferredDomain,
+                                            preferredPupilName = preferredPupilName
+                                        )
+                                        if (matched == null) {
+                                            cont.resume(Result.failure(EduVulcanSessionExpiredException("Wybierz profil ucznia w oknie logowania eduVULCAN.")))
+                                        }
                                     }
                                 }
 
 
                                 override fun onLoginError(err: String) {
                                     if (cont.isActive) {
-                                        cont.resume(Result.failure(IOException("Logowanie eduVULCAN odrzucone: $err")))
+                                        if (err == "SESSION_REAUTH_REQUIRED") {
+                                            cont.resume(Result.failure(EduVulcanSessionExpiredException("Sesja eduVULCAN wygasła – wymagane ponowne logowanie.")))
+                                        } else {
+                                            cont.resume(Result.failure(EduVulcanSessionExpiredException("Logowanie eduVULCAN odrzucone: $err")))
+                                        }
                                     }
                                 }
 
@@ -664,7 +822,14 @@ class EduVulcanWebAuthenticator @Inject constructor(
                                 override fun onContextSuccess(domain: String, city: String, contextJson: String) {
                                     if (cont.isActive) {
                                         runCatching { CookieManager.getInstance().flush() }
-                                        val parsed = parseContextJson(domain, city, contextJson, username, password)
+                                        val parsed = parseContextJson(
+                                            domain = domain,
+                                            symbol = city,
+                                            contextJson = contextJson,
+                                            loginUsername = username,
+                                            loginPassword = password,
+                                            preferredPupilName = preferredPupilName
+                                        )
                                         cont.resume(parsed)
                                     }
                                 }
@@ -676,22 +841,30 @@ class EduVulcanWebAuthenticator @Inject constructor(
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 super.onPageFinished(view, url)
                                 EduVulcanWebSecurity.evaluate(view, jsCode)
-                                view?.postDelayed({ EduVulcanWebSecurity.evaluate(view, jsCode) }, 1200L)
-                                view?.postDelayed({ EduVulcanWebSecurity.evaluate(view, jsCode) }, 2500L)
                             }
                         }
 
-                        wv.loadUrl(LOGIN_URL)
+                        pollingJob = kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch {
+                            while (cont.isActive) {
+                                kotlinx.coroutines.delay(1000L)
+                                if (cont.isActive) {
+                                    EduVulcanWebSecurity.evaluate(wv, jsCode)
+                                }
+                            }
+                        }
+
+                        wv.loadUrl(if (hasCredentials) LOGIN_URL else DIARY_ACCESS_URL)
                     }
                 }
 
                 sessionResult ?: Result.failure(
-                    IOException("Przekroczono czas oczekiwania na odpowiedź eduVULCAN (możliwa weryfikacja CAPTCHA – zaloguj się w Ustawieniach).")
+                    EduVulcanSessionExpiredException("Przekroczono czas oczekiwania na odpowiedź eduVULCAN (możliwa weryfikacja CAPTCHA – zaloguj się w Ustawieniach).")
                 )
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 Result.failure(e)
             } finally {
+                runCatching { pollingJob?.cancel() }
                 runCatching {
                     webView?.stopLoading()
                     webView?.loadUrl("about:blank")

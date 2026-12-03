@@ -78,11 +78,12 @@ import pl.zse.bydgoszcz.elektron.domain.model.EduVulcanSession
 fun EduVulcanLoginDialog(
     onDismiss: () -> Unit,
     onSessionConnected: (EduVulcanSession) -> Unit,
-    initialErrorMessage: String? = null
+    initialErrorMessage: String? = null,
+    initialUsername: String = ""
 ) {
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
-    var username by remember { mutableStateOf("") }
+    var username by remember(initialUsername) { mutableStateOf(initialUsername) }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
 

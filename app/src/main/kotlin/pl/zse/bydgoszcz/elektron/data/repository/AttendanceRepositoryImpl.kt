@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import pl.zse.bydgoszcz.elektron.data.local.AttendanceDao
 import pl.zse.bydgoszcz.elektron.data.local.AttendanceEntity
+import pl.zse.bydgoszcz.elektron.data.remote.vulcan.EduVulcanSessionExpiredException
 import pl.zse.bydgoszcz.elektron.data.remote.vulcan.VulcanApiClient
 import pl.zse.bydgoszcz.elektron.domain.model.LessonGroups
 import pl.zse.bydgoszcz.elektron.domain.model.OverallAttendance
@@ -55,8 +56,26 @@ class AttendanceRepositoryImpl @Inject constructor(
         // 1. Jeśli użytkownik jest zalogowany do eduVULCAN, pobierz prawdziwe statystyki frekwencji z uczen.eduvulcan.pl
         val account = runCatching { calendarRepository.vulcanAccount.first() }.getOrNull()
         if (account != null && account.isEduVulcan) {
-            val res = vulcanApiClient.fetchEduVulcanAttendance(account)
+            var effectiveAccount = account
+            var res = vulcanApiClient.fetchEduVulcanAttendance(effectiveAccount)
+            if (res.isFailure && res.exceptionOrNull() is EduVulcanSessionExpiredException) {
+                val refreshed = calendarRepository.refreshEduVulcanSession()
+                if (refreshed.isSuccess) {
+                    effectiveAccount = refreshed.getOrThrow()
+                    res = vulcanApiClient.fetchEduVulcanAttendance(effectiveAccount)
+                } else {
+                    return@withContext Result.failure(
+                        refreshed.exceptionOrNull()
+                            ?: EduVulcanSessionExpiredException("Sesja eduVULCAN wygasła – wymagane ponowne logowanie.")
+                    )
+                }
+            }
+
             if (res.isSuccess) {
+                val updatedCookies = vulcanApiClient.latestCookiesFor(effectiveAccount)
+                if (updatedCookies.isNotBlank() && updatedCookies != effectiveAccount.cookiesHeader) {
+                    calendarRepository.updateEduVulcanCookies(updatedCookies)
+                }
                 val stats = res.getOrDefault(emptyList())
                 if (stats.isNotEmpty()) {
                     val current = dao.getAll().first()
@@ -69,13 +88,16 @@ class AttendanceRepositoryImpl @Inject constructor(
                     }
                     return@withContext Result.success(stats.size)
                 }
+                val current = dao.getAll().first()
+                return@withContext Result.success(current.size)
             }
+            return@withContext Result.failure(res.exceptionOrNull() ?: Exception("Błąd pobierania frekwencji"))
         }
 
         // 2. Jeśli brak podłączonego konta eduVULCAN i baza jest pusta, zainicjuj danymi demonstracyjnymi,
         // aby kalkulator / symulator w Strażniku Frekwencji działał od razu przed zalogowaniem
         val current = dao.getAll().first()
-        if (current.isEmpty()) {
+        if (account == null && current.isEmpty()) {
             val nowSeconds = System.currentTimeMillis() / 1000
             val initial = listOf(
                 SubjectAttendance("Język polski", presentHours = 24, absentHours = 4, excusedHours = 2, lateHours = 1, schoolObligationHours = 0, lastUpdatedEpochSeconds = nowSeconds),

@@ -36,8 +36,11 @@ interface CalendarRepository {
     /** Loguje się hasłem do eduVULCAN w tle i pobiera sprawdziany oraz frekwencję. */
     suspend fun loginEduVulcanWithPassword(username: String, password: String): Result<VulcanAccount>
 
-    /** Cicho odświeża sesję eduVULCAN przy użyciu zapisanych poświadczeń. */
+    /** Cicho odświeża sesję eduVULCAN przy użyciu zapisanych poświadczeń lub aktywnej sesji SSO. */
     suspend fun refreshEduVulcanSession(): Result<VulcanAccount>
+
+    /** Aktualizuje zapisane ciasteczka sesyjne po odświeżeniu przez nagłówki Set-Cookie z API. */
+    suspend fun updateEduVulcanCookies(cookiesHeader: String) {}
 
     /** Rejestruje konto VULCAN za pomocą starszego Tokenu, Symbolu i PIN-u. */
     suspend fun registerVulcan(input: VulcanRegistrationInput): Result<VulcanAccount>
