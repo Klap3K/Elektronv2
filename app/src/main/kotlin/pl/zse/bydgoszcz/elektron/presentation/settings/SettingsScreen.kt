@@ -59,6 +59,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,6 +111,7 @@ private const val LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
 fun SettingsScreen(
     onOpenGroups: () -> Unit = {},
     onOpenSubjects: () -> Unit = {},
+    onBack: (() -> Unit)? = null,
     viewModel: SettingsViewModel = hiltViewModel(),
     transitViewModel: pl.zse.bydgoszcz.elektron.presentation.transit.TransitViewModel = hiltViewModel(),
     calendarViewModel: pl.zse.bydgoszcz.elektron.presentation.calendar.CalendarViewModel = hiltViewModel()
@@ -228,12 +231,26 @@ fun SettingsScreen(
     }
     val linkColor = MaterialTheme.colorScheme.primary
     val ctx = LocalContext.current
+    val appViewModel: pl.zse.bydgoszcz.elektron.presentation.common.ElektronAppViewModel = hiltViewModel()
+    val appState by appViewModel.state.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { LargeTitleBar(title = "Ustawienia", scrollBehavior = scrollBehavior) }
+        topBar = {
+            LargeTitleBar(
+                title = "Ustawienia",
+                scrollBehavior = scrollBehavior,
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Wstecz")
+                        }
+                    }
+                }
+            )
+        }
     ) { padding ->
         // Ustawienia podzielone na 4 główne kategorie:
         // 1. Twoja Klasa i Dziennik
@@ -347,6 +364,23 @@ fun SettingsScreen(
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         RowDivider()
                         SwitchRow("Kolory z tapety", state.dynamicColor, supporting = "Material You zamiast koloru akcentu") { viewModel.setDynamicColor(it) }
+                    }
+                    RowDivider()
+                    SingleChoiceSegmentedButtonRow(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        val oledOptions = listOf(
+                            pl.zse.bydgoszcz.elektron.domain.repository.OledSurfaceMode.OLED to "Czysty OLED",
+                            pl.zse.bydgoszcz.elektron.domain.repository.OledSurfaceMode.GRAPHITE to "Grafit"
+                        )
+                        oledOptions.forEachIndexed { i, (mode, label) ->
+                            SegmentedButton(
+                                selected = appState.oledSurfaceMode == mode,
+                                onClick = { appViewModel.setOledSurfaceMode(mode) },
+                                shape = SegmentedButtonDefaults.itemShape(i, oledOptions.size),
+                                icon = {}
+                            ) { Text(label) }
+                        }
                     }
                     RowDivider()
                     AppIconRow()

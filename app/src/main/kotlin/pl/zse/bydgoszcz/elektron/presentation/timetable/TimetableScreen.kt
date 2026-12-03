@@ -1,6 +1,15 @@
 package pl.zse.bydgoszcz.elektron.presentation.timetable
 
 import pl.zse.bydgoszcz.elektron.domain.util.AppClock
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.LocalSwissColors
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.SwissType
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.unit.sp
 
 import android.content.Intent
 import androidx.compose.material.icons.filled.Share
@@ -305,21 +314,49 @@ fun TimetableScreen(
         }
     }
 
+    val swiss = LocalSwissColors.current
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snackbar) },
+        containerColor = swiss.bgBase,
+        snackbarHost = { SnackbarHost(snackbar, modifier = Modifier.padding(bottom = 84.dp)) },
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = swiss.bgBase),
                 title = {
+                    val daySummary = visiblePlan?.takeIf {
+                        !it.weekMode &&
+                            it.page == shownPage &&
+                            it.lessons.isNotEmpty()
+                    }?.let { vp ->
+                        val end = vp.lessons.maxOf { it.timeTo }
+                        val count = vp.lessons.size
+                        val noun = when {
+                            count == 1 -> "lekcja"
+                            count % 10 in 2..4 && count % 100 !in 12..14 -> "lekcje"
+                            else -> "lekcji"
+                        }
+                        "$count $noun · koniec $end"
+                    }
                     // Dotknięcie tytułu wraca do dziś.
-                    Text(
-                        text = headerText,
-                        style = MaterialTheme.typography.titleLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    Column(
                         modifier = Modifier.pressable { scope.launch { pagerState.animateScrollToPage(todayPage) } }
-                    )
+                    ) {
+                        Text(
+                            text = headerText,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = swiss.inkPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (daySummary != null) {
+                            Text(
+                                text = daySummary,
+                                style = SwissType.monoTime,
+                                color = swiss.inkMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 },
                 actions = {
                     val dayMode = mode == TimetableViewModel.ViewMode.DAY
@@ -357,21 +394,57 @@ fun TimetableScreen(
         val syncingWeek by viewModel.syncingWeek.collectAsStateWithLifecycle()
         Box(Modifier.fillMaxSize().padding(padding)) {
             Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
-                        SegmentedButton(
-                            selected = mode == TimetableViewModel.ViewMode.DAY,
-                            onClick = { viewModel.setMode(TimetableViewModel.ViewMode.DAY) },
-                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                            modifier = Modifier.weight(1f)
-                        ) { Text("Dzień") }
-                        SegmentedButton(
-                            selected = mode == TimetableViewModel.ViewMode.WEEK,
-                            onClick = { viewModel.setMode(TimetableViewModel.ViewMode.WEEK) },
-                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                            modifier = Modifier.weight(1f)
-                        ) { Text("Tydzień") }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(swiss.bgSurface)
+                            .border(1.dp, swiss.borderSubtle, RoundedCornerShape(12.dp))
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        val daySelected = mode == TimetableViewModel.ViewMode.DAY
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (daySelected) swiss.heroBg else Color.Transparent)
+                                .clickable { viewModel.setMode(TimetableViewModel.ViewMode.DAY) }
+                                .padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "Dzień",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (daySelected) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = if (daySelected) swiss.inkOnLight else swiss.inkSecondary
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (!daySelected) swiss.heroBg else Color.Transparent)
+                                .clickable { viewModel.setMode(TimetableViewModel.ViewMode.WEEK) }
+                                .padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "Tydzień",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (!daySelected) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = if (!daySelected) swiss.inkOnLight else swiss.inkSecondary
+                            )
+                        }
                     }
                     IconButton(onClick = { showNotes = true }, enabled = notesState.ready && !notesState.error) {
                         Icon(Icons.Filled.EditNote, contentDescription = "Moje notatki")
@@ -658,8 +731,8 @@ private fun DayPage(
     val lessons = week?.firstOrNull { it.date == date }?.lessons.orEmpty()
     LazyColumn(
         modifier,
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (dayEvents.isNotEmpty()) {
             item(key = "day_events_${date.toEpochDay()}") {
@@ -810,195 +883,332 @@ private fun LessonRow(
     onLongClick: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null
 ) {
+    val swiss = LocalSwissColors.current
     val sub = lesson.substitution
-    val bg = if (sub != null) MaterialTheme.colorScheme.tertiaryContainer
-        else MaterialTheme.colorScheme.surfaceContainerHighest
-    val fg = if (sub != null) MaterialTheme.colorScheme.onTertiaryContainer
-        else MaterialTheme.colorScheme.onSurface
+    val isCancelled = sub?.let {
+        it.roomOrInfo.contains("odwoł", ignoreCase = true) ||
+            it.roomOrInfo.contains("zwoln", ignoreCase = true)
+    } == true
+    val bg = when {
+        sub != null && !isCancelled -> swiss.signalTint
+        else -> swiss.bgSurface
+    }
+    val fg = swiss.inkPrimary
     val originalSubject = lesson.groups.firstOrNull()?.subject
     val personal = LocalPersonalization.current
     val look = personal.look
-    // Kolor przedmiotu (Ustawienia -> Przedmioty): pasek przy lewej krawędzi karty i numer lekcji.
     val subjectColor = if (sub == null) personal.subjectColor(originalSubject) else null
 
-    // Trwająca lekcja (tylko dzisiejsze karty mają zegar): obramowanie, "zostało X min"
-    // i pasek postępu - jak na stronie głównej i w widżecie.
     val now = if (lesson.date == AppClock.today()) rememberNow().value.toLocalTime() else null
     val ongoing = now != null && now >= lesson.timeFrom && now < lesson.timeTo
-    val accent = MaterialTheme.colorScheme.primary
-    // Wyróżnienia (obramowanie, pasek postępu, "zostało", plakietki, notatka) w kolorze karty:
-    // na pomarańczowej karcie zastępstwa akcent aplikacji (np. turkus) gryzł się z tłem.
-    val emphasis = if (sub != null) fg else accent
-    // Trwającą lekcję widać po obramowaniu, pasku i "zostało X min" - bez powtórzonego "Trwa teraz".
+    val isPast = now != null && now >= lesson.timeTo
+    val emphasis = if (sub != null) swiss.signal else swiss.inkPrimary
     val shownBadge = badge?.takeUnless { ongoing }
 
-    val scheme = MaterialTheme.colorScheme
     val cardBorder = when {
-        ongoing -> BorderStroke(2.dp, emphasis)
-        sub != null -> BorderStroke(1.dp, scheme.tertiary.copy(alpha = 0.25f))
-        else -> BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.7f))
+        ongoing -> BorderStroke(1.5.dp, swiss.borderActive)
+        sub != null -> BorderStroke(1.dp, swiss.signalBorder)
+        else -> BorderStroke(1.dp, swiss.borderSubtle)
     }
 
-    Card(modifier = modifier.fillMaxWidth().padding(vertical = 1.5.dp)
-            .then(if (onClick != null) Modifier.clip(MaterialTheme.shapes.large).combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Dodaj lub edytuj notatkę") else Modifier)
-            .semantics(mergeDescendants = true) {},
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = bg),
-        border = cardBorder) {
-      Column {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .alpha(if (isPast && !ongoing) 0.45f else 1f),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        // Left timeline axis: start/end time (tabular nums) + vertical rail + node
         Row(
-            Modifier
-                .drawBehind {
-                    subjectColor?.let {
-                        val barWidth = 4.dp.toPx()
-                        val insetY = 10.dp.toPx().coerceAtMost(size.height * 0.25f)
-                        drawRoundRect(
-                            color = it,
-                            topLeft = androidx.compose.ui.geometry.Offset(6.dp.toPx(), insetY),
-                            size = Size(barWidth, (size.height - insetY * 2f).coerceAtLeast(8f)),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f, barWidth / 2f)
-                        )
-                    }
-                }
-                .padding(
-                    start = if (subjectColor != null) 18.dp else 14.dp,
-                    end = 14.dp,
-                    top = 9.dp,
-                    bottom = 9.dp
-                ),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier
+                .width(58.dp)
+                .fillMaxHeight()
+                .padding(top = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
         ) {
-            Text("${lesson.number}",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (sub != null) fg else subjectColor ?: MaterialTheme.colorScheme.primary,
-                modifier = Modifier.widthIn(min = 28.dp),
-                textAlign = TextAlign.Center)
-            Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                if (sub != null) {
-                    // Zastępstwo: najważniejszy jest nauczyciel, który zastępuje (nie sala).
-                    Text(SubstitutionDisplay.headline(sub), style = MaterialTheme.typography.titleMedium, color = fg,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    SubstitutionDisplay.place(sub)?.let {
-                        Text(it, style = MaterialTheme.typography.bodyMedium, color = fg)
-                    }
-                    val forLine = buildString {
-                        append("Za: ")
-                        personal.subjectName(originalSubject)?.let { append("$it · ") }
-                        append(sub.originalTeacher)
-                    }
-                    Text(forLine, style = MaterialTheme.typography.bodySmall, color = fg.copy(alpha = 0.8f))
-                    // Uwagi ze strony zastępstw ("za ostatnią lekcję", "historia").
-                    SubstitutionDisplay.notes(sub)?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = fg,
-                            fontWeight = FontWeight.Medium)
-                    }
-                } else {
-                    // Każda grupa: pogrubiona nazwa przedmiotu (bez sufiksu grupy z Optivum)
-                    // + plakietka grupy, pod spodem sala i nauczyciel szarą czcionką.
-                    lesson.groups.forEachIndexed { i, g ->
-                        if (i > 0) Spacer(Modifier.height(3.dp))
-                        val parsed = LessonGroups.parse(g.subject)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(personal.subjectName(g.subject) ?: "Lekcja",
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false))
-                            parsed?.label?.let { GroupBadge(LessonGroups.displayLabel(it)) }
-                        }
-                        // Zajęcia łączone ("wf-j2 #1AF") nie mają na stronie nauczyciela -
-                        // zamiast niego "łączona z 1A".
-                        val teacherOrJoint = (g.teacherFullName ?: g.teacherCode)
-                            ?: JointGroups.describe(g.classRef, lesson.className)
-                        val meta = listOfNotNull(
-                            g.room?.takeIf { look.showRoom }?.let { "s. $it" },
-                            teacherOrJoint?.takeIf { look.showTeacher }
-                        ).joinToString(" · ")
-                        if (meta.isNotBlank()) {
-                            Text(meta, style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    lesson.note?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error)
-                    }
-                }
-                userNote?.let {
-                    Text("Notatka: ${it.text}", style = MaterialTheme.typography.bodySmall,
-                        color = emphasis, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                schoolEvents.forEach { ev ->
-                    val evColor = when (ev.type) {
-                        pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType.EXAM -> MaterialTheme.colorScheme.error
-                        pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType.QUIZ -> MaterialTheme.colorScheme.tertiary
-                        else -> MaterialTheme.colorScheme.primary
-                    }
-                    val topicLine = ev.description?.lineSequence()
-                        ?.firstOrNull { !it.startsWith("Nauczyciel:", ignoreCase = true) }
-                        ?.trim()
-                        ?.takeIf { it.isNotBlank() }
-                    val badgeText = if (topicLine != null) {
-                        "${ev.badgeLabel()}: $topicLine"
-                    } else if (ev.title.startsWith(ev.badgeLabel(), ignoreCase = true)) {
-                        ev.title
-                    } else {
-                        "${ev.badgeLabel()}: ${ev.title}"
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(7.dp),
-                        color = evColor.copy(alpha = 0.13f),
-                        modifier = Modifier.padding(top = 3.dp)
-                    ) {
-                        Text(
-                            badgeText,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = evColor,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                shownBadge?.let {
-                    Text(it,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = emphasis,
-                        modifier = Modifier.padding(top = 2.dp))
-                }
+            Column(horizontalAlignment = Alignment.End, modifier = Modifier.weight(1f)) {
+                Text(
+                    text = lesson.timeFrom.toString(),
+                    style = SwissType.monoTime.copy(fontWeight = FontWeight.Bold, fontSize = 12.sp),
+                    color = if (ongoing) swiss.inkPrimary else swiss.inkSecondary,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Text(
+                    text = lesson.timeTo.toString(),
+                    style = SwissType.monoTime.copy(fontSize = 11.sp),
+                    color = swiss.inkMuted,
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
-            // Szerokość według treści (min. 52 dp). Dawniej sztywne 52 dp: przy większej czcionce
-            // systemowej godziny były ucinane ("09:5…").
-            Column(
-                Modifier.widthIn(min = 52.dp).padding(start = 8.dp),
-                horizontalAlignment = Alignment.End
+            Spacer(Modifier.width(6.dp))
+            Box(
+                modifier = Modifier
+                    .width(12.dp)
+                    .fillMaxHeight(),
+                contentAlignment = Alignment.TopCenter
             ) {
-                val timeColor = if (sub != null) fg.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
-                // Obie godziny w jednej linii, np. "08:00–08:45".
-                Text("${lesson.timeFrom}–${lesson.timeTo}",
-                    style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false,
-                    color = timeColor)
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .fillMaxHeight()
+                        .background(swiss.borderSubtle)
+                )
+                Box(
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .size(if (ongoing) 10.dp else 8.dp)
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                ongoing -> swiss.heroBg
+                                sub != null -> swiss.signal
+                                isPast -> swiss.inkMuted
+                                else -> swiss.bgBase
+                            }
+                        )
+                        .then(
+                            if (!ongoing && sub == null && !isPast) {
+                                Modifier.border(1.5.dp, swiss.borderActive, CircleShape)
+                            } else Modifier
+                        )
+                )
+            }
+        }
+
+        Card(
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = 1.dp)
+                .then(
+                    if (onClick != null) {
+                        Modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .combinedClickable(
+                                onClick = onClick,
+                                onLongClick = onLongClick,
+                                onLongClickLabel = "Dodaj lub edytuj notatkę"
+                            )
+                    } else Modifier
+                )
+                .semantics(mergeDescendants = true) {},
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = bg),
+            border = cardBorder
+        ) {
+            Column {
+                Row(
+                    Modifier
+                        .drawBehind {
+                            subjectColor?.let {
+                                val barWidth = 3.dp.toPx()
+                                val insetY = 10.dp.toPx().coerceAtMost(size.height * 0.25f)
+                                drawRoundRect(
+                                    color = it,
+                                    topLeft = androidx.compose.ui.geometry.Offset(6.dp.toPx(), insetY),
+                                    size = Size(barWidth, (size.height - insetY * 2f).coerceAtLeast(8f)),
+                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f, barWidth / 2f)
+                                )
+                            }
+                        }
+                        .padding(
+                            start = if (subjectColor != null) 16.dp else 14.dp,
+                            end = 14.dp,
+                            top = 11.dp,
+                            bottom = 11.dp
+                        ),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Text(
+                        lesson.number.toString().padStart(2, '0'),
+                        style = SwissType.monoNumber.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
+                        color = if (sub != null) swiss.signal else subjectColor ?: swiss.inkMuted,
+                        modifier = Modifier.widthIn(min = 24.dp).padding(top = 2.dp),
+                        textAlign = TextAlign.Start
+                    )
+                    Column(Modifier.weight(1f).padding(start = 6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (sub != null) {
+                                Text(
+                                    SubstitutionDisplay.headline(sub),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = fg,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = if (isCancelled) swiss.bgSurfaceElevated else swiss.signal,
+                                    border = if (isCancelled) BorderStroke(1.dp, swiss.signalBorder) else null
+                                ) {
+                                    Text(
+                                        text = if (isCancelled) "WOLNE" else "ZASTĘPSTWO",
+                                        style = SwissType.monoBadge,
+                                        color = if (isCancelled) swiss.signal else swiss.inkOnLight,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            } else {
+                                val firstGroup = lesson.groups.firstOrNull()
+                                val parsed = LessonGroups.parse(firstGroup?.subject)
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        personal.subjectName(firstGroup?.subject) ?: "Lekcja",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = fg,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    parsed?.label?.let { GroupBadge(LessonGroups.displayLabel(it)) }
+                                }
+                                if (ongoing) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = swiss.heroBg
+                                    ) {
+                                        Text(
+                                            text = "ZOSTAŁO ${LessonClock.minutesCeil(now, lesson.timeTo)}M",
+                                            style = SwissType.monoBadge,
+                                            color = swiss.inkOnLight,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (sub != null) {
+                            SubstitutionDisplay.place(sub)?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = swiss.inkSecondary)
+                            }
+                            val forLine = buildString {
+                                append("Za: ")
+                                personal.subjectName(originalSubject)?.let { append("$it · ") }
+                                append(sub.originalTeacher)
+                            }
+                            Text(forLine, style = MaterialTheme.typography.bodySmall, color = swiss.inkMuted)
+                            SubstitutionDisplay.notes(sub)?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = swiss.signal, fontWeight = FontWeight.Medium)
+                            }
+                        } else {
+                            lesson.groups.forEachIndexed { i, g ->
+                                if (i > 0) {
+                                    Spacer(Modifier.height(4.dp))
+                                    val parsed = LessonGroups.parse(g.subject)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            personal.subjectName(g.subject) ?: "Lekcja",
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = fg,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        parsed?.label?.let { GroupBadge(LessonGroups.displayLabel(it)) }
+                                    }
+                                }
+                                val teacherOrJoint = (g.teacherFullName ?: g.teacherCode)
+                                    ?: JointGroups.describe(g.classRef, lesson.className)
+                                val meta = listOfNotNull(
+                                    g.room?.takeIf { look.showRoom }?.let { "s. $it" },
+                                    teacherOrJoint?.takeIf { look.showTeacher }
+                                ).joinToString(" · ")
+                                if (meta.isNotBlank()) {
+                                    Text(
+                                        meta,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = swiss.inkSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            lesson.note?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = swiss.signal)
+                            }
+                        }
+
+                        userNote?.let {
+                            Text(
+                                "Notatka: ${it.text}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = swiss.inkSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        schoolEvents.forEach { ev ->
+                            val isExam = ev.type == pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType.EXAM
+                            val isQuiz = ev.type == pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType.QUIZ
+                            val evColor = when {
+                                isExam -> swiss.signal
+                                isQuiz -> swiss.inkPrimary
+                                else -> swiss.inkSecondary
+                            }
+                            val topicLine = ev.description?.lineSequence()
+                                ?.firstOrNull { !it.startsWith("Nauczyciel:", ignoreCase = true) }
+                                ?.trim()
+                                ?.takeIf { it.isNotBlank() }
+                            val badgeText = if (topicLine != null) {
+                                "${ev.badgeLabel()}: $topicLine"
+                            } else if (ev.title.startsWith(ev.badgeLabel(), ignoreCase = true)) {
+                                ev.title
+                            } else {
+                                "${ev.badgeLabel()}: ${ev.title}"
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = if (isExam) swiss.signalTint else swiss.bgSurfaceElevated,
+                                border = BorderStroke(1.dp, if (isExam) swiss.signalBorder else swiss.borderSubtle),
+                                modifier = Modifier.padding(top = 4.dp)
+                            ) {
+                                Text(
+                                    badgeText,
+                                    style = SwissType.monoBadge,
+                                    color = evColor,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        shownBadge?.let {
+                            Text(
+                                it,
+                                style = SwissType.monoBadge,
+                                color = emphasis,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
+                    }
+                }
                 if (ongoing) {
-                    Text("zostało ${LessonClock.minutesCeil(now, lesson.timeTo)} min",
-                        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, softWrap = false,
-                        color = emphasis, modifier = Modifier.padding(top = 2.dp))
+                    LinearProgressIndicator(
+                        progress = { LessonClock.progress(lesson.timeFrom, lesson.timeTo, now) },
+                        modifier = Modifier.fillMaxWidth().height(3.dp),
+                        color = swiss.signal,
+                        trackColor = swiss.bgSurfaceElevated,
+                        drawStopIndicator = {},
+                        gapSize = 0.dp
+                    )
                 }
             }
         }
-        if (ongoing) {
-            LinearProgressIndicator(
-                progress = { LessonClock.progress(lesson.timeFrom, lesson.timeTo, now) },
-                modifier = Modifier.fillMaxWidth().height(4.dp),
-                color = emphasis,
-                trackColor = emphasis.copy(alpha = 0.15f),
-                drawStopIndicator = {},
-                gapSize = 0.dp
-            )
-        }
-      }
     }
 }

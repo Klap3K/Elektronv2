@@ -3,6 +3,8 @@ package pl.zse.bydgoszcz.elektron.presentation.common
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.LocalSwissColors
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.SwissType
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -74,28 +76,29 @@ fun Modifier.pressable(enabled: Boolean = true, onClickLabel: String? = null, on
             onLongClick = onLongClick, onLongClickLabel = onLongClickLabel)
 }
 
-/** Karta z domyślnym tłem powierzchni oraz subtelną nowoczesną obwódką hairline. */
+/** Karta Swiss Signal OLED: ostre 1px obramowanie borderSubtle, bez cieni i bez AI-slopowych baniek. */
 @Composable
 fun ElektronCard(
     modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    containerColor: Color = LocalSwissColors.current.bgSurface,
     onClick: (() -> Unit)? = null,
-    /** Opis akcji dla czytnika ekranu (TalkBack: "dwukrotnie dotknij, aby ..."). */
     onClickLabel: String? = null,
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
     border: BorderStroke? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val swiss = LocalSwissColors.current
     val scheme = MaterialTheme.colorScheme
     val resolvedBorder = border ?: when (containerColor) {
+        swiss.bgSurface,
+        swiss.bgSurfaceElevated,
         scheme.surfaceContainerHighest,
         scheme.surfaceContainerHigh,
         scheme.surfaceContainerLow,
-        scheme.surfaceVariant -> BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.7f))
-        scheme.primaryContainer -> BorderStroke(1.dp, scheme.primary.copy(alpha = 0.18f))
-        scheme.tertiaryContainer -> BorderStroke(1.dp, scheme.tertiary.copy(alpha = 0.22f))
-        scheme.errorContainer -> BorderStroke(1.dp, scheme.error.copy(alpha = 0.22f))
+        scheme.surfaceVariant -> BorderStroke(1.dp, swiss.borderSubtle)
+        scheme.tertiaryContainer -> BorderStroke(1.dp, swiss.signalBorder)
+        scheme.errorContainer -> BorderStroke(1.dp, swiss.signalBorder)
         else -> null
     }
     Card(
@@ -109,40 +112,35 @@ fun ElektronCard(
     )
 }
 
-/** Nagłówek sekcji na ekranach list (ikona w miękkiej plakietce + wyrazisty tytuł). */
+/** Nagłówek sekcji w stylu Swiss Signal: uppercase micro-caps z trackingiem. */
 @Composable
 fun SectionTitle(title: String, icon: ImageVector? = null, modifier: Modifier = Modifier) {
+    val swiss = LocalSwissColors.current
     Row(
-        // Odstęp od karty pod spodem daje lista (spacedBy) - dawniej dodatkowe 8 dp robiło przerwę
-        // między nagłówkiem a jego kartą większą niż między kartami.
-        modifier.fillMaxWidth().padding(start = 2.dp, top = 16.dp)
+        modifier.fillMaxWidth().padding(start = 2.dp, top = 16.dp, bottom = 2.dp)
             .semantics(mergeDescendants = true) { heading() },
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
-            Box(
-                Modifier
-                    .size(28.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-            Spacer(Modifier.width(10.dp))
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = swiss.inkMuted,
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(Modifier.width(7.dp))
         }
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(
+            title.uppercase(),
+            style = SwissType.kicker,
+            color = swiss.inkMuted
+        )
     }
 }
 
 /**
- * Grupowana sekcja w stylu nowoczesnego panelu ustawień: nagłówek z plakietką NAD kartą,
- * zawartość w karcie, opcjonalna stopka pod kartą.
+ * Grupowana sekcja Swiss Signal: nagłówek micro-caps NAD kartą OLED, zawartość w karcie,
+ * opcjonalna stopka pod kartą.
  */
 @Composable
 fun GroupedSection(
@@ -151,34 +149,26 @@ fun GroupedSection(
     icon: ImageVector? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val swiss = LocalSwissColors.current
     Column(Modifier.fillMaxWidth()) {
         if (title != null) {
             Row(
-                Modifier.padding(start = 12.dp, end = 16.dp, bottom = 8.dp).semantics(mergeDescendants = true) { heading() },
+                Modifier.padding(start = 4.dp, end = 16.dp, bottom = 8.dp).semantics(mergeDescendants = true) { heading() },
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (icon != null) {
-                    Box(
-                        Modifier
-                            .size(24.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            icon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = swiss.inkMuted,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
                 }
                 Text(
-                    title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    title.uppercase(),
+                    style = SwissType.kicker,
+                    color = swiss.inkMuted
                 )
             }
         }
@@ -189,8 +179,8 @@ fun GroupedSection(
             Text(
                 footer,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp)
+                color = swiss.inkSecondary,
+                modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 8.dp)
             )
         }
     }
@@ -205,6 +195,7 @@ fun GroupedSection(
 fun LargeTitleBar(
     title: String,
     scrollBehavior: TopAppBarScrollBehavior,
+    navigationIcon: @Composable () -> Unit = {},
     actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}
 ) {
     LargeTopAppBar(
@@ -215,6 +206,7 @@ fun LargeTitleBar(
                 modifier = Modifier.semantics { heading() }
             )
         },
+        navigationIcon = navigationIcon,
         actions = actions,
         scrollBehavior = scrollBehavior,
         colors = TopAppBarDefaults.largeTopAppBarColors(

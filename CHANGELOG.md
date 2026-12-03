@@ -4,7 +4,20 @@ Wszystkie istotne zmiany w Elektron-Vulcan. Format oparty na
 [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numeracja wersji zgodna z
 [SemVer](https://semver.org/lang/pl/). W nawiasie `versionCode` z Androida.
 
-**Aktualna wersja stabilna: [2.1.5] (build 52)** • [Pobierz Elektron-Vulcan.apk (v2.1.5)](https://github.com/Klap3K/Elektronv2/releases/download/v2.1.5/Elektron-Vulcan.apk)
+**Aktualna wersja stabilna: [2.2.0] (build 53)** • [Pobierz Elektron-Vulcan.apk (v2.2.0)](https://github.com/Klap3K/Elektronv2/releases/download/v2.2.0/Elektron-Vulcan.apk)
+
+## [2.2.0] - 2026-12-03 (53)
+
+Szczegóły: [release-notes/2.2.0.md](release-notes/2.2.0.md).
+
+- **Redesign UI/UX Swiss Signal OLED v2:**
+  - Nowa paleta tokenów: **Czysty OLED** (`#000000`) i przełączalny na żywo tryb **Grafit** (`#0B0B0D`), z koralowym kolorem sygnałowym (`#FF4D2E`), zielonym wskaźnikiem zapasu (`#34D399`) i typografią `tabular-nums`.
+- **Nawigacja Split Floating Dock (3+1) i Bento Command Sheet:**
+  - Pływający dolny dock (`Start`, `Plan`, `Dziennik` + przycisk `Menu` animujący się w `X`) oraz wysuwane menu Bento z przełącznikiem klasy (4 kolumny), modułami, narzędziami (`Dzwonki`, `Dyżurny`, `Odliczanie`) i przełącznikiem powierzchni `Czysty OLED / Grafit`.
+- **Nowe ekrany Start, Plan i Dziennik:**
+  - `Start` jako asymetryczny Bento Dashboard z odwróconą wysokokontrastową kartą Hero, siatką 2×2 statystyk i płaską sekcją zastępstw/ogłoszeń.
+  - `Plan` jako pionowa oś czasu OLED z podsumowaniem dnia i wyróżnieniem zastępstw/`WOLNE`.
+  - Zunifikowany ekran `Dziennik` z segmentami `Oceny | Frekwencja | Sprawdziany | Wiadomości`, wagami na kafelkach ocen i rozpiską godzin frekwencji.
 
 ## [2.1.5] - 2026-12-03 (52)
 

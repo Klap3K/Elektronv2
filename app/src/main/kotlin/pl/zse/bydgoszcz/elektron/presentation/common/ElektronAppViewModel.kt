@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import pl.zse.bydgoszcz.elektron.BuildConfig
+import pl.zse.bydgoszcz.elektron.domain.repository.OledSurfaceMode
 import pl.zse.bydgoszcz.elektron.domain.repository.SettingsRepository
 import pl.zse.bydgoszcz.elektron.domain.repository.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +47,7 @@ class ElektronAppViewModel @Inject constructor(
 
     data class AppState(
         val themeMode: ThemeMode = ThemeMode.SYSTEM,
+        val oledSurfaceMode: OledSurfaceMode = OledSurfaceMode.OLED,
         val dynamicColor: Boolean = false,
         val accent: AccentSetting = AccentSetting(),
         val selectedClassId: String? = null,
@@ -120,16 +122,31 @@ class ElektronAppViewModel @Inject constructor(
     val state: StateFlow<AppState> = combine(
         combine(
         settings.themeMode,
+        settings.oledSurfaceMode,
         settings.dynamicColor,
         settings.selectedClassId,
         settings.lastSeenVersionCode,
         settings.groupsConfiguredFor
-    ) { theme, dynamic, classId, lastSeen, groupsFor ->
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val theme = values[0] as ThemeMode
+        val surfaceMode = values[1] as OledSurfaceMode
+        val dynamic = values[2] as Boolean
+        val classId = values[3] as String?
+        val lastSeen = values[4] as Int
+        val groupsFor = values[5] as String?
         val entriesToShow = if (lastSeen in 1 until currentVersionCode) {
             Changelog.newerThan(lastSeen)
         } else emptyList()
-        AppState(themeMode = theme, dynamicColor = dynamic, selectedClassId = classId,
-            groupsConfiguredFor = groupsFor, isReady = true, changelogToShow = entriesToShow)
+        AppState(
+            themeMode = theme,
+            oledSurfaceMode = surfaceMode,
+            dynamicColor = dynamic,
+            selectedClassId = classId,
+            groupsConfiguredFor = groupsFor,
+            isReady = true,
+            changelogToShow = entriesToShow
+        )
     },
         startRoute,
         settings.accent
@@ -137,6 +154,10 @@ class ElektronAppViewModel @Inject constructor(
         val withAccent = app.copy(accent = accent)
         if (route == null) withAccent.copy(isReady = false) else withAccent.copy(startRoute = route)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppState(isReady = false))
+
+    fun setOledSurfaceMode(mode: OledSurfaceMode) {
+        viewModelScope.launch { runCatchingCancellable { settings.setOledSurfaceMode(mode) } }
+    }
 
     /** Nazwy/kolory przedmiotów i wygląd planu - podawane całemu UI przez LocalPersonalization. */
     // null = jeszcze nie wczytano: aplikacja czeka na to (ElektronActivity), żeby nazwy/kolory

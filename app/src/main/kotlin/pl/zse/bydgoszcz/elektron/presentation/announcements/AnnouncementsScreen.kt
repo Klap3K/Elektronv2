@@ -72,13 +72,17 @@ import androidx.compose.foundation.border
 import coil.request.ImageRequest
 import pl.zse.bydgoszcz.elektron.domain.model.Announcement
 import pl.zse.bydgoszcz.elektron.presentation.common.ElektronCard
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import pl.zse.bydgoszcz.elektron.presentation.common.LargeTitleBar
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun AnnouncementsScreen(viewModel: AnnouncementsViewModel = hiltViewModel()) {
+fun AnnouncementsScreen(
+    onBack: (() -> Unit)? = null,
+    viewModel: AnnouncementsViewModel = hiltViewModel()
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     // Tekst pola od razu, nie z przefiltrowanej listy (liczonej w tle) - inaczej przy szybkim
     // pisaniu pole wracało do starszej wartości i gubiło znaki. remember, nie rememberSaveable:
@@ -112,13 +116,26 @@ fun AnnouncementsScreen(viewModel: AnnouncementsViewModel = hiltViewModel()) {
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
-        topBar = { LargeTitleBar(title = "Ogłoszenia", scrollBehavior = scrollBehavior, actions = {
-            if (state.favoritesOnly) {
-                IconButton(onClick = { confirmClear = true }, enabled = state.favoriteCount > 0 && !clearingFavorites) {
-                    Icon(Icons.Outlined.DeleteSweep, contentDescription = "Usuń wszystkie z ulubionych")
+        topBar = {
+            LargeTitleBar(
+                title = "Ogłoszenia",
+                scrollBehavior = scrollBehavior,
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Wstecz")
+                        }
+                    }
+                },
+                actions = {
+                    if (state.favoritesOnly) {
+                        IconButton(onClick = { confirmClear = true }, enabled = state.favoriteCount > 0 && !clearingFavorites) {
+                            Icon(Icons.Outlined.DeleteSweep, contentDescription = "Usuń wszystkie z ulubionych")
+                        }
+                    }
                 }
-            }
-        }) }
+            )
+        }
     ) { padding ->
         PullToRefreshBox(
             isRefreshing = state.isRefreshing,

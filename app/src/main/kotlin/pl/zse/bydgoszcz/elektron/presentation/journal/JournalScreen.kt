@@ -1,0 +1,1294 @@
+package pl.zse.bydgoszcz.elektron.presentation.journal
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import pl.zse.bydgoszcz.elektron.domain.model.GradeCalculator
+import pl.zse.bydgoszcz.elektron.domain.model.OverallAttendance
+import pl.zse.bydgoszcz.elektron.domain.model.SchoolEvent
+import pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType
+import pl.zse.bydgoszcz.elektron.domain.model.StudentGrade
+import pl.zse.bydgoszcz.elektron.domain.model.SubjectAttendance
+import pl.zse.bydgoszcz.elektron.domain.model.SubjectGradesSummary
+import pl.zse.bydgoszcz.elektron.domain.model.VirtualGrade
+import pl.zse.bydgoszcz.elektron.domain.model.VulcanAccount
+import pl.zse.bydgoszcz.elektron.presentation.attendance.AttendanceViewModel
+import pl.zse.bydgoszcz.elektron.presentation.calendar.CalendarViewModel
+import pl.zse.bydgoszcz.elektron.presentation.calendar.EduVulcanLoginDialog
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.LocalSwissColors
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.SwissType
+import pl.zse.bydgoszcz.elektron.presentation.grades.GradesViewModel
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+enum class JournalTab(val label: String) {
+    GRADES("Oceny"),
+    ATTENDANCE("Frekwencja"),
+    EXAMS("Sprawdziany"),
+    MESSAGES("Wiadomości")
+}
+
+@Composable
+fun JournalScreen(
+    initialTab: JournalTab = JournalTab.GRADES,
+    onOpenEventDate: (LocalDate) -> Unit = {},
+    onOpenAnnouncements: () -> Unit = {},
+    gradesViewModel: GradesViewModel = hiltViewModel(),
+    attendanceViewModel: AttendanceViewModel = hiltViewModel(),
+    calendarViewModel: CalendarViewModel = hiltViewModel()
+) {
+    val swiss = LocalSwissColors.current
+    var activeTab by rememberSaveable { mutableStateOf(initialTab) }
+
+    LaunchedEffect(initialTab) {
+        activeTab = initialTab
+    }
+
+    val vulcanAccount by gradesViewModel.vulcanAccount.collectAsStateWithLifecycle()
+    val gradesSyncing by gradesViewModel.isSyncing.collectAsStateWithLifecycle()
+    val attendanceSyncing by attendanceViewModel.isSyncing.collectAsStateWithLifecycle()
+    val calendarSyncing by calendarViewModel.isSyncing.collectAsStateWithLifecycle()
+    val isAnySyncing = gradesSyncing || attendanceSyncing || calendarSyncing
+
+    var showEduVulcanLogin by remember { mutableStateOf(false) }
+
+    if (showEduVulcanLogin) {
+        EduVulcanLoginDialog(
+            onDismiss = { showEduVulcanLogin = false },
+            onSessionConnected = { session ->
+                showEduVulcanLogin = false
+                gradesViewModel.connectAndImportEduVulcan(session)
+            },
+            initialUsername = vulcanAccount?.loginUsername.orEmpty()
+        )
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(swiss.bgBase)
+            .statusBarsPadding()
+    ) {
+        // Editorial header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "DZIENNIK · EDUVULCAN",
+                    style = SwissType.kicker,
+                    color = swiss.inkMuted
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = vulcanAccount?.pupilName?.takeIf { it.isNotBlank() } ?: "Tryb lokalny",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = swiss.inkPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Surface(
+                onClick = {
+                    if (vulcanAccount == null) {
+                        showEduVulcanLogin = true
+                    } else {
+                        when (activeTab) {
+                            JournalTab.GRADES -> gradesViewModel.importFromEduVulcan()
+                            JournalTab.ATTENDANCE -> attendanceViewModel.refresh()
+                            JournalTab.EXAMS, JournalTab.MESSAGES -> calendarViewModel.sync()
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(999.dp),
+                color = swiss.bgSurfaceElevated,
+                border = BorderStroke(1.dp, if (vulcanAccount == null) swiss.signalBorder else swiss.borderSubtle)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (isAnySyncing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                            color = swiss.inkPrimary
+                        )
+                    } else {
+                        Icon(
+                            Icons.Filled.Refresh,
+                            contentDescription = "Synchronizuj",
+                            tint = if (vulcanAccount == null) swiss.signal else swiss.inkPrimary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                    Text(
+                        text = if (vulcanAccount == null) "Połącz" else "Synchronizuj",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (vulcanAccount == null) swiss.signal else swiss.inkPrimary
+                    )
+                }
+            }
+        }
+
+        // 4-segment Swiss control
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(swiss.bgSurface)
+                .border(1.dp, swiss.borderSubtle, RoundedCornerShape(14.dp))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            JournalTab.entries.forEach { tab ->
+                val selected = tab == activeTab
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (selected) swiss.heroBg else Color.Transparent)
+                        .clickable { activeTab = tab }
+                        .padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = tab.label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        color = if (selected) swiss.inkOnLight else swiss.inkSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        when (activeTab) {
+            JournalTab.GRADES -> GradesTabContent(
+                viewModel = gradesViewModel,
+                onRequestLogin = { showEduVulcanLogin = true }
+            )
+            JournalTab.ATTENDANCE -> AttendanceTabContent(
+                viewModel = attendanceViewModel,
+                onRequestLogin = { showEduVulcanLogin = true }
+            )
+            JournalTab.EXAMS -> ExamsTabContent(
+                viewModel = calendarViewModel,
+                onOpenEventDate = onOpenEventDate,
+                onRequestLogin = { showEduVulcanLogin = true }
+            )
+            JournalTab.MESSAGES -> MessagesTabContent(
+                vulcanAccount = vulcanAccount,
+                isSyncing = calendarSyncing,
+                onSync = { calendarViewModel.sync() },
+                onRequestLogin = { showEduVulcanLogin = true },
+                onOpenAnnouncements = onOpenAnnouncements
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GradesTabContent(
+    viewModel: GradesViewModel,
+    onRequestLogin: () -> Unit
+) {
+    val swiss = LocalSwissColors.current
+    val summaries by viewModel.subjectSummaries.collectAsStateWithLifecycle()
+    val overallAvg by viewModel.overallAverage.collectAsStateWithLifecycle()
+    val virtualGrades by viewModel.virtualGrades.collectAsStateWithLifecycle()
+    val overallSimAvg by viewModel.overallSimulatedAverage.collectAsStateWithLifecycle()
+    val availablePeriods by viewModel.availablePeriods.collectAsStateWithLifecycle()
+    val selectedPeriod by viewModel.selectedPeriod.collectAsStateWithLifecycle()
+    val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
+    val needsReauth by viewModel.needsEduVulcanReauth.collectAsStateWithLifecycle()
+
+    var expandedSubject by remember { mutableStateOf<String?>(null) }
+    var addDialogMode by remember { mutableStateOf<AddGradeMode?>(null) }
+    var prefillSubject by remember { mutableStateOf("") }
+
+    val activePeriod = selectedPeriod ?: summaries.firstOrNull()?.periodNumber ?: availablePeriods.lastOrNull() ?: 1
+
+    addDialogMode?.let { mode ->
+        SwissAddGradeDialog(
+            mode = mode,
+            initialSubject = prefillSubject,
+            existingSubjects = summaries.map { it.subject },
+            onDismiss = { addDialogMode = null },
+            onConfirm = { subj, valStr, weight, desc ->
+                if (mode == AddGradeMode.VIRTUAL) {
+                    viewModel.addVirtualGrade(subj, valStr, weight, desc)
+                } else {
+                    viewModel.addManualGrade(subj, valStr, weight, "Własny wpis", desc)
+                }
+                addDialogMode = null
+            }
+        )
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // Summary Hero Card
+        item {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                color = swiss.bgSurface,
+                border = BorderStroke(1.dp, swiss.borderSubtle)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Column {
+                            Text("ŚREDNIA WAŻONA", style = SwissType.kicker, color = swiss.inkMuted)
+                            Spacer(Modifier.height(4.dp))
+                            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    text = overallAvg?.let { String.format(Locale.US, "%.2f", it) } ?: "—",
+                                    style = SwissType.bentoStat,
+                                    color = swiss.inkPrimary
+                                )
+                                if (overallSimAvg != null) {
+                                    Text(
+                                        text = "→ ${String.format(Locale.US, "%.2f", overallSimAvg)}",
+                                        style = SwissType.monoNumber.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                                        color = swiss.safe,
+                                        modifier = Modifier.padding(bottom = 3.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Period pills
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            availablePeriods.forEach { period ->
+                                val active = period == activePeriod
+                                Surface(
+                                    onClick = { viewModel.selectPeriod(period) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (active) swiss.heroBg else swiss.bgSurfaceElevated,
+                                    border = BorderStroke(1.dp, if (active) swiss.heroBg else swiss.borderSubtle)
+                                ) {
+                                    Text(
+                                        text = "OKR $period",
+                                        style = SwissType.monoBadge,
+                                        color = if (active) swiss.inkOnLight else swiss.inkSecondary,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                prefillSubject = ""
+                                addDialogMode = AddGradeMode.VIRTUAL
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, swiss.borderSubtle),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = swiss.inkPrimary)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Symuluj ocenę", color = swiss.inkPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                prefillSubject = ""
+                                addDialogMode = AddGradeMode.MANUAL
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, swiss.borderSubtle),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = swiss.inkSecondary)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Wpis własny", color = swiss.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+
+                    if (virtualGrades.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        TextButton(
+                            onClick = { viewModel.clearVirtualGrades() },
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                "Wyczyść symulacje (${virtualGrades.size})",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = swiss.signal
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!statusMessage.isNullOrBlank()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (needsReauth) swiss.signalTint else swiss.bgSurfaceElevated,
+                    border = BorderStroke(1.dp, if (needsReauth) swiss.signalBorder else swiss.borderSubtle)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = statusMessage.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = swiss.inkPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (needsReauth) {
+                            TextButton(onClick = onRequestLogin) {
+                                Text("Zaloguj", color = swiss.signal, fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            IconButton(onClick = { viewModel.consumeStatusMessage() }, modifier = Modifier.size(28.dp)) {
+                                Icon(Icons.Filled.Close, contentDescription = "Zamknij", tint = swiss.inkMuted, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (summaries.isEmpty()) {
+            item {
+                SwissEmptyJournalState(
+                    title = "Brak ocen w wybranym okresie",
+                    subtitle = "Połącz konto eduVULCAN albo dodaj własną ocenę, aby obliczyć średnią ważoną.",
+                    ctaLabel = "Połącz eduVULCAN",
+                    onCtaClick = onRequestLogin
+                )
+            }
+        } else {
+            items(summaries, key = { it.subject }) { summary ->
+                val subjectVirtuals = virtualGrades.filter { it.subject.equals(summary.subject, ignoreCase = true) }
+                val simAvg = if (subjectVirtuals.isNotEmpty()) {
+                    GradeCalculator.calculateWeightedAverageWithVirtual(summary.grades, subjectVirtuals)
+                } else null
+                val expanded = expandedSubject == summary.subject
+
+                SwissSubjectGradesCard(
+                    summary = summary,
+                    virtuals = subjectVirtuals,
+                    simulatedAvg = simAvg,
+                    expanded = expanded,
+                    onToggleExpand = {
+                        expandedSubject = if (expanded) null else summary.subject
+                    },
+                    onAddVirtual = {
+                        prefillSubject = summary.subject
+                        addDialogMode = AddGradeMode.VIRTUAL
+                    },
+                    onRemoveVirtual = { viewModel.removeVirtualGrade(it) },
+                    onDeleteManualGrade = { viewModel.deleteGrade(it) }
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SwissSubjectGradesCard(
+    summary: SubjectGradesSummary,
+    virtuals: List<VirtualGrade>,
+    simulatedAvg: Double?,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
+    onAddVirtual: () -> Unit,
+    onRemoveVirtual: (String) -> Unit,
+    onDeleteManualGrade: (String) -> Unit
+) {
+    val swiss = LocalSwissColors.current
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = swiss.bgSurface,
+        border = BorderStroke(1.dp, if (expanded) swiss.borderActive else swiss.borderSubtle)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggleExpand)
+                .padding(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = summary.subject,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = swiss.inkPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val meta = buildString {
+                        append("${summary.grades.size} ocen")
+                        summary.proposedGrade?.takeIf { it.isNotBlank() }?.let { append(" · prop. $it") }
+                        summary.finalGrade?.takeIf { it.isNotBlank() }?.let { append(" · końc. $it") }
+                    }
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = swiss.inkSecondary
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(horizontalAlignment = Alignment.End) {
+                        val displayAvg = simulatedAvg ?: summary.average
+                        Text(
+                            text = displayAvg?.let { String.format(Locale.US, "%.2f", it) } ?: "—",
+                            style = SwissType.monoNumber.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                            color = if (simulatedAvg != null) swiss.safe else swiss.inkPrimary
+                        )
+                        if (simulatedAvg != null && summary.average != null) {
+                            Text(
+                                text = "było ${String.format(Locale.US, "%.2f", summary.average)}",
+                                style = SwissType.monoBadge,
+                                color = swiss.inkMuted
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = null,
+                        tint = swiss.inkMuted,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            if (summary.grades.isNotEmpty() || virtuals.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    summary.grades.forEach { g ->
+                        SwissGradeChip(grade = g)
+                    }
+                    virtuals.forEach { v ->
+                        Surface(
+                            onClick = { onRemoveVirtual(v.id) },
+                            shape = RoundedCornerShape(8.dp),
+                            color = swiss.signalTint,
+                            border = BorderStroke(1.dp, swiss.signalBorder)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = v.value,
+                                    style = SwissType.monoNumber.copy(fontWeight = FontWeight.Bold),
+                                    color = swiss.signal
+                                )
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = "Usuń symulację",
+                                    tint = swiss.signal,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(modifier = Modifier.padding(top = 12.dp)) {
+                    HorizontalDivider(color = swiss.borderSubtle)
+                    Spacer(Modifier.height(10.dp))
+                    summary.grades.forEach { g ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = g.description?.takeIf { it.isNotBlank() } ?: g.category ?: "Ocena",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = swiss.inkPrimary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${g.dateText ?: ""} · waga ${String.format(Locale.US, "%.1f", g.weight)}",
+                                    style = SwissType.monoBadge,
+                                    color = swiss.inkMuted
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = g.value,
+                                    style = SwissType.monoNumber.copy(fontWeight = FontWeight.Bold),
+                                    color = swiss.inkPrimary
+                                )
+                                if (g.id.startsWith("manual_")) {
+                                    IconButton(
+                                        onClick = { onDeleteManualGrade(g.id) },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Delete,
+                                            contentDescription = "Usuń",
+                                            tint = swiss.signal,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = onAddVirtual,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, swiss.borderSubtle),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(15.dp), tint = swiss.inkPrimary)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Symuluj kolejną ocenę", color = swiss.inkPrimary, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwissGradeChip(grade: StudentGrade) {
+    val swiss = LocalSwissColors.current
+    val trimmed = grade.value.trim()
+    val numeric = GradeCalculator.parseNumericGrade(trimmed)
+    val isFailing = numeric != null && numeric < 2.0
+    val isHigh = numeric != null && numeric >= 5.0
+
+    val bg = when {
+        isFailing -> swiss.signalTint
+        isHigh -> swiss.safe.copy(alpha = 0.14f)
+        else -> swiss.bgSurfaceElevated
+    }
+    val border = when {
+        isFailing -> swiss.signalBorder
+        isHigh -> swiss.safe.copy(alpha = 0.40f)
+        else -> swiss.borderSubtle
+    }
+    val fg = when {
+        isFailing -> swiss.signal
+        isHigh -> swiss.safe
+        else -> swiss.inkPrimary
+    }
+
+    val weightLabel = remember(grade.weight) {
+        if (grade.weight % 1.0 == 0.0) {
+            "×${grade.weight.toInt()}"
+        } else {
+            "×${String.format(Locale.US, "%.1f", grade.weight)}"
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = bg,
+        border = BorderStroke(1.dp, border)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(
+                text = trimmed.ifBlank { "?" },
+                style = SwissType.monoNumber.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
+                color = fg
+            )
+            Text(
+                text = weightLabel,
+                style = SwissType.monoBadge.copy(fontSize = 9.sp, fontWeight = FontWeight.Medium),
+                color = fg.copy(alpha = 0.65f),
+                modifier = Modifier.padding(bottom = 1.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun AttendanceTabContent(
+    viewModel: AttendanceViewModel,
+    onRequestLogin: () -> Unit
+) {
+    val swiss = LocalSwissColors.current
+    val overall by viewModel.overallAttendance.collectAsStateWithLifecycle()
+    val simulation by viewModel.simulationState.collectAsStateWithLifecycle()
+    val targetThreshold by viewModel.targetThresholdPercent.collectAsStateWithLifecycle()
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (overall == null || overall?.totalHours == 0) {
+            item {
+                SwissEmptyJournalState(
+                    title = "Brak danych o frekwencji",
+                    subtitle = "Połącz konto eduVULCAN, aby zobaczyć procent obecności i bezpieczny zapas godzin.",
+                    ctaLabel = "Połącz eduVULCAN",
+                    onCtaClick = onRequestLogin
+                )
+            }
+        } else {
+            val data = overall!!
+            val balance = data.balance(targetThreshold)
+            val simPct = simulation.simulatedOverallPercentage ?: data.percentage
+
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    color = swiss.bgSurface,
+                    border = BorderStroke(1.dp, swiss.borderSubtle)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Column {
+                                Text("FREKWENCJA OGÓLNA", style = SwissType.kicker, color = swiss.inkMuted)
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = "${String.format(Locale.US, "%.1f", simPct)}%",
+                                    style = SwissType.bentoStat,
+                                    color = if (simPct < 50f) swiss.signal else swiss.inkPrimary
+                                )
+                                Text(
+                                    text = "${data.presentCount} / ${data.totalHours} godzin obecnych",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = swiss.inkSecondary
+                                )
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (balance.maxMissableToTarget > 0) swiss.safe.copy(alpha = 0.14f) else swiss.signalTint,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (balance.maxMissableToTarget > 0) swiss.safe.copy(alpha = 0.40f) else swiss.signalBorder
+                                )
+                            ) {
+                                Text(
+                                    text = if (balance.maxMissableToTarget > 0) {
+                                        "+${balance.maxMissableToTarget}H ZAPASU"
+                                    } else {
+                                        "-${balance.recoveryNeededToTarget}H DO PROGU"
+                                    },
+                                    style = SwissType.monoBadge,
+                                    color = if (balance.maxMissableToTarget > 0) swiss.safe else swiss.signal,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+                        LinearProgressIndicator(
+                            progress = { (simPct / 100f).coerceIn(0f, 1f) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(999.dp)),
+                            color = if (simPct < 50f) swiss.signal else swiss.safe,
+                            trackColor = swiss.bgSurfaceElevated
+                        )
+
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SwissAttendanceStatPill("Obecności", "${data.presentHours}h", swiss.inkPrimary, Modifier.weight(1f))
+                            SwissAttendanceStatPill("Spóźnienia", "${data.lateHours}h", swiss.inkSecondary, Modifier.weight(1f))
+                            SwissAttendanceStatPill("Uspraw.", "${data.excusedHours}h", swiss.safe, Modifier.weight(1f))
+                            SwissAttendanceStatPill("Nieuspraw.", "${data.absentHours}h", if (data.absentHours > 0) swiss.signal else swiss.inkMuted, Modifier.weight(1f))
+                        }
+
+                        Spacer(Modifier.height(14.dp))
+                        Text("PRÓG DOCELOWY", style = SwissType.kicker, color = swiss.inkMuted)
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(50, 65, 75, 85).forEach { pct ->
+                                val selected = pct == targetThreshold
+                                Surface(
+                                    onClick = { viewModel.setTargetThresholdPercent(pct) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (selected) swiss.heroBg else swiss.bgSurfaceElevated,
+                                    border = BorderStroke(1.dp, if (selected) swiss.heroBg else swiss.borderSubtle)
+                                ) {
+                                    Text(
+                                        text = "$pct%",
+                                        style = SwissType.monoBadge,
+                                        color = if (selected) swiss.inkOnLight else swiss.inkSecondary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Symuluj opuszczone godziny: +${simulation.simulatedMissedHours}h",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = swiss.inkSecondary
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Surface(
+                                    onClick = { viewModel.setSimulatedMissed((simulation.simulatedMissedHours - 1).coerceAtLeast(0)) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = swiss.bgSurfaceElevated,
+                                    border = BorderStroke(1.dp, swiss.borderSubtle)
+                                ) {
+                                    Text("−", style = SwissType.monoNumber, color = swiss.inkPrimary, modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp))
+                                }
+                                Surface(
+                                    onClick = { viewModel.setSimulatedMissed(simulation.simulatedMissedHours + 1) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = swiss.bgSurfaceElevated,
+                                    border = BorderStroke(1.dp, swiss.borderSubtle)
+                                ) {
+                                    Text("+", style = SwissType.monoNumber, color = swiss.inkPrimary, modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            items(data.subjects.sortedBy { it.percentage }, key = { it.subject }) { subj ->
+                SwissSubjectAttendanceRow(subj = subj, targetThreshold = targetThreshold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwissAttendanceStatPill(
+    label: String,
+    value: String,
+    valueColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val swiss = LocalSwissColors.current
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(swiss.bgSurfaceElevated)
+            .border(1.dp, swiss.borderSubtle, RoundedCornerShape(10.dp))
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = value,
+            style = SwissType.monoNumber.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+            color = valueColor,
+            maxLines = 1
+        )
+        Text(
+            text = label,
+            style = SwissType.kicker.copy(fontSize = 9.sp, letterSpacing = 0.2.sp),
+            color = swiss.inkMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun SwissSubjectAttendanceRow(
+    subj: SubjectAttendance,
+    targetThreshold: Int
+) {
+    val swiss = LocalSwissColors.current
+    val balance = subj.balance(targetThreshold)
+    val accent = when {
+        subj.isCritical -> swiss.signal
+        subj.isWarning -> swiss.inkPrimary
+        else -> swiss.safe
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = swiss.bgSurface,
+        border = BorderStroke(1.dp, if (subj.isCritical) swiss.signalBorder else swiss.borderSubtle)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = subj.subject,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = swiss.inkPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "${subj.presentCount}/${subj.totalHours}h · " +
+                        if (balance.maxMissableToTarget > 0) "+${balance.maxMissableToTarget}h zapasu" else "-${balance.recoveryNeededToTarget}h do $targetThreshold%",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = swiss.inkSecondary
+                )
+            }
+            Text(
+                text = "${String.format(Locale.US, "%.0f", subj.percentage)}%",
+                style = SwissType.monoNumber.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                color = accent
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExamsTabContent(
+    viewModel: CalendarViewModel,
+    onOpenEventDate: (LocalDate) -> Unit,
+    onRequestLogin: () -> Unit
+) {
+    val swiss = LocalSwissColors.current
+    val upcomingEvents by viewModel.upcomingEvents.collectAsStateWithLifecycle()
+    val today = remember { LocalDate.now() }
+    val events = remember(upcomingEvents) {
+        upcomingEvents.filter { !it.date.isBefore(today) }.sortedBy { it.date }
+    }
+    val dateFormatter = remember { DateTimeFormatter.ofPattern("dd.MM") }
+    val dayFormatter = remember { DateTimeFormatter.ofPattern("EEE", Locale("pl", "PL")) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (events.isEmpty()) {
+            item {
+                SwissEmptyJournalState(
+                    title = "Brak nadchodzących sprawdzianów",
+                    subtitle = "Synchronizuj kalendarz eduVULCAN lub iCal, aby zobaczyć zapowiedziane prace klasowe i kartkówki.",
+                    ctaLabel = "Połącz eduVULCAN",
+                    onCtaClick = onRequestLogin
+                )
+            }
+        } else {
+            items(events, key = { it.id }) { event ->
+                val isExam = event.type == SchoolEventType.EXAM
+                val isQuiz = event.type == SchoolEventType.QUIZ
+
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenEventDate(event.date) },
+                    shape = RoundedCornerShape(18.dp),
+                    color = if (isExam) swiss.signalTint else swiss.bgSurface,
+                    border = BorderStroke(1.dp, if (isExam) swiss.signalBorder else swiss.borderSubtle)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.width(50.dp),
+                            horizontalAlignment = Alignment.Start
+                        ) {
+                            Text(
+                                text = event.date.format(dateFormatter),
+                                style = SwissType.monoNumber.copy(fontWeight = FontWeight.Bold, fontSize = 15.sp),
+                                color = if (isExam) swiss.signal else swiss.inkPrimary
+                            )
+                            Text(
+                                text = event.date.format(dayFormatter).uppercase(Locale("pl", "PL")),
+                                style = SwissType.kicker,
+                                color = swiss.inkMuted
+                            )
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = event.subject?.takeIf { it.isNotBlank() } ?: event.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = swiss.inkPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (event.title.isNotBlank() && event.subject != null) {
+                                Text(
+                                    text = event.title,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = swiss.inkSecondary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = when {
+                                isExam -> swiss.signal
+                                isQuiz -> swiss.bgSurfaceElevated
+                                else -> swiss.bgSurfaceElevated
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                when {
+                                    isExam -> swiss.signal
+                                    isQuiz -> swiss.borderActive
+                                    else -> swiss.borderSubtle
+                                }
+                            )
+                        ) {
+                            Text(
+                                text = event.badgeLabel().uppercase(Locale("pl", "PL")),
+                                style = SwissType.monoBadge,
+                                color = if (isExam) swiss.inkOnLight else swiss.inkPrimary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessagesTabContent(
+    vulcanAccount: VulcanAccount?,
+    isSyncing: Boolean,
+    onSync: () -> Unit,
+    onRequestLogin: () -> Unit,
+    onOpenAnnouncements: () -> Unit
+) {
+    val swiss = LocalSwissColors.current
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                color = swiss.bgSurface,
+                border = BorderStroke(1.dp, swiss.borderSubtle)
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(if (vulcanAccount != null) swiss.safe else swiss.signal)
+                        )
+                        Text(
+                            text = if (vulcanAccount != null) "KONTO EDUVULCAN AKTYWNE" else "BRAK POŁĄCZENIA Z EDUVULCAN",
+                            style = SwissType.kicker,
+                            color = swiss.inkMuted
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Skrzynka wiadomości eduVULCAN",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = swiss.inkPrimary
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Synchronizacja prywatnych wiadomości z dziennika eduVULCAN nie jest jeszcze obsługiwana w tej wersji aplikacji. Bieżące komunikaty szkoły znajdziesz w Ogłoszeniach ZSE.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = swiss.inkSecondary
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = onOpenAnnouncements,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = swiss.heroBg,
+                                contentColor = swiss.inkOnLight
+                            )
+                        ) {
+                            Text("Ogłoszenia ZSE", fontWeight = FontWeight.SemiBold)
+                        }
+                        OutlinedButton(
+                            onClick = { if (vulcanAccount == null) onRequestLogin() else onSync() },
+                            enabled = !isSyncing,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, swiss.borderSubtle)
+                        ) {
+                            Text(
+                                text = if (vulcanAccount == null) "Połącz konto" else "Odśwież sesję",
+                                color = swiss.inkPrimary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwissEmptyJournalState(
+    title: String,
+    subtitle: String,
+    ctaLabel: String,
+    onCtaClick: () -> Unit
+) {
+    val swiss = LocalSwissColors.current
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = swiss.bgSurface,
+        border = BorderStroke(1.dp, swiss.borderSubtle)
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Text(text = title, style = MaterialTheme.typography.titleMedium, color = swiss.inkPrimary)
+            Spacer(Modifier.height(6.dp))
+            Text(text = subtitle, style = MaterialTheme.typography.bodyMedium, color = swiss.inkSecondary)
+            Spacer(Modifier.height(14.dp))
+            Button(
+                onClick = onCtaClick,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = swiss.heroBg,
+                    contentColor = swiss.inkOnLight
+                )
+            ) {
+                Text(ctaLabel, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+private enum class AddGradeMode { VIRTUAL, MANUAL }
+
+@Composable
+private fun SwissAddGradeDialog(
+    mode: AddGradeMode,
+    initialSubject: String,
+    existingSubjects: List<String>,
+    onDismiss: () -> Unit,
+    onConfirm: (subject: String, value: String, weight: Double, description: String) -> Unit
+) {
+    val swiss = LocalSwissColors.current
+    var subject by remember { mutableStateOf(initialSubject) }
+    var value by remember { mutableStateOf("5") }
+    var weightText by remember { mutableStateOf("2.0") }
+    var description by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = swiss.bgSurface,
+        title = {
+            Text(
+                text = if (mode == AddGradeMode.VIRTUAL) "Symuluj ocenę" else "Dodaj własną ocenę",
+                color = swiss.inkPrimary
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = subject,
+                    onValueChange = { subject = it },
+                    label = { Text("Przedmiot") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (existingSubjects.isNotEmpty() && initialSubject.isBlank()) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        existingSubjects.take(8).forEach { s ->
+                            Surface(
+                                onClick = { subject = s },
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (subject == s) swiss.heroBg else swiss.bgSurfaceElevated,
+                                border = BorderStroke(1.dp, swiss.borderSubtle)
+                            ) {
+                                Text(
+                                    text = s,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (subject == s) swiss.inkOnLight else swiss.inkSecondary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = value,
+                        onValueChange = { value = it },
+                        label = { Text("Ocena (np. 5, 4+)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = weightText,
+                        onValueChange = { weightText = it },
+                        label = { Text("Waga") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Opis (opcjonalnie)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val w = weightText.replace(",", ".").toDoubleOrNull() ?: 1.0
+                    onConfirm(subject, value, w, description)
+                },
+                enabled = subject.isNotBlank() && value.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = swiss.heroBg, contentColor = swiss.inkOnLight)
+            ) {
+                Text("Dodaj")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Anuluj", color = swiss.inkSecondary)
+            }
+        }
+    )
+}

@@ -52,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.zse.bydgoszcz.elektron.domain.model.LessonTarget
 import pl.zse.bydgoszcz.elektron.domain.model.Substitution
 import pl.zse.bydgoszcz.elektron.domain.model.SubstitutionDisplay
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import pl.zse.bydgoszcz.elektron.presentation.common.ElektronCard
 import pl.zse.bydgoszcz.elektron.presentation.common.LargeTitleBar
 import pl.zse.bydgoszcz.elektron.presentation.common.LocalPersonalization
@@ -61,6 +62,7 @@ import pl.zse.bydgoszcz.elektron.presentation.common.LocalPersonalization
 fun SubstitutionsScreen(
     /** Dotknięcie wiersza: plan na dzień zastępstwa i szczegóły tej lekcji (NavHost). */
     onOpenLesson: (LessonTarget) -> Unit = {},
+    onBack: (() -> Unit)? = null,
     viewModel: SubstitutionsViewModel = hiltViewModel()
 ) {
     val visible = pl.zse.bydgoszcz.elektron.presentation.common.LocalScreenVisible.current
@@ -101,12 +103,25 @@ fun SubstitutionsScreen(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
-        topBar = { LargeTitleBar(title = "Zastępstwa", scrollBehavior = scrollBehavior, actions = {
-            IconButton(onClick = { share(visibleItems) }, enabled = visibleItems.isNotEmpty(), colors = IconButtonDefaults.iconButtonColors(
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant, disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant)) {
-                Icon(Icons.Filled.Share, contentDescription = "Udostępnij wszystkie widoczne zastępstwa")
-            }
-        }) }
+        topBar = {
+            LargeTitleBar(
+                title = "Zastępstwa",
+                scrollBehavior = scrollBehavior,
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Wstecz")
+                        }
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { share(visibleItems) }, enabled = visibleItems.isNotEmpty(), colors = IconButtonDefaults.iconButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant, disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant)) {
+                        Icon(Icons.Filled.Share, contentDescription = "Udostępnij wszystkie widoczne zastępstwa")
+                    }
+                }
+            )
+        }
     ) { padding ->
         PullToRefreshBox(
             isRefreshing = isRefreshing,

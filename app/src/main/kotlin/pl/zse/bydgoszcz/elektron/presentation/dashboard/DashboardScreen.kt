@@ -1,665 +1,639 @@
 package pl.zse.bydgoszcz.elektron.presentation.dashboard
 
-import pl.zse.bydgoszcz.elektron.presentation.common.DelayedLoading
-import pl.zse.bydgoszcz.elektron.presentation.common.revealWhen
-import pl.zse.bydgoszcz.elektron.presentation.common.UpdateActions
-import pl.zse.bydgoszcz.elektron.presentation.common.LocalPersonalization
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.HourglassTop
-import java.util.Locale
-import pl.zse.bydgoszcz.elektron.domain.model.CountdownSettings
-import androidx.compose.material.icons.filled.EventBusy
-import androidx.compose.material.icons.filled.FreeBreakfast
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.NotificationsOff
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.outlined.CleaningServices
-import androidx.compose.material.icons.outlined.MeetingRoom
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Tune
-import pl.zse.bydgoszcz.elektron.domain.model.DashboardCardId
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import pl.zse.bydgoszcz.elektron.presentation.common.pressable
-import pl.zse.bydgoszcz.elektron.presentation.common.rememberNow
-import pl.zse.bydgoszcz.elektron.domain.repository.AppUpdate
-import pl.zse.bydgoszcz.elektron.domain.util.AppClock
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
-import androidx.compose.foundation.background
-import coil.request.ImageRequest
+import pl.zse.bydgoszcz.elektron.R
 import pl.zse.bydgoszcz.elektron.domain.model.Announcement
+import pl.zse.bydgoszcz.elektron.domain.model.Lesson
 import pl.zse.bydgoszcz.elektron.domain.model.Substitution
 import pl.zse.bydgoszcz.elektron.domain.model.SubstitutionDisplay
-import pl.zse.bydgoszcz.elektron.presentation.common.ElektronCard
-import pl.zse.bydgoszcz.elektron.presentation.common.LargeTitleBar
-import pl.zse.bydgoszcz.elektron.presentation.common.SectionTitle
-import java.time.ZoneId
+import pl.zse.bydgoszcz.elektron.domain.util.AppClock
+import pl.zse.bydgoszcz.elektron.presentation.common.LocalScreenVisible
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.LocalSwissColors
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.SwissType
+import pl.zse.bydgoszcz.elektron.presentation.grades.GradesViewModel
+import pl.zse.bydgoszcz.elektron.presentation.journal.JournalTab
+import pl.zse.bydgoszcz.elektron.presentation.transit.TransitViewModel
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
-    /** Dotknięcie karty najbliższej lekcji - przejście do planu (na dzień startowy). */
-    /** Dzień pokazanej lekcji (null - brak lekcji, zwykłe otwarcie planu). */
-    onOpenTimetable: (java.time.LocalDate?) -> Unit = {},
-    /** Dotknięcie zastępstwa - przejście do zakładki Zastępstwa. */
+    onOpenTimetable: (LocalDate?) -> Unit = {},
     onOpenSubstitutions: () -> Unit = {},
     onOpenTransit: () -> Unit = {},
-    /** Dotknięcie ogłoszenia - podgląd w aplikacji (zakładka Ogłoszenia: ulubione, treść offline). */
     onOpenAnnouncement: (String) -> Unit = {},
-    transitViewModel: pl.zse.bydgoszcz.elektron.presentation.transit.TransitViewModel = hiltViewModel(),
-    calendarViewModel: pl.zse.bydgoszcz.elektron.presentation.calendar.CalendarViewModel = hiltViewModel(),
-    gradesViewModel: pl.zse.bydgoszcz.elektron.presentation.grades.GradesViewModel = hiltViewModel(),
-    viewModel: DashboardViewModel = hiltViewModel()
+    onOpenJournal: (JournalTab) -> Unit = {},
+    viewModel: DashboardViewModel = hiltViewModel(),
+    gradesViewModel: GradesViewModel = hiltViewModel(),
+    transitViewModel: TransitViewModel? = null
 ) {
-    val visible = pl.zse.bydgoszcz.elektron.presentation.common.LocalScreenVisible.current
-    androidx.compose.runtime.DisposableEffect(viewModel, visible) {
+    val visible = LocalScreenVisible.current
+    DisposableEffect(viewModel, visible) {
         viewModel.setVisible(visible)
         onDispose { viewModel.setVisible(false) }
     }
 
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val transitSettings by transitViewModel.settings.collectAsStateWithLifecycle()
-    val upcomingEvents by calendarViewModel.upcomingEvents.collectAsStateWithLifecycle()
-    val semesterEvents by calendarViewModel.semesterEvents.collectAsStateWithLifecycle()
-    val gradeSummaries by gradesViewModel.subjectSummaries.collectAsStateWithLifecycle()
-    val overallGradesAvg by gradesViewModel.overallAverage.collectAsStateWithLifecycle()
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val overallAvg by gradesViewModel.overallAverage.collectAsStateWithLifecycle()
+    val subjectSummaries by gradesViewModel.subjectSummaries.collectAsStateWithLifecycle()
+    val swiss = LocalSwissColors.current
+    val uriHandler = LocalUriHandler.current
 
-    var showAttendanceDialog by rememberSaveable { mutableStateOf(false) }
-    var showGradesDialog by rememberSaveable { mutableStateOf(false) }
-    var showExamsDialog by rememberSaveable { mutableStateOf(false) }
     var showDutyConfigDialog by rememberSaveable { mutableStateOf(false) }
     var showCountdownDialog by rememberSaveable { mutableStateOf(false) }
 
-    if (showAttendanceDialog) {
-        pl.zse.bydgoszcz.elektron.presentation.attendance.AttendanceGuardianDialog(
-            onDismiss = { showAttendanceDialog = false }
-        )
-    }
-    if (showGradesDialog) {
-        pl.zse.bydgoszcz.elektron.presentation.grades.GradesDialog(
-            onDismiss = { showGradesDialog = false },
-            viewModel = gradesViewModel
-        )
-    }
-    if (showExamsDialog) {
-        pl.zse.bydgoszcz.elektron.presentation.calendar.ExamsDialog(
-            onDismiss = { showExamsDialog = false },
-            onOpenDay = { date -> onOpenTimetable(date) },
-            viewModel = calendarViewModel
-        )
-    }
     if (showDutyConfigDialog) {
         DutyConfigDialog(
             initialNumber = state.duty?.studentNumber,
             initialSize = state.duty?.classSize ?: 30,
             onDismiss = { showDutyConfigDialog = false },
-            onSave = { num, size ->
-                viewModel.setStudentNumber(num)
+            onSave = { number, size ->
+                viewModel.setStudentNumber(number)
                 viewModel.setClassSize(size)
                 showDutyConfigDialog = false
             }
         )
     }
+
     if (showCountdownDialog) {
         CountdownConfigDialog(
             initialSettings = state.countdown,
             onDismiss = { showCountdownDialog = false },
-            onSave = { updated ->
-                viewModel.setCountdownSettings(updated)
+            onSave = { newSettings ->
+                viewModel.setCountdownSettings(newSettings)
                 showCountdownDialog = false
             }
         )
     }
 
-    var showDashboardLayoutDialog by rememberSaveable { mutableStateOf(false) }
-
-    if (showDashboardLayoutDialog) {
-        DashboardLayoutDialog(
-            currentOrder = state.cardOrder,
-            onDismiss = { showDashboardLayoutDialog = false },
-            onSave = { updated ->
-                viewModel.saveDashboardLayout(updated)
-                showDashboardLayoutDialog = false
-            }
-        )
+    val today = remember { AppClock.today() }
+    val dateLabel = remember(today) {
+        val fmt = DateTimeFormatter.ofPattern("EEEE · dd MMMM", Locale("pl", "PL"))
+        today.format(fmt).uppercase(Locale("pl", "PL"))
     }
 
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = { LargeTitleBar(title = "Strona główna", scrollBehavior = scrollBehavior) }
-    ) { padding ->
-        PullToRefreshBox(
-            isRefreshing = state.isRefreshing,
-            onRefresh = viewModel::refresh,
-            modifier = Modifier.fillMaxSize().padding(padding)
+    PullToRefreshBox(
+        isRefreshing = state.isRefreshing,
+        onRefresh = { viewModel.refresh() },
+        modifier = Modifier
+            .fillMaxSize()
+            .background(swiss.bgBase)
+            .statusBarsPadding()
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .alpha(if (state.ready) 1f else 0f),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().revealWhen(state.ready),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (state.selectedClassId == null) {
-                    item {
-                        InfoCard("Witaj w Elektron-Vulcan",
-                            "Nie wybrano jeszcze klasy. Przejdź do Ustawień i wybierz swoją klasę.")
-                    }
-                } else {
-                    state.availableUpdate?.let { update ->
-                        item(key = "update") {
-                            UpdateBanner(
-                                update = update,
-                                onLater = { viewModel.dismissUpdate(update.versionName) }
-                            )
+            // 1. Editorial Header
+            item {
+                SwissDashboardHeader(
+                    dateLabel = dateLabel,
+                    status = state.nextLessonStatus,
+                    nextLesson = state.nextLesson,
+                    minutesLeft = state.minutesLeft,
+                    countdownMinutes = state.countdownMinutes,
+                    className = state.className,
+                    isSyncing = state.isSyncing,
+                    onClickClass = { onOpenTimetable(today) }
+                )
+            }
+
+            // Update or offline banner (only if active)
+            state.availableUpdate?.let { update ->
+                item {
+                    Surface(
+                        onClick = { uriHandler.openUri(update.pageUrl) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = swiss.signalTint,
+                        border = BorderStroke(1.dp, swiss.signalBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("AKTUALIZACJA ${update.versionName}", style = SwissType.monoBadge, color = swiss.signal)
+                                Text(
+                                    "Dostępna nowa wersja aplikacji",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = swiss.inkPrimary
+                                )
+                            }
+                            Text("Pobierz ›", style = MaterialTheme.typography.labelLarge, color = swiss.signal)
                         }
                     }
-                    state.staleSince?.let { since ->
-                        item(key = "stale") { StaleNote(since) }
-                    }
-                    state.lastSyncError?.let { err ->
-                        item(key = "error") {
-                            if (pl.zse.bydgoszcz.elektron.domain.model.IncompleteSchoolDataException.isWarning(err)) WarningNote(err)
-                            else ErrorBanner(err, syncing = state.isSyncing) { viewModel.refresh() }
+                }
+            }
+
+            // 2. Inverted Hero Card
+            if (state.showNextLesson) {
+                item {
+                    SwissHeroLessonCard(
+                        lesson = state.nextLesson,
+                        dayLabel = state.nextLessonDayLabel,
+                        status = state.nextLessonStatus,
+                        progress = state.lessonProgress,
+                        minutesLeft = state.minutesLeft,
+                        countdownMinutes = state.countdownMinutes,
+                        onOpenTimetable = { onOpenTimetable(state.nextLesson?.date ?: today) }
+                    )
+                }
+            }
+
+            // 3. 2x2 Bento Grid
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        // Średnia ocen
+                        SwissBentoTile(
+                            modifier = Modifier.weight(1f),
+                            kicker = "ŚREDNIA OCEN",
+                            stat = overallAvg?.let { String.format(Locale.US, "%.2f", it) } ?: "—",
+                            statColor = swiss.inkPrimary,
+                            subtitle = if (subjectSummaries.isNotEmpty()) {
+                                "${subjectSummaries.size} przedmiotów"
+                            } else {
+                                "Połącz eduVULCAN"
+                            },
+                            onClick = { onOpenJournal(JournalTab.GRADES) }
+                        )
+
+                        // Frekwencja
+                        val att = state.overallAttendance
+                        val balance = att?.balance(state.attendanceTargetPercent)
+                        val attStat = att?.takeIf { it.totalHours > 0 }?.let {
+                            "${String.format(Locale.US, "%.0f", it.percentage)}%"
+                        } ?: "—"
+                        val attSubtitle = when {
+                            att == null || att.totalHours == 0 -> "Brak danych"
+                            balance != null && balance.maxMissableToTarget > 0 -> "+${balance.maxMissableToTarget}h zapasu"
+                            balance != null -> "-${balance.recoveryNeededToTarget}h do ${state.attendanceTargetPercent}%"
+                            else -> ""
                         }
+                        SwissBentoTile(
+                            modifier = Modifier.weight(1f),
+                            kicker = "FREKWENCJA",
+                            stat = attStat,
+                            statColor = when {
+                                att != null && att.totalHours > 0 && att.percentage < 50f -> swiss.signal
+                                att != null && att.totalHours > 0 -> swiss.safe
+                                else -> swiss.inkPrimary
+                            },
+                            subtitle = attSubtitle,
+                            progress = att?.takeIf { it.totalHours > 0 }?.let { (it.percentage / 100f).coerceIn(0f, 1f) },
+                            progressColor = if (att != null && att.percentage < 50f) swiss.signal else swiss.safe,
+                            onClick = { onOpenJournal(JournalTab.ATTENDANCE) }
+                        )
                     }
 
-                    // Tylko gdy widoczny: pusty element listy dokładał odstęp (spacedBy) - zbędna przerwa
-                    // nad "Następną lekcją".
-                    if (state.isSyncing && !state.isRefreshing && state.lastSyncError == null) {
-                        item(key = "syncing") { SyncingIndicator(Modifier.animateItem()) }
-                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        // Dyżurny
+                        val duty = state.duty
+                        val dutyStat = duty?.let {
+                            "${it.currentDutyNumber1.toString().padStart(2, '0')} / ${it.currentDutyNumber2.toString().padStart(2, '0')}"
+                        } ?: "Ustaw"
+                        val dutySub = when {
+                            duty == null -> "Kliknij, aby ustawić"
+                            duty.isDutyToday -> "Twój dyżur dziś!"
+                            else -> "Nr w klasie: ${duty.studentNumber ?: "—"}"
+                        }
+                        SwissBentoTile(
+                            modifier = Modifier.weight(1f),
+                            kicker = "DYŻURNY",
+                            stat = dutyStat,
+                            statColor = if (duty?.isDutyToday == true) swiss.signal else swiss.inkPrimary,
+                            subtitle = dutySub,
+                            highlightBorder = duty?.isDutyToday == true,
+                            onClick = { showDutyConfigDialog = true }
+                        )
 
-                    if (state.showNextLesson) {
-                        val icon = when (state.nextLessonStatus) {
-                            DashboardViewModel.LessonStatus.Now -> Icons.Filled.PlayArrow
-                            DashboardViewModel.LessonStatus.Break -> Icons.Filled.FreeBreakfast
-                            else -> Icons.Filled.Schedule
+                        // Odliczanie
+                        val cd = state.countdown
+                        val daysLeft = cd.daysRemaining
+                        val cdStat = when {
+                            !cd.enabled -> "Wył."
+                            daysLeft > 0 -> "${daysLeft}d"
+                            else -> "Dziś!"
                         }
-                        val title = when (state.nextLessonStatus) {
-                            DashboardViewModel.LessonStatus.Now -> "Trwa teraz"
-                            DashboardViewModel.LessonStatus.Break -> "Przerwa · następna lekcja"
-                            DashboardViewModel.LessonStatus.Next ->
-                                state.nextLessonDayLabel?.let { "Następna lekcja · $it" } ?: "Następna lekcja"
-                            DashboardViewModel.LessonStatus.None -> "Następna lekcja"
-                        }
-                        item(key = "h_next") { SectionTitle(title, icon) }
-                        item(key = "next") {
-                            if (state.loadingTimetable) DelayedLoading { LoadingCard("Ładowanie planu lekcji…") }
-                            else NextLessonCard(state) { onOpenTimetable(state.nextLesson?.date) }
-                        }
+                        SwissBentoTile(
+                            modifier = Modifier.weight(1f),
+                            kicker = "ODLICZANIE",
+                            stat = cdStat,
+                            statColor = if (cd.enabled && daysLeft <= 7) swiss.signal else swiss.inkPrimary,
+                            subtitle = if (cd.enabled) cd.title else "Dotknij, aby włączyć",
+                            onClick = { showCountdownDialog = true }
+                        )
                     }
+                }
+            }
 
-                    state.cardOrder.filter { it.isVisible }.forEach { cardItem ->
-                        when (cardItem.id) {
-                            DashboardCardId.COUNTDOWN -> {
-                                if (state.countdown.enabled) {
-                                    item(key = "countdown_card") {
-                                        CountdownCard(
-                                            countdown = state.countdown,
-                                            onClick = { showCountdownDialog = true }
-                                        )
-                                    }
-                                }
-                            }
-                            DashboardCardId.DUTY -> {
-                                state.duty?.let { duty ->
-                                    item(key = "duty_card") {
-                                        DutyCard(duty, onConfigure = { showDutyConfigDialog = true })
-                                    }
-                                }
-                            }
-                            DashboardCardId.ATTENDANCE -> {
-                                state.overallAttendance?.let { att ->
-                                    item(key = "attendance_card") {
-                                        AttendanceGuardianCard(
-                                            attendance = att,
-                                            atRiskCount = state.atRiskSubjectsCount,
-                                            targetPercent = state.attendanceTargetPercent,
-                                            onClick = { showAttendanceDialog = true }
-                                        )
-                                    }
-                                }
-                            }
-                            DashboardCardId.GRADES -> {
-                                item(key = "grades_card") {
-                                    val totalGradesCount = gradeSummaries.sumOf { it.grades.size }
-                                    GradesSummaryCard(
-                                        overallAverage = overallGradesAvg,
-                                        subjectsCount = gradeSummaries.size,
-                                        gradesCount = totalGradesCount,
-                                        onClick = { showGradesDialog = true }
+            // 4. Flat hairline Zastępstwa section
+            if (state.showSubstitutions) {
+                item {
+                    SwissSubstitutionsSection(
+                        substitutions = state.upcomingSubstitutions,
+                        onOpenAll = onOpenSubstitutions
+                    )
+                }
+            }
+
+            // 5. Today's user activities (if any)
+            if (state.todayActivities.isNotEmpty()) {
+                item {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        color = swiss.bgSurface,
+                        border = BorderStroke(1.dp, swiss.borderSubtle)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text("ZADANIA NA DZIŚ", style = SwissType.kicker, color = swiss.inkMuted)
+                            Spacer(Modifier.height(8.dp))
+                            state.todayActivities.forEachIndexed { idx, act ->
+                                if (idx > 0) HorizontalDivider(color = swiss.borderSubtle, modifier = Modifier.padding(vertical = 4.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { viewModel.toggleActivity(act.id, !act.isCompleted) }
+                                        .padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (act.isCompleted) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                                        contentDescription = null,
+                                        tint = if (act.isCompleted) swiss.safe else swiss.inkMuted,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = act.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (act.isCompleted) swiss.inkMuted else swiss.inkPrimary,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
-                            DashboardCardId.ACTIVITIES -> {
-                                if (state.todayActivities.isNotEmpty()) {
-                                    item(key = "today_activities") {
-                                        TodayActivitiesCard(
-                                            activities = state.todayActivities,
-                                            onToggle = { id, comp -> viewModel.toggleActivity(id, comp) },
-                                            onOpenTimetable = { onOpenTimetable(AppClock.today()) }
-                                        )
-                                    }
-                                }
-                            }
-                            DashboardCardId.DEPARTURE -> {
-                                if (state.showDeparture && transitSettings.ready && !transitSettings.failed && transitSettings.preferences.showOnDashboard) {
-                                    item(key = "departure") {
-                                        DashboardDeparture(transitViewModel, eligible = true, onOpenTransit)
-                                    }
-                                }
-                            }
-                            DashboardCardId.SUBS -> {
-                                if (state.showSubstitutions) {
-                                    item(key = "h_subs") {
-                                        val t = if (state.upcomingSubstitutions.isEmpty()) "Zastępstwa"
-                                            else "Zastępstwa (${state.upcomingSubstitutions.size})"
-                                        SectionTitle(t, Icons.Filled.EventBusy)
-                                    }
-                                    when {
-                                        state.loadingSubs -> item(key = "subs_loading") { DelayedLoading { LoadingCard("Ładowanie zastępstw…") } }
-                                        state.upcomingSubstitutions.isEmpty() -> item(key = "subs_empty") { EmptyCard("Brak zastępstw") }
-                                        else -> items(state.upcomingSubstitutions, key = { "sub_${it.id}_${it.lessonNumber}_${it.date}" }) {
-                                            SubstitutionRow(it, Modifier.animateItem().semantics(mergeDescendants = true) {}, onOpenSubstitutions)
-                                        }
-                                    }
-                                }
-                            }
-                            DashboardCardId.EVENTS -> {
-                                if (upcomingEvents.isNotEmpty() || semesterEvents.isNotEmpty()) {
-                                    item(key = "h_events") {
-                                        val countLabel = if (upcomingEvents.isNotEmpty()) upcomingEvents.size else semesterEvents.size
-                                        SectionTitle("Sprawdziany, prace klasowe i zadania ($countLabel)", Icons.Outlined.CalendarMonth)
-                                    }
-                                    item(key = "events_card") {
-                                        UpcomingEventsCard(
-                                            events = upcomingEvents.ifEmpty { semesterEvents.takeLast(5) },
-                                            totalCount = semesterEvents.size,
-                                            onOpenDay = { date -> onOpenTimetable(date) },
-                                            onOpenAll = { showExamsDialog = true }
-                                        )
-                                    }
-                                }
-                            }
-                            DashboardCardId.ANNOUNCEMENTS -> {
-                                if (state.showAnnouncements) {
-                                    if (state.latestAnnouncements.isNotEmpty()) {
-                                        item(key = "h_anns") { SectionTitle("Najnowsze ogłoszenia", Icons.Filled.Campaign) }
-                                        items(state.latestAnnouncements, key = { "ann_${it.id}" }) { ann ->
-                                            AnnouncementRow(ann, Modifier.animateItem()) { onOpenAnnouncement(ann.id) }
-                                        }
-                                    } else if (state.loadingAnns) {
-                                        item(key = "h_anns") { SectionTitle("Najnowsze ogłoszenia", Icons.Filled.Campaign) }
-                                        item(key = "anns_loading") { DelayedLoading { LoadingCard("Ładowanie ogłoszeń…") } }
-                                    }
-                                }
-                            }
                         }
                     }
+                }
+            }
 
-                    item(key = "customize_layout") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            TextButton(
-                                onClick = { showDashboardLayoutDialog = true },
-                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
-                            ) {
-                                Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Dostosuj stronę główną", style = MaterialTheme.typography.labelLarge)
-                            }
-                        }
-                    }
+            // 6. Transit Departure (if configured)
+            if (transitViewModel != null) {
+                item {
+                    DashboardDeparture(
+                        viewModel = transitViewModel,
+                        eligible = state.showDeparture,
+                        onOpen = onOpenTransit
+                    )
+                }
+            }
+
+            // 7. Flat hairline Ogłoszenia
+            if (state.showAnnouncements && state.latestAnnouncements.isNotEmpty()) {
+                item {
+                    SwissAnnouncementsSection(
+                        announcements = state.latestAnnouncements,
+                        onOpenAnnouncement = onOpenAnnouncement
+                    )
                 }
             }
         }
     }
 }
 
-/** Baner o nowej wersji aplikacji na GitHubie. */
 @Composable
-private fun UpdateBanner(update: AppUpdate, onLater: () -> Unit) {
-    ElektronCard(containerColor = MaterialTheme.colorScheme.primaryContainer) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.SystemUpdate, contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Dostępna nowa wersja ${update.versionName}",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-            Spacer(Modifier.height(10.dp))
-            // Pobieranie i instalacja w aplikacji (wersja z GitHuba), z paskiem postępu.
-            UpdateActions(update, onLater, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)
-        }
-    }
-}
-
-/** Subtelna informacja, z kiedy są dane — gdy ostatni udany sync był ponad godzinę temu. */
-@Composable
-private fun StaleNote(since: java.time.Instant) {
-    val zoned = since.atZone(ZoneId.systemDefault())
-    val today = java.time.LocalDate.now()
-    val day = when (zoned.toLocalDate()) {
-        today -> "dziś"
-        today.minusDays(1) -> "wczoraj"
-        else -> zoned.format(DateTimeFormatter.ofPattern("dd.MM"))
-    }
-    Text(
-        "Dane z $day, ${zoned.format(DateTimeFormatter.ofPattern("HH:mm"))}",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 2.dp)
+private fun SwissDashboardHeader(
+    dateLabel: String,
+    status: DashboardViewModel.LessonStatus,
+    nextLesson: Lesson?,
+    minutesLeft: Long?,
+    countdownMinutes: Long?,
+    className: String?,
+    isSyncing: Boolean,
+    onClickClass: () -> Unit
+) {
+    val swiss = LocalSwissColors.current
+    val pulseTransition = rememberInfiniteTransition(label = "liveDot")
+    val dotAlpha by pulseTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.25f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "dotAlpha"
     )
-}
 
-@Composable
-private fun SyncingIndicator(modifier: Modifier = Modifier) {
+    val statusText = when (status) {
+        DashboardViewModel.LessonStatus.Now -> {
+            val num = nextLesson?.number?.let { "LEKCJA $it" } ?: "TRWA LEKCJA"
+            val mins = minutesLeft?.let { " · $it MIN" } ?: ""
+            "$num$mins"
+        }
+        DashboardViewModel.LessonStatus.Break -> {
+            val mins = countdownMinutes?.let { "ZA $it MIN" } ?: "PRZERWA"
+            "PRZERWA · $mins"
+        }
+        DashboardViewModel.LessonStatus.Next -> {
+            val mins = countdownMinutes?.let { "ZA $it MIN" } ?: "NASTĘPNA"
+            "KOLEJNA · $mins"
+        }
+        DashboardViewModel.LessonStatus.None -> if (isSyncing) "SYNCHRONIZACJA..." else "BRAK AKTYWNYCH ZAJĘĆ"
+    }
+
     Row(
-        modifier.fillMaxWidth().padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-        Spacer(Modifier.width(8.dp))
-        Text("Synchronizacja…", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun LoadingCard(text: String) {
-    ElektronCard {
         Row(
-            Modifier.padding(16.dp).fillMaxWidth(),
+            modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-            Text(text, style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun EmptyCard(text: String) {
-    ElektronCard {
-        Text(text, Modifier.padding(16.dp),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun ErrorBanner(text: String, syncing: Boolean, onRetry: () -> Unit) {
-    val onError = MaterialTheme.colorScheme.onErrorContainer
-    ElektronCard(containerColor = MaterialTheme.colorScheme.errorContainer) {
-        Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = onError)
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = onError)
-        }
-        // W trakcie synchronizacji (np. pierwszej po aktualizacji) karta zostaje na miejscu,
-        // ale widać, że sprawdzanie trwa - bez wciskania "Spróbuj ponownie" w ciemno.
-        // Przycisk w kolorach karty: tonalny przycisk w akcencie (np. zielonym) gryzł się z czerwienią.
-        TextButton(onClick = onRetry, enabled = !syncing,
-            colors = ButtonDefaults.textButtonColors(contentColor = onError, disabledContentColor = onError.copy(alpha = 0.6f)),
-            modifier = Modifier.padding(start = 44.dp, bottom = 4.dp)) {
-            Text(if (syncing) "Sprawdzam…" else "Spróbuj ponownie", fontWeight = FontWeight.SemiBold)
-        }
-    }
-}
-
-/** Ostrzeżenie o niepełnych danych szkoły - informacja, nie błąd (ponowienie nic nie zmieni). */
-@Composable
-private fun WarningNote(text: String) {
-    ElektronCard {
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(Icons.Filled.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun NextLessonCard(state: DashboardViewModel.State, onClick: () -> Unit) {
-    val lesson = state.nextLesson
-    val sub = lesson?.substitution
-    val scheme = MaterialTheme.colorScheme
-    val container = if (sub != null) scheme.tertiaryContainer else scheme.primaryContainer
-    val containerEnd = if (sub != null) lerp(container, scheme.tertiary, 0.14f) else lerp(container, scheme.primary, 0.14f)
-    val onContainer = if (sub != null) scheme.onTertiaryContainer else scheme.onPrimaryContainer
-    val borderColor = if (sub != null) scheme.tertiary.copy(alpha = 0.28f) else scheme.primary.copy(alpha = 0.25f)
-
-    ElektronCard(
-        containerColor = container,
-        border = BorderStroke(1.dp, borderColor),
-        modifier = Modifier.animateContentSize(),
-        onClick = onClick
-    ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .background(Brush.linearGradient(listOf(container, containerEnd)))
-                .padding(18.dp)
-        ) {
-            if (lesson == null) {
+            Image(
+                painter = painterResource(id = R.drawable.ic_logo),
+                contentDescription = "Elektron",
+                colorFilter = ColorFilter.tint(swiss.inkPrimary),
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(8.dp))
+            )
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    "Brak nadchodzących lekcji",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = onContainer
+                    text = dateLabel,
+                    style = SwissType.kicker,
+                    color = swiss.inkMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (status == DashboardViewModel.LessonStatus.Now) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .alpha(dotAlpha)
+                                .clip(CircleShape)
+                                .background(swiss.signal)
+                        )
+                    }
+                    Text(
+                        text = statusText,
+                        style = SwissType.monoBadge.copy(fontSize = 11.sp),
+                        color = if (status == DashboardViewModel.LessonStatus.Now) swiss.signal else swiss.inkSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        if (!className.isNullOrBlank()) {
+            Surface(
+                onClick = onClickClass,
+                shape = RoundedCornerShape(999.dp),
+                color = swiss.bgSurfaceElevated,
+                border = BorderStroke(1.dp, swiss.borderSubtle)
+            ) {
+                Text(
+                    text = className,
+                    style = SwissType.monoNumber.copy(fontWeight = FontWeight.Bold),
+                    color = swiss.inkPrimary,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwissHeroLessonCard(
+    lesson: Lesson?,
+    dayLabel: String?,
+    status: DashboardViewModel.LessonStatus,
+    progress: Float?,
+    minutesLeft: Long?,
+    countdownMinutes: Long?,
+    onOpenTimetable: () -> Unit
+) {
+    val swiss = LocalSwissColors.current
+    val inverted = lesson != null
+    val cardBg = if (inverted) swiss.heroBg else swiss.bgSurface
+    val cardInk = if (inverted) swiss.inkOnLight else swiss.inkPrimary
+    val cardSubInk = if (inverted) swiss.inkOnLight.copy(alpha = 0.65f) else swiss.inkSecondary
+
+    Surface(
+        onClick = onOpenTimetable,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = cardBg,
+        border = if (inverted) null else BorderStroke(1.dp, swiss.borderSubtle)
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            if (lesson == null) {
+                Text("PLAN LEKCJI", style = SwissType.kicker, color = swiss.inkMuted)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Brak nadchodzących lekcji",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = swiss.inkPrimary
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Dotknij, aby otworzyć pełny plan tygodniowy.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = swiss.inkSecondary
                 )
             } else {
-                Row(verticalAlignment = Alignment.Top) {
-                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        val personal = LocalPersonalization.current
-                        val subjectName = lesson.groups.mapNotNull { g -> personal.subjectName(g.subject) }
-                            .distinct().joinToString(" / ").ifBlank { null }
-                        if (sub != null) {
-                            Text(
-                                SubstitutionDisplay.headline(sub, infoFirst = true),
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = onContainer,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                HeroMetaPill(Icons.Filled.Schedule, "${lesson.timeFrom}–${lesson.timeTo}", onContainer)
-                                SubstitutionDisplay.place(sub, infoFirst = true)?.let { place ->
-                                    HeroMetaPill(Icons.Outlined.MeetingRoom, place, onContainer)
-                                }
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                "Za: " + listOfNotNull(subjectName, sub.originalTeacher).joinToString(" · "),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = onContainer.copy(alpha = 0.82f)
-                            )
-                            SubstitutionDisplay.notes(sub)?.let {
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    it,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = onContainer
-                                )
-                            }
+                val mainGroup = lesson.groups.firstOrNull()
+                val subject = mainGroup?.subject?.takeIf { it.isNotBlank() } ?: lesson.note ?: "Lekcja"
+                val room = mainGroup?.room?.takeIf { it.isNotBlank() }
+                val teacher = (mainGroup?.teacherFullName ?: mainGroup?.teacherCode)?.takeIf { it.isNotBlank() }
+
+                val statusBadge = when (status) {
+                    DashboardViewModel.LessonStatus.Now -> "TRWA TERAZ"
+                    DashboardViewModel.LessonStatus.Break -> "PRZERWA · NASTĘPNA"
+                    DashboardViewModel.LessonStatus.Next -> dayLabel?.uppercase(Locale("pl", "PL")) ?: "NASTĘPNA"
+                    DashboardViewModel.LessonStatus.None -> "PLAN"
+                } + (room?.let { " · SALA $it" } ?: "")
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = statusBadge,
+                        style = SwissType.monoBadge.copy(fontWeight = FontWeight.Bold),
+                        color = if (status == DashboardViewModel.LessonStatus.Now || lesson.substitution != null) {
+                            swiss.signal
                         } else {
-                            Text(
-                                subjectName ?: "Lekcja",
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = onContainer,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            val room = lesson.groups.firstOrNull()?.room ?: "—"
-                            val teacher = lesson.groups.firstOrNull()?.teacherFullName
-                                ?: lesson.groups.firstOrNull()?.teacherCode
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                HeroMetaPill(Icons.Filled.Schedule, "${lesson.timeFrom}–${lesson.timeTo}", onContainer)
-                                HeroMetaPill(Icons.Outlined.MeetingRoom, "sala $room", onContainer)
-                                teacher?.let { HeroMetaPill(Icons.Outlined.Person, it, onContainer) }
-                            }
-                        }
-                    }
-                    LessonNumberBadge(lesson.number, onContainer)
-                }
-                if (state.lessonProgress != null && state.minutesLeft != null) {
-                    Spacer(Modifier.height(14.dp))
-                    LinearProgressIndicator(
-                        progress = { state.lessonProgress },
-                        modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
-                        color = onContainer,
-                        trackColor = onContainer.copy(alpha = 0.16f),
-                        drawStopIndicator = {}
+                            cardSubInk
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .border(1.dp, cardInk.copy(alpha = 0.28f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
                         Text(
-                            if (state.nextLessonStatus == DashboardViewModel.LessonStatus.Break) "Lekcja za ${state.minutesLeft} min"
-                            else "Zostało ${state.minutesLeft} min",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = onContainer
+                            text = lesson.number.toString().padStart(2, '0'),
+                            style = SwissType.monoNumber.copy(fontWeight = FontWeight.Bold),
+                            color = cardInk
                         )
-                        state.countdownMinutes?.let { mins ->
-                            Text(
-                                "Za $mins min",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = onContainer.copy(alpha = 0.8f)
-                            )
-                        }
-                    }
-                } else {
-                    state.countdownMinutes?.let { mins ->
-                        Spacer(Modifier.height(12.dp))
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = onContainer.copy(alpha = 0.12f)
-                        ) {
-                            Text(
-                                "Za $mins min",
-                                Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = onContainer
-                            )
-                        }
                     }
                 }
-                if (state.autoDndActive) {
-                    Spacer(Modifier.height(10.dp))
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = onContainer.copy(alpha = 0.14f)
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                Icons.Filled.NotificationsOff,
-                                contentDescription = null,
-                                tint = onContainer,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                "Auto DND wycisza telefon",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = onContainer
-                            )
-                        }
+
+                Spacer(Modifier.height(10.dp))
+
+                Text(
+                    text = subject,
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        lineHeight = 28.sp
+                    ),
+                    color = cardInk,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Spacer(Modifier.height(4.dp))
+
+                val meta = buildString {
+                    append("${lesson.timeFrom} – ${lesson.timeTo}")
+                    teacher?.let { append(" · $it") }
+                }
+                Text(
+                    text = meta,
+                    style = SwissType.monoTime,
+                    color = cardSubInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                if (status == DashboardViewModel.LessonStatus.Now && progress != null) {
+                    Spacer(Modifier.height(14.dp))
+                    LinearProgressIndicator(
+                        progress = { progress.coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(999.dp)),
+                        color = swiss.signal,
+                        trackColor = cardInk.copy(alpha = 0.14f)
+                    )
+                }
+
+                Spacer(Modifier.height(14.dp))
+                HorizontalDivider(color = cardInk.copy(alpha = 0.12f))
+                Spacer(Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val leftFooter = when (status) {
+                        DashboardViewModel.LessonStatus.Now -> minutesLeft?.let { "Zostało $it min" } ?: "W trakcie"
+                        DashboardViewModel.LessonStatus.Break, DashboardViewModel.LessonStatus.Next ->
+                            countdownMinutes?.let { "Start za $it min" } ?: (dayLabel ?: "Nadchodząca")
+                        DashboardViewModel.LessonStatus.None -> dayLabel ?: ""
                     }
+                    Text(
+                        text = leftFooter,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = cardInk
+                    )
+                    Text(
+                        text = "Pełny plan ›",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = cardSubInk
+                    )
                 }
             }
         }
@@ -667,22 +641,62 @@ private fun NextLessonCard(state: DashboardViewModel.State, onClick: () -> Unit)
 }
 
 @Composable
-private fun HeroMetaPill(icon: ImageVector, text: String, tint: Color) {
+private fun SwissBentoTile(
+    kicker: String,
+    stat: String,
+    statColor: Color,
+    subtitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    progress: Float? = null,
+    progressColor: Color = Color.Unspecified,
+    highlightBorder: Boolean = false
+) {
+    val swiss = LocalSwissColors.current
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = tint.copy(alpha = 0.11f)
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = swiss.bgSurface,
+        border = BorderStroke(1.dp, if (highlightBorder) swiss.signalBorder else swiss.borderSubtle)
     ) {
-        Row(
-            Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp)
         ) {
-            Icon(icon, contentDescription = null, tint = tint.copy(alpha = 0.85f), modifier = Modifier.size(14.dp))
             Text(
-                text,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = tint,
+                text = kicker,
+                style = SwissType.kicker,
+                color = swiss.inkMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stat,
+                style = SwissType.bentoStat,
+                color = statColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (progress != null) {
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(999.dp)),
+                    color = progressColor,
+                    trackColor = swiss.bgSurfaceElevated
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = swiss.inkSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -691,609 +705,149 @@ private fun HeroMetaPill(icon: ImageVector, text: String, tint: Color) {
 }
 
 @Composable
-private fun CardIconBadge(icon: ImageVector, tint: Color, bgAlpha: Float = 0.14f) {
-    Box(
-        Modifier
-            .size(30.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .background(tint.copy(alpha = bgAlpha)),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(17.dp))
-    }
-}
-
-@Composable
-private fun LessonNumberBadge(number: Int, color: Color) {
+private fun SwissSubstitutionsSection(
+    substitutions: List<Substitution>,
+    onOpenAll: () -> Unit
+) {
+    val swiss = LocalSwissColors.current
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = color.copy(alpha = 0.14f),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.18f))
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = swiss.bgSurface,
+        border = BorderStroke(1.dp, swiss.borderSubtle)
     ) {
-        Text(
-            "$number",
-            Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.ExtraBold,
-            color = color
-        )
-    }
-}
-
-@Composable
-private fun SubstitutionRow(
-    s: Substitution,
-    modifier: Modifier = Modifier.semantics(mergeDescendants = true) {},
-    onClick: () -> Unit = {}
-) {
-    val fmt = DateTimeFormatter.ofPattern("dd.MM")
-    ElektronCard(modifier = modifier, onClick = onClick) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
-                Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${s.lessonNumber}", style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                    Text(s.date.format(fmt), style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer)
-                }
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                // Nagłówek: informacja szkoły, a bez niej nauczyciel zastępujący; pod nim sala albo nauczyciel.
-                Text(SubstitutionDisplay.headline(s, infoFirst = true), style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                SubstitutionDisplay.place(s, infoFirst = true)?.let {
-                    Text(it, style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                val subject = LocalPersonalization.current.subjectName(s.originalSubject)
-                Text("Za: " + listOfNotNull(subject, s.originalTeacher).joinToString(" · "), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                SubstitutionDisplay.notes(s)?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.tertiary)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun InfoCard(title: String, body: String) {
-    ElektronCard {
-        Column(Modifier.padding(18.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(6.dp))
-            Text(body, style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun AnnouncementRow(a: Announcement, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val fmt = DateTimeFormatter.ofPattern("d.MM.yyyy")
-    val date = a.publishedAt.atZone(ZoneId.systemDefault()).toLocalDate().format(fmt)
-    ElektronCard(modifier = modifier, onClick = onClick) {
-        pl.zse.bydgoszcz.elektron.presentation.common.SafeUrls.schoolImage(a.coverImageUrl)?.let { url ->
-            // Pełna szerokość, proporcje 16:9, przycięcie — dawniej ContentScale.Fit
-            // zostawiał puste pasy po bokach obrazka.
-            // Łagodne pojawienie się obrazka + tło zamiast pustego miejsca podczas wczytywania.
-            AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current).data(url).crossfade(250).build(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
-            )
-        }
-        Column(Modifier.padding(16.dp)) {
-            Text(date, style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(2.dp))
-            Text(a.title, style = MaterialTheme.typography.titleMedium, maxLines = 3,
-                overflow = TextOverflow.Ellipsis)
-            a.excerpt?.let {
-                Spacer(Modifier.height(4.dp))
-                Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 2,
-                    overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-@Composable
-private fun UpcomingEventsCard(
-    events: List<pl.zse.bydgoszcz.elektron.domain.model.SchoolEvent>,
-    totalCount: Int = events.size,
-    onOpenDay: (java.time.LocalDate) -> Unit,
-    onOpenAll: () -> Unit = {}
-) {
-    // Zawsze pokazuj sprawdziany, prace klasowe i kartkówki w pierwszej kolejności,
-    // żeby nie zostały wypchnięte przez dużą liczbę zadań domowych:
-    val shownEvents = remember(events) {
-        val examsAndQuizzes = events.filter {
-            it.type == pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType.EXAM ||
-                it.type == pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType.QUIZ
-        }.take(6)
-        val remainingSlots = (8 - examsAndQuizzes.size).coerceAtLeast(2)
-        val others = events.filter {
-            it.type != pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType.EXAM &&
-                it.type != pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType.QUIZ
-        }.take(remainingSlots)
-        (examsAndQuizzes + others).distinctBy { it.id }.sortedBy { it.date }.take(8)
-    }
-
-    ElektronCard {
-        Column(Modifier.padding(vertical = 4.dp)) {
-            val plLocale = java.util.Locale("pl", "PL")
-            val dateFmt = DateTimeFormatter.ofPattern("EEEE, dd.MM", plLocale)
-            val today = java.time.LocalDate.now()
-
-            shownEvents.forEachIndexed { index, ev ->
-                if (index > 0) androidx.compose.material3.HorizontalDivider(
-                    Modifier.padding(horizontal = 16.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                )
-                val isToday = ev.date == today
-                val isTomorrow = ev.date == today.plusDays(1)
-                val dayLabel = when {
-                    isToday -> "Dziś"
-                    isTomorrow -> "Jutro"
-                    else -> ev.date.format(dateFmt).replaceFirstChar { it.titlecase(plLocale) }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth().pressable { onOpenDay(ev.date) }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val evColor = when (ev.type) {
-                        pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType.EXAM -> MaterialTheme.colorScheme.error
-                        pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType.QUIZ -> MaterialTheme.colorScheme.tertiary
-                        else -> MaterialTheme.colorScheme.primary
-                    }
-
-                    Column(Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(7.dp),
-                                color = evColor.copy(alpha = 0.12f)
-                            ) {
-                                Text(
-                                    ev.badgeLabel(),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = evColor,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                )
-                            }
-                            Text(
-                                dayLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            ev.subject?.takeIf { it.isNotBlank() } ?: ev.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        ev.description?.takeIf { it.isNotBlank() }?.let {
-                            Text(
-                                it,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    ev.timeFrom?.let { time ->
-                        Text(
-                            time.toString(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 8.dp)
-                        )
-                    }
-                }
-            }
-
-            androidx.compose.material3.HorizontalDivider(
-                Modifier.padding(horizontal = 16.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .pressable { onOpenAll() }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .clickable(onClick = onOpenAll),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Pokaż wszystkie sprawdziany, prace klasowe i zadania",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
+                    text = "ZASTĘPSTWA · NADCHODZĄCE (${substitutions.size})",
+                    style = SwissType.kicker,
+                    color = if (substitutions.isNotEmpty()) swiss.signal else swiss.inkMuted
                 )
                 Text(
-                    text = "($totalCount) ›",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    text = "Wszystkie ›",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = swiss.inkSecondary
                 )
             }
-        }
-    }
-}
 
-@Composable
-private fun DutyCard(
-    duty: pl.zse.bydgoszcz.elektron.domain.model.ClassroomDuty,
-    onConfigure: () -> Unit
-) {
-    val isToday = duty.isDutyToday
-    val containerBg = if (isToday) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest
-    val contentColor = if (isToday) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurface
-    val badgeTint = if (isToday) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.primary
+            Spacer(Modifier.height(10.dp))
 
-    ElektronCard(containerColor = containerBg) {
-        Column(Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    CardIconBadge(Icons.Outlined.CleaningServices, badgeTint)
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        if (isToday) "Dzisiaj jesteś dyżurnym!" else "Dyżurny klasowy",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = contentColor
-                    )
-                }
-                TextButton(onClick = onConfigure) {
-                    Text(if (duty.studentNumber == null) "Ustaw numer" else "#${duty.studentNumber}")
-                }
-            }
-
-            if (isToday) {
-                Spacer(Modifier.height(4.dp))
+            if (substitutions.isEmpty()) {
                 Text(
-                    "Pamiętaj o obowiązkach dyżurnego:",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = contentColor
-                )
-                duty.duties.forEach { dutyText ->
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "• $dutyText",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = contentColor.copy(alpha = 0.9f)
-                    )
-                }
-            } else if (duty.studentNumber != null) {
-                val statusText = when {
-                    duty.isDutyThisWeek -> "Twoja kolej w tym tygodniu!"
-                    duty.daysUntilDuty != null -> "Twój kolejny dyżur za ok. ${duty.daysUntilDuty} dni."
-                    else -> "Aktualni dyżurni: #${duty.currentDutyNumber1} i #${duty.currentDutyNumber2}"
-                }
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    statusText,
+                    text = "Brak aktywnych zastępstw dla Twojej klasy.",
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = contentColor
-                )
-                Text(
-                    "Aktualni dyżurni w tym tygodniu: #${duty.currentDutyNumber1} oraz #${duty.currentDutyNumber2}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentColor.copy(alpha = 0.75f)
+                    color = swiss.inkSecondary
                 )
             } else {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "Ustaw swój numer w dzienniku, aby wiedzieć kiedy przypada Twój dyżur w klasie.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentColor.copy(alpha = 0.8f)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AttendanceGuardianCard(
-    attendance: pl.zse.bydgoszcz.elektron.domain.model.OverallAttendance,
-    atRiskCount: Int,
-    targetPercent: Int = 75,
-    onClick: () -> Unit
-) {
-    val pct = attendance.percentage
-    val bal = attendance.balance(targetPercent)
-    val isAnyCritical = atRiskCount > 0 || bal.isCritical
-    val color = when {
-        isAnyCritical -> MaterialTheme.colorScheme.error
-        bal.isBelowTarget -> Color(0xFFD97706)
-        else -> Color(0xFF16A34A)
-    }
-
-    ElektronCard(
-        containerColor = if (isAnyCritical) {
-            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHighest
-        },
-        border = BorderStroke(
-            1.dp,
-            if (isAnyCritical) MaterialTheme.colorScheme.error.copy(alpha = 0.28f)
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
-        ),
-        onClick = onClick
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CardIconBadge(Icons.Filled.Shield, color)
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        "Strażnik Frekwencji",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = color.copy(alpha = 0.13f)
-                ) {
-                    Text(
-                        String.format(java.util.Locale.US, "%.1f%%", pct),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = color,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-            LinearProgressIndicator(
-                progress = { (pct / 100f).coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
-                color = color,
-                trackColor = color.copy(alpha = 0.16f),
-                drawStopIndicator = {}
-            )
-
-            Spacer(Modifier.height(10.dp))
-            val balanceText = when {
-                atRiskCount > 0 -> "Zagrożone przedmioty: $atRiskCount (<50%)"
-                bal.isBelowTarget -> "Do ${targetPercent}%: +${bal.recoveryNeededToTarget} h (zapas: ${bal.maxMissableTo50} h)"
-                else -> "Zapas do ${targetPercent}%: ${bal.maxMissableToTarget} h (do 50%: ${bal.maxMissableTo50} h)"
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier.weight(1f).padding(end = 8.dp)
-                ) {
-                    if (atRiskCount > 0) {
-                        Icon(
-                            Icons.Filled.Warning,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(14.dp)
-                        )
+                substitutions.take(4).forEachIndexed { idx, sub ->
+                    if (idx > 0) {
+                        HorizontalDivider(color = swiss.borderSubtle, modifier = Modifier.padding(vertical = 8.dp))
                     }
-                    Text(
-                        balanceText,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = if (atRiskCount > 0) FontWeight.Bold else FontWeight.Medium,
-                        color = when {
-                            atRiskCount > 0 -> MaterialTheme.colorScheme.error
-                            bal.isBelowTarget -> Color(0xFFD97706)
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Szczegóły",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GradesSummaryCard(
-    overallAverage: Double?,
-    subjectsCount: Int,
-    gradesCount: Int,
-    onClick: () -> Unit
-) {
-    ElektronCard(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        onClick = onClick
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f).padding(end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    CardIconBadge(Icons.Outlined.School, MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = "Oceny",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (overallAverage != null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                    border = BorderStroke(
-                        1.dp,
-                        if (overallAverage != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                        else MaterialTheme.colorScheme.outlineVariant
-                    )
-                ) {
-                    Text(
-                        text = overallAverage?.let { String.format(java.util.Locale.US, "Średnia %.2f", it) } ?: "Importuj",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = if (overallAverage != null) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (gradesCount > 0) {
-                        "$gradesCount ocen z $subjectsCount przedmiotów"
-                    } else {
-                        "Dotknij, aby pobrać oceny z eduVULCAN"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f).padding(end = 8.dp),
-                    maxLines = 1
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Szczegóły",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TodayActivitiesCard(
-    activities: List<pl.zse.bydgoszcz.elektron.domain.model.UserActivity>,
-    onToggle: (String, Boolean) -> Unit,
-    onOpenTimetable: () -> Unit
-) {
-    ElektronCard(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        onClick = onOpenTimetable
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CardIconBadge(Icons.Outlined.TaskAlt, MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        "Plany na dziś (${activities.size})",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Plan",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(6.dp))
-            activities.take(3).forEach { act ->
-                Spacer(Modifier.height(3.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(
-                        checked = act.isCompleted,
-                        onCheckedChange = { onToggle(act.id, it) },
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "${act.category.icon} ${act.title}",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        textDecoration = if (act.isCompleted) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
-                        color = if (act.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f) else MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    act.timeRangeText?.let { time ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onOpenAll),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            time,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
+                            text = sub.lessonNumber.toString().padStart(2, '0'),
+                            style = SwissType.monoNumber.copy(fontWeight = FontWeight.Bold, fontSize = 15.sp),
+                            color = swiss.signal,
+                            modifier = Modifier.width(26.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            val cancelled = sub.roomOrInfo.contains("odwoł", ignoreCase = true) ||
+                                sub.roomOrInfo.contains("zwoln", ignoreCase = true)
+                            Text(
+                                text = SubstitutionDisplay.headline(sub),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = swiss.inkPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val detail = buildString {
+                                if (!sub.originalSubject.isNullOrBlank()) append("Za: ${sub.originalSubject} · ")
+                                append(sub.originalTeacher)
+                                SubstitutionDisplay.place(sub)?.let { append(" · $it") }
+                            }
+                            if (detail.isNotBlank()) {
+                                Text(
+                                    text = detail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = swiss.inkSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        val isCancelled = sub.roomOrInfo.contains("odwoł", ignoreCase = true) ||
+                            sub.roomOrInfo.contains("zwoln", ignoreCase = true)
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = if (isCancelled) swiss.bgSurfaceElevated else swiss.signalTint,
+                            border = BorderStroke(1.dp, swiss.signalBorder)
+                        ) {
+                            Text(
+                                text = if (isCancelled) "ODWOŁANA" else "ZMIANA",
+                                style = SwissType.monoBadge,
+                                color = swiss.signal,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwissAnnouncementsSection(
+    announcements: List<Announcement>,
+    onOpenAnnouncement: (String) -> Unit
+) {
+    val swiss = LocalSwissColors.current
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = swiss.bgSurface,
+        border = BorderStroke(1.dp, swiss.borderSubtle)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text("OGŁOSZENIA ZSE", style = SwissType.kicker, color = swiss.inkMuted)
+            Spacer(Modifier.height(10.dp))
+            announcements.take(3).forEachIndexed { idx, ann ->
+                if (idx > 0) {
+                    HorizontalDivider(color = swiss.borderSubtle, modifier = Modifier.padding(vertical = 8.dp))
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenAnnouncement(ann.id) }
+                ) {
+                    Text(
+                        text = ann.title,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = swiss.inkPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val excerpt = ann.excerpt.orEmpty()
+                    if (excerpt.isNotBlank()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = excerpt,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = swiss.inkSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -1351,68 +905,3 @@ internal fun DutyConfigDialog(
         }
     )
 }
-
-@Composable
-private fun CountdownCard(
-    countdown: CountdownSettings,
-    onClick: () -> Unit
-) {
-    val totalDays = countdown.daysRemaining
-    val schoolDays = countdown.schoolDaysRemaining
-    val fmt = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("pl", "PL"))
-
-    ElektronCard(onClick = onClick) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
-            ) {
-                Box(
-                    modifier = Modifier.size(52.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Filled.HourglassTop,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        countdown.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        if (totalDays > 0) "za ${CountdownSettings.formatDays(totalDays)}" else "Dziś!",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    countdown.targetDate.format(fmt) + if (totalDays > 0) " · ${CountdownSettings.formatSchoolDays(schoolDays)}" else "",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-

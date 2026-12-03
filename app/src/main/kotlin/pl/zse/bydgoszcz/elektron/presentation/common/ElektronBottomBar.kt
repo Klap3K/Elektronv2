@@ -1,15 +1,21 @@
 package pl.zse.bydgoszcz.elektron.presentation.common
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -17,6 +23,8 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material3.Surface
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.runtime.*
@@ -28,6 +36,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.LocalSwissColors
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.semantics.*
@@ -39,6 +48,8 @@ import pl.zse.bydgoszcz.elektron.domain.model.NavigationOrder
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DirectionsTransit
 import androidx.compose.material.icons.outlined.DirectionsTransit
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.EventBusy
@@ -82,6 +93,155 @@ fun bottomDestinationsForTransit(enabled: Boolean, order: List<String> = emptyLi
 
 fun visibleBottomDestinations(hidden: Set<String>, showTransit: Boolean, order: List<String> = emptyList()): List<BottomDestination> =
     bottomDestinationsForTransit(showTransit, order).filter { it.route == ElektronRoutes.SETTINGS || it.route !in hidden }
+
+/**
+ * Pływający Split Dock (3+1) w stylu Swiss Signal OLED v2:
+ * - Lewa kapsuła: Start | Plan | Dziennik z płynnie przesuwającą się białą pigułką aktywnej zakładki.
+ * - Prawy niezależny przycisk Menu (animuje ikonę siatki w X) z opcjonalną koralową kropką powiadomień.
+ */
+@Composable
+fun SplitFloatingDock(
+    currentRoute: String,
+    menuOpen: Boolean,
+    hasUnreadBadge: Boolean,
+    onSelectRoute: (String) -> Unit,
+    onToggleMenu: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val swiss = LocalSwissColors.current
+    val items = remember {
+        listOf(
+            BottomDestination(ElektronRoutes.DASHBOARD, "Start", Icons.Outlined.Home, Icons.Filled.Home),
+            BottomDestination(ElektronRoutes.TIMETABLE, "Plan", Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth),
+            BottomDestination(ElektronRoutes.JOURNAL, "Dziennik", Icons.AutoMirrored.Outlined.MenuBook, Icons.AutoMirrored.Filled.MenuBook)
+        )
+    }
+    val selectedIndex = items.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Lewa kapsuła (3 główne zakładki)
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(1f)
+                .height(60.dp)
+                .shadow(16.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
+                .clip(CircleShape)
+                .background(swiss.dockGlass)
+                .border(1.dp, swiss.dockBorder, CircleShape)
+                .padding(5.dp)
+        ) {
+            val slotWidth = maxWidth / items.size
+            val indicatorOffset by animateDpAsState(
+                targetValue = slotWidth * selectedIndex,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+                label = "dockPillOffset"
+            )
+            // Płynnie przesuwająca się biała pigułka aktywnej zakładki
+            Box(
+                Modifier
+                    .offset(x = indicatorOffset)
+                    .width(slotWidth)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(swiss.heroBg)
+            )
+            Row(Modifier.fillMaxSize()) {
+                items.forEachIndexed { index, dest ->
+                    val selected = index == selectedIndex
+                    val tint by animateColorAsState(
+                        targetValue = if (selected) swiss.inkOnLight else swiss.inkSecondary,
+                        label = "dockItemTint"
+                    )
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                role = Role.Tab
+                            ) { onSelectRoute(dest.route) }
+                            .semantics {
+                                this.selected = selected
+                                contentDescription = dest.label
+                            }
+                            .padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            if (selected) dest.selectedIcon else dest.icon,
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            dest.label,
+                            color = tint,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
+        // Prawy niezależny przycisk Menu (siatka <-> X)
+        val menuBg by animateColorAsState(
+            targetValue = if (menuOpen) swiss.heroBg else swiss.dockGlass,
+            label = "menuBtnBg"
+        )
+        val menuTint by animateColorAsState(
+            targetValue = if (menuOpen) swiss.inkOnLight else swiss.inkPrimary,
+            label = "menuBtnTint"
+        )
+        Box(
+            modifier = Modifier
+                .size(60.dp)
+                .shadow(16.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
+                .clip(CircleShape)
+                .background(menuBg)
+                .border(1.dp, if (menuOpen) swiss.heroBg else swiss.dockBorder, CircleShape)
+                .pressable(onClickLabel = if (menuOpen) "Zamknij menu" else "Otwórz menu") { onToggleMenu() },
+            contentAlignment = Alignment.Center
+        ) {
+            AnimatedContent(
+                targetState = menuOpen,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "menuIconAnim"
+            ) { open ->
+                Icon(
+                    imageVector = if (open) Icons.Rounded.Close else Icons.Rounded.GridView,
+                    contentDescription = if (open) "Zamknij" else "Menu",
+                    tint = menuTint,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            if (hasUnreadBadge && !menuOpen) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 13.dp, end = 13.dp)
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(swiss.signal)
+                )
+            }
+        }
+    }
+}
 
 @Composable
 fun ElektronBottomBar(

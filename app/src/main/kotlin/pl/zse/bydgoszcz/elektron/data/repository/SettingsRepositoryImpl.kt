@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import pl.zse.bydgoszcz.elektron.domain.repository.OledSurfaceMode
 import pl.zse.bydgoszcz.elektron.domain.repository.SettingsRepository
 import pl.zse.bydgoszcz.elektron.domain.repository.ThemeMode
 import javax.inject.Inject
@@ -68,6 +69,7 @@ class SettingsRepositoryImpl internal constructor(
     private object Keys {
         val SELECTED_CLASS_ID = stringPreferencesKey("selected_class_id")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val OLED_SURFACE_MODE = stringPreferencesKey("oled_surface_mode")
         // Nowy klucz (0.5.0): stary "dynamic_color" miał domyślnie true z czasów, gdy opcja
         // była nieaktywna — podpięcie go zmieniłoby wszystkim wygląd bez pytania.
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color_v2")
@@ -127,6 +129,15 @@ class SettingsRepositoryImpl internal constructor(
     }.distinctUntilChanged()
     override suspend fun setThemeMode(mode: ThemeMode) {
         safeEdit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    override val oledSurfaceMode: Flow<OledSurfaceMode> = prefs.map {
+        runCatching { OledSurfaceMode.valueOf(it[Keys.OLED_SURFACE_MODE] ?: OledSurfaceMode.OLED.name) }
+            .getOrDefault(OledSurfaceMode.OLED)
+    }.distinctUntilChanged()
+
+    override suspend fun setOledSurfaceMode(mode: OledSurfaceMode) {
+        safeEdit { it[Keys.OLED_SURFACE_MODE] = mode.name }
     }
 
     override val dynamicColor: Flow<Boolean> = prefs.map { it[Keys.DYNAMIC_COLOR] ?: false }.distinctUntilChanged()

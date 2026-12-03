@@ -5,6 +5,14 @@ object Changelog {
     data class Entry(val versionCode: Int, val versionName: String, val items: List<String>)
 
     val entries: List<Entry> = listOf(
+        Entry(53, "2.2.0", listOf(
+            "Nowy system wizualny Swiss Signal OLED v2: czysta czerń OLED (#000000), tryb Grafit (#0B0B0D) oraz koralowy akcent sygnałowy (#FF4D2E)",
+            "Nawigacja Split Floating Dock (3+1): pływająca kapsuła Start | Plan | Dziennik + niezależny przycisk Menu z kropką powiadomień",
+            "Bento Command Sheet: wysuwane centrum poleceń z siatką szybkiego przełączania klasy, kafelkami modułów, dzwonkami, dyżurnym, odliczaniem i przełącznikiem Czysty OLED / Grafit",
+            "Przebudowany Start (Bento Dashboard): odwrócona biała karta Hero z postępem lekcji oraz siatka Bento 2×2 (średnia ocen, frekwencja z zapasem godzin, dyżurny, odliczanie)",
+            "Plan lekcji jako pionowa oś czasu (Timeline OLED) z wyróżnieniem trwającej lekcji, przygaszeniem minionych oraz wyraźnymi oznaczeniami zastępstw i lekcji odwołanych",
+            "Zunifikowany ekran Dziennik (Oceny · Frekwencja · Sprawdziany · Wiadomości) z obsługą symulacji ocen/frekwencji i wagi ocen na kafelkach"
+        )),
         Entry(48, "2.1.1", listOf(
             "Konfigurowalny próg docelowy w Strażniku Frekwencji: wybór własnego celu obecności (50% – 95%, domyślnie bezpieczne 75%)",
             "Precyzyjny bilans godzin: wskaźnik bezpiecznego zapasu do opuszczenia lub godzin do odrobienia wprost przy każdym przedmiocie",

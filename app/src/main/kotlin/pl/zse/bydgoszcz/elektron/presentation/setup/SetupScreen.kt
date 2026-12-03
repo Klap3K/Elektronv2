@@ -12,9 +12,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.LocalSwissColors
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.SwissType
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Button
@@ -45,7 +48,8 @@ fun SetupScreen(viewModel: SetupViewModel = hiltViewModel()) {
     val loading by viewModel.loading.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+    val swiss = LocalSwissColors.current
+    Scaffold(containerColor = swiss.bgBase) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -99,33 +103,41 @@ fun SetupScreen(viewModel: SetupViewModel = hiltViewModel()) {
                     Button(onClick = viewModel::refresh) { Text("Spróbuj ponownie") }
                 }
                 else -> {
-                    LazyColumn(
-                        Modifier.fillMaxWidth().weight(1f),
+                    Text(
+                        "WYBIERZ KLASĘ",
+                        style = SwissType.kicker,
+                        color = swiss.inkMuted,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
+                    )
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(4),
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(classes, key = { it.id }) { c ->
-                            ElektronCard(onClick = { viewModel.selectClass(c.id) }) {
-                                Row(
-                                    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                            Surface(
+                                onClick = { viewModel.selectClass(c.id) },
+                                shape = RoundedCornerShape(14.dp),
+                                color = swiss.bgSurface,
+                                border = BorderStroke(1.dp, swiss.borderSubtle)
+                            ) {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 6.dp),
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        c.fullName,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp)
+                                        text = c.shortName.ifBlank { c.fullName },
+                                        style = SwissType.monoNumber.copy(fontWeight = FontWeight.Bold),
+                                        color = swiss.inkPrimary,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1
                                     )
                                 }
                             }
                         }
                     }
-                    TextButton(onClick = viewModel::refresh) { Text("Odśwież listę") }
+                    TextButton(onClick = viewModel::refresh) { Text("Odśwież listę", color = swiss.inkSecondary) }
                 }
             }
 

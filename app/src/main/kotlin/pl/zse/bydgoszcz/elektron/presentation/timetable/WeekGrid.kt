@@ -56,6 +56,8 @@ import pl.zse.bydgoszcz.elektron.domain.model.SchoolEvent
 import pl.zse.bydgoszcz.elektron.domain.model.SubstitutionDisplay
 import pl.zse.bydgoszcz.elektron.presentation.common.LocalPersonalization
 import pl.zse.bydgoszcz.elektron.presentation.common.rememberNow
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.LocalSwissColors
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.SwissType
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -107,11 +109,12 @@ internal fun WeekGrid(
         scroll.scrollTo(y.toInt().coerceIn(0, scroll.maxValue))
     }
 
+    val swiss = LocalSwissColors.current
     Column(modifier) {
         WeekHeader(days, selectedDay)
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        // Margines pod siatką - ostatnią lekcję da się przewinąć nad pasek nawigacji.
-        Row(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll).padding(bottom = 24.dp)) {
+        HorizontalDivider(color = swiss.borderSubtle)
+        // Margines pod siatką - ostatnią lekcję da się przewinąć nad pływający Split Dock.
+        Row(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll).padding(bottom = 104.dp)) {
             TimeColumn(startMin, endMin)
             days.forEach { day ->
                 DayGridColumn(
@@ -141,22 +144,22 @@ private fun WeekHeader(days: List<TimetableViewModel.DayColumn>, selectedDay: Lo
         )
         days.forEach { day ->
             val isToday = day.date == selectedDay
+            val swiss = LocalSwissColors.current
             Column(
                 Modifier.weight(1f).semantics(mergeDescendants = true) {},
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(DAY_SHORT[day.dayOfWeek].orEmpty(), style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary)
+                Text(DAY_SHORT[day.dayOfWeek].orEmpty().uppercase(), style = SwissType.kicker,
+                    color = if (isToday) swiss.inkPrimary else swiss.inkMuted)
                 Box(
-                    Modifier.padding(top = 2.dp).size(32.dp).clip(CircleShape)
-                        .background(if (isToday) MaterialTheme.colorScheme.primary else Color.Transparent),
+                    Modifier.padding(top = 2.dp).size(30.dp).clip(CircleShape)
+                        .background(if (isToday) swiss.heroBg else Color.Transparent),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         "${day.date.dayOfMonth}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isToday) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
+                        style = SwissType.monoNumber.copy(fontWeight = FontWeight.Bold),
+                        color = if (isToday) swiss.inkOnLight else swiss.inkSecondary
                     )
                 }
             }
@@ -166,13 +169,14 @@ private fun WeekHeader(days: List<TimetableViewModel.DayColumn>, selectedDay: Lo
 
 @Composable
 private fun TimeColumn(startMin: Int, endMin: Int) {
+    val swiss = LocalSwissColors.current
     Box(Modifier.width(TIME_COLUMN).height((endMin - startMin) * PER_MINUTE)) {
         for (hourMin in startMin until endMin step 60) {
             Text(
                 "%02d:00".format(hourMin / 60),
                 modifier = Modifier.offset(y = ((hourMin - startMin) * PER_MINUTE + 2.dp)).fillMaxWidth(),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = SwissType.monoTime.copy(fontSize = 10.sp),
+                color = swiss.inkMuted,
                 textAlign = TextAlign.Center
             )
         }
@@ -191,10 +195,10 @@ private fun DayGridColumn(
     notes: Map<String, LessonNote>, onNote: (Lesson) -> Unit,
     modifier: Modifier
 ) {
-    val lineColor = MaterialTheme.colorScheme.outlineVariant
-    val nowColor = MaterialTheme.colorScheme.primary
-    // Dzisiejsza kolumna - delikatne tło w kolorze akcentu.
-    val todayTint = if (nowMinute != null) nowColor.copy(alpha = 0.06f) else Color.Transparent
+    val swiss = LocalSwissColors.current
+    val lineColor = swiss.borderSubtle
+    val nowColor = swiss.signal
+    val todayTint = if (nowMinute != null) swiss.heroBg.copy(alpha = 0.03f) else Color.Transparent
     Box(
         modifier.height(totalMin * PER_MINUTE).background(todayTint).drawBehind {
             // Pionowa linia kolumny i poziome linie pełnych godzin.
@@ -255,23 +259,18 @@ private fun LessonTile(
     val names = lesson.groups.mapNotNull { personal.subjectName(it.subject) }.distinct()
     val name = names.firstOrNull() ?: lesson.note ?: "Lekcja"
     val more = (names.size - 1).takeIf { it > 0 }
-    val scheme = MaterialTheme.colorScheme
+    val swiss = LocalSwissColors.current
     val subjectColor: Color? = personal.subjectColor(lesson.groups.firstOrNull()?.subject)
-    // Bez rozpakowywania Triple<Color>: Color ma własne component1..4 (kanały koloru).
-    // Kolor akcentu (Ustawienia -> Wygląd): delikatny odcień tła i pasek (dawniej szary).
     val bg: Color = when {
-        sub != null -> scheme.tertiaryContainer
-        ongoing -> scheme.primaryContainer
-        else -> lerp(scheme.surfaceContainerHigh, scheme.primary, 0.10f)
+        sub != null -> swiss.signalTint
+        ongoing -> swiss.bgSurfaceElevated
+        else -> swiss.bgSurface
     }
-    val fg: Color = when {
-        sub != null -> scheme.onTertiaryContainer
-        ongoing -> scheme.onPrimaryContainer
-        else -> scheme.onSurface
-    }
+    val fg: Color = swiss.inkPrimary
     val bar: Color = when {
-        sub != null -> scheme.tertiary
-        else -> subjectColor ?: scheme.primary
+        sub != null -> swiss.signal
+        ongoing -> swiss.heroBg
+        else -> subjectColor ?: swiss.inkMuted
     }
     val eventIcon = when {
         schoolEvents.any { it.type == pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType.EXAM } -> "📝"
@@ -289,12 +288,16 @@ private fun LessonTile(
     Row(
         modifier
             .padding(horizontal = 2.dp, vertical = 1.5.dp)
-            .clip(RoundedCornerShape(9.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(bg)
             .border(
                 width = if (ongoing) 1.5.dp else 1.dp,
-                color = if (ongoing) scheme.primary else bar.copy(alpha = 0.24f),
-                shape = RoundedCornerShape(9.dp)
+                color = when {
+                    ongoing -> swiss.borderActive
+                    sub != null -> swiss.signalBorder
+                    else -> swiss.borderSubtle
+                },
+                shape = RoundedCornerShape(8.dp)
             )
             .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Dodaj lub edytuj notatkę")
             .semantics(mergeDescendants = true) { contentDescription = description }

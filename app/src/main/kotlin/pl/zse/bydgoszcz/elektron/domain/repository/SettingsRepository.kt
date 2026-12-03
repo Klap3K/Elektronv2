@@ -13,12 +13,17 @@ import kotlinx.coroutines.flow.flowOf
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+enum class OledSurfaceMode { OLED, GRAPHITE }
+
 interface SettingsRepository {
     val selectedClassId: Flow<String?>
     suspend fun setSelectedClassId(id: String)
 
     val themeMode: Flow<ThemeMode>
     suspend fun setThemeMode(mode: ThemeMode)
+
+    val oledSurfaceMode: Flow<OledSurfaceMode> get() = flowOf(OledSurfaceMode.OLED)
+    suspend fun setOledSurfaceMode(mode: OledSurfaceMode) {}
 
     val dynamicColor: Flow<Boolean>
     suspend fun setDynamicColor(enabled: Boolean)
