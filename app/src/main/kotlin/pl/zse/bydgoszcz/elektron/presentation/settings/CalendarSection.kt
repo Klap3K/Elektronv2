@@ -329,7 +329,8 @@ internal fun CalendarSection(
                 showEduVulcanLoginDialog = false
                 onConnectEduVulcan(session)
             },
-            initialErrorMessage = reauthMsg
+            initialErrorMessage = reauthMsg,
+            initialUsername = vulcanAccount?.loginUsername.orEmpty()
         )
     }
 

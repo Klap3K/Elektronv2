@@ -118,7 +118,8 @@ fun ExamsDialog(
             onSessionConnected = { session ->
                 showLoginDialog = false
                 viewModel.connectEduVulcanSession(session)
-            }
+            },
+            initialUsername = vulcanAccount?.loginUsername.orEmpty()
         )
     }
 

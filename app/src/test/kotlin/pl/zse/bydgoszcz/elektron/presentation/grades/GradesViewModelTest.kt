@@ -50,7 +50,8 @@ class GradesViewModelTest {
         override val calendarUrl: Flow<String?> = flowOf(null)
         override suspend fun setCalendarUrl(url: String?) {}
         override val lastSyncEpochSeconds: Flow<Long?> = flowOf(null)
-        override val lastSyncError: Flow<String?> = flowOf(null)
+        val lastSyncErrorFlow = MutableStateFlow<String?>(null)
+        override val lastSyncError: Flow<String?> = lastSyncErrorFlow
         override fun observeEventsForDate(date: LocalDate): Flow<List<SchoolEvent>> = flowOf(emptyList())
         override fun observeEventsForRange(from: LocalDate, to: LocalDate): Flow<List<SchoolEvent>> = flowOf(emptyList())
         override fun observeUpcomingEvents(limit: Int): Flow<List<SchoolEvent>> = flowOf(emptyList())
@@ -123,5 +124,43 @@ class GradesViewModelTest {
         advanceUntilIdle()
 
         assertFalse(viewModel.needsEduVulcanReauth.value)
+    }
+
+    @Test
+    fun needsEduVulcanReauthSetWhenCalendarSyncSucceedsViaIcalButEduVulcanSessionExpired() = runTest(testDispatcher) {
+        val gradeRepo = FakeGradeRepository()
+        val calendarRepo = FakeCalendarRepo()
+        calendarRepo.accountFlow.value = createTestAccount()
+        calendarRepo.syncResult = Result.success(5)
+        calendarRepo.lastSyncErrorFlow.value = "Sesja eduVULCAN wygasła – zaloguj się ponownie."
+
+        val viewModel = GradesViewModel(gradeRepo, calendarRepo)
+        viewModel.importFromEduVulcan()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.needsEduVulcanReauth.value)
+    }
+
+    @Test
+    fun connectAndImportSetsReauthOnFailureResult() = runTest(testDispatcher) {
+        val gradeRepo = FakeGradeRepository()
+        val calendarRepo = FakeCalendarRepo()
+        calendarRepo.connectResult = Result.failure(EduVulcanSessionExpiredException("Sesja wygasła"))
+
+        val viewModel = GradesViewModel(gradeRepo, calendarRepo)
+        val session = EduVulcanSession(
+            domain = "eduvulcan.pl",
+            symbol = "bydgoszcz",
+            studentKey = "student_key",
+            idDziennik = 100,
+            pupilName = "Jan Kowalski",
+            schoolName = "ZSE Bydgoszcz",
+            className = "4TP",
+            cookiesHeader = "cookie=val"
+        )
+        viewModel.connectAndImportEduVulcan(session)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.needsEduVulcanReauth.value)
     }
 }

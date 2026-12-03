@@ -57,4 +57,17 @@ class EduVulcanLoginDialogTest {
         }
         compose.onNodeWithText("Twoja sesja eduVULCAN wygasła. Zaloguj się ponownie.").assertExists()
     }
+
+    @Test fun initialUsernamePrePopulatesLoginField() {
+        compose.setContent {
+            MaterialTheme {
+                EduVulcanLoginDialog(
+                    onDismiss = {},
+                    onSessionConnected = {},
+                    initialUsername = "uczen@zse.pl"
+                )
+            }
+        }
+        compose.onNodeWithText("uczen@zse.pl").assertExists()
+    }
 }

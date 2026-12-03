@@ -97,7 +97,8 @@ fun GradesDialog(
             onSessionConnected = { session ->
                 showEduVulcanLogin = false
                 viewModel.connectAndImportEduVulcan(session)
-            }
+            },
+            initialUsername = vulcanAccount?.loginUsername.orEmpty()
         )
     }
 
