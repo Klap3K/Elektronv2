@@ -20,7 +20,8 @@ Oficjalne wydanie: [v2.2.1](https://github.com/Klap3K/Elektronv2/releases/tag/v2
 ## Podpis wydań
 
 Klucz znajdujący się wcześniej w `.github/signing/release.pfx.b64` został ujawniony wraz
-z hasłem w historii repozytorium (oraz pozostaje na historycznej gałęzi `arena/9a5d53ff-elektronv2`). Usunięcie bieżącego pliku nie unieważnia dostępnych kopii.
+z hasłem w wcześniejszych rewizjach repozytorium (historia została przepisana za pomocą `git filter-repo`,
+a historyczna gałąź `arena/9a5d53ff-elektronv2` usunięta, jednak wcześniejsze kopie publiczne mogą nadal istnieć).
 Ten podpis należy traktować jako skompromitowany.
 
 Decyzja właściciela z 13.10.2026: przygotować instrukcję migracji, bez rotacji podpisu
