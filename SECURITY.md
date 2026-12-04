@@ -12,15 +12,15 @@ Poprawki bezpieczeństwa są przygotowywane dla bieżącej wersji aplikacji.
 
 | Wersja | Status wsparcia |
 | :--- | :--- |
-| **2.1.1 (build 48)** | ✅ Aktywnie wspierana (najnowsza stabilna) |
-| < 2.1.1 | ❌ Niewspierana (zalecana natychmiastowa aktualizacja) |
+| **2.2.1 (build 54)** | ✅ Aktywnie wspierana (najnowsza stabilna) |
+| < 2.2.1 | ❌ Niewspierana (zalecana aktualizacja) |
 
-Oficjalne wydanie: [v2.1.1](https://github.com/Klap3K/Elektronv2/releases/tag/v2.1.1) • Bezpośredni instalator: [Elektron-Vulcan.apk (v2.1.1)](https://github.com/Klap3K/Elektronv2/releases/download/v2.1.1/Elektron-Vulcan.apk)
+Oficjalne wydanie: [v2.2.1](https://github.com/Klap3K/Elektronv2/releases/tag/v2.2.1) • Bezpośredni instalator: [Elektron-Vulcan.apk (v2.2.1)](https://github.com/Klap3K/Elektronv2/releases/download/v2.2.1/Elektron-Vulcan.apk)
 
 ## Podpis wydań
 
 Klucz znajdujący się wcześniej w `.github/signing/release.pfx.b64` został ujawniony wraz
-z hasłem w historii repozytorium. Usunięcie bieżącego pliku nie unieważnia dostępnych kopii.
+z hasłem w historii repozytorium (oraz pozostaje na historycznej gałęzi `arena/9a5d53ff-elektronv2`). Usunięcie bieżącego pliku nie unieważnia dostępnych kopii.
 Ten podpis należy traktować jako skompromitowany.
 
 Decyzja właściciela z 13.10.2026: przygotować instrukcję migracji, bez rotacji podpisu

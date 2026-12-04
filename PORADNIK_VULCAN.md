@@ -25,8 +25,8 @@ Dlatego **Elektron-Vulcan** obsługuje nowoczesną, bezpośrednią technologię 
 To najwygodniejszy i w pełni zautomatyzowany sposób:
 
 1. Otwórz aplikację **Elektron-Vulcan** na telefonie.
-2. Przejdź do zakładki **Ustawienia** (ikona koła zębatego w dolnym pasku nawigacji).
-3. Znajdź sekcję **„Dziennik eduVULCAN (Oceny, Sprawdziany, Frekwencja)”**.
+2. Dotknij przycisku **Menu** w pływającym dolnym pasku i przejdź do **Ustawienia → 1. Twoja Klasa i Dziennik** (albo otwórz zakładkę **Dziennik** w dolnym pasku i dotknij **Połącz**).
+3. W Ustawieniach znajdź sekcję **„Dziennik eduVULCAN (Oceny, Sprawdziany, Frekwencja)”**.
 4. Kliknij **„Zaloguj się do eduVULCAN (Login i Hasło)”**.
 5. W wyświetlonym oknie logowania:
    - Wpisz swój login (adres e-mail) oraz hasło do konta eduVULCAN.
@@ -85,4 +85,4 @@ Tak. Formularz logowania komunikuje się wyłącznie z oficjalnymi serwerami VUL
 Elektron-Vulcan automatycznie wykrywa profile powiązane z Twoim kontem i pozwala wybrać właściwego ucznia lub zmienić profil w każdej chwili w Ustawieniach.
 
 ### 4. Jak odświeżyć dane?
-Wystarczy pociągnąć ekran główny w dół (Pull-to-Refresh) lub wejść w Ustawienia → Dziennik eduVULCAN i kliknąć **„Synchronizuj oceny, sprawdziany i frekwencję”**.
+Wystarczy pociągnąć ekran główny w dół (Pull-to-Refresh), dotknąć przycisku **Synchronizuj** w zakładce **Dziennik** albo wejść w **Menu → Ustawienia → Dziennik eduVULCAN** i kliknąć **„Synchronizuj oceny, sprawdziany i frekwencję”**.

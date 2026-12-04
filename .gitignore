@@ -19,10 +19,22 @@ local.properties
 
 # --- Podpis release: klucz i hasła nigdy nie trafiają do repozytorium ---
 keystore.properties
+signing.properties
+secrets.properties
 *.jks
+*.jks.b64
 *.keystore
 *.pfx
 *.pfx.b64
+*.p12
+*.p12.b64
+*.pem
+*.key
+
+# --- Bazy lokalne ---
+*.db
+*.sqlite
+*.sqlite3
 
 # --- Konfiguracja Firebase: trzymana lokalnie (kopia zapasowa poza repo) ---
 # Świeży klon potrzebuje własnego pliku - patrz README / PORADNIK_PUSH.md.

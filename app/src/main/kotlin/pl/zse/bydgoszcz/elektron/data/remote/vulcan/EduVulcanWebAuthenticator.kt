@@ -533,7 +533,7 @@ class EduVulcanWebAuthenticator @Inject constructor(
                                         .split('\n')
                                         .map(function(x) { return x.trim(); })
                                         .filter(function(x) { return x.length > 0; });
-                                    // Pomiń pojedynczą literę inicjału awatara (np. "I" przed "Jan Kowalski (ZSE)")
+                                    // Pomiń pojedynczą literę inicjału awatara (np. "J" przed "Jan Kowalski (ZSE)")
                                     if (lines.length > 1 && lines[0].length <= 2) {
                                         lines = lines.slice(1);
                                     }
