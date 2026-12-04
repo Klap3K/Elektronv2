@@ -48,7 +48,7 @@ wykluczona. Odinstalowanie aplikacji usuwa wszystkie te dane.
   O tym, które powiadomienia pokazać, decyduje aplikacja na telefonie, na podstawie
   Twoich ustawień.
 - **GitHub (sprawdzanie aktualizacji)** - tylko w wersji z GitHuba: najwyżej co kilka
-  godzin aplikacja pobiera z api.github.com publiczną listę wydań eLektrona, żeby sprawdzić,
+  godzin aplikacja pobiera z api.github.com publiczną listę wydań Elektron-Vulcan, żeby sprawdzić,
   czy jest nowsza wersja (domyślnie tylko wydania stabilne; kanał „Beta” w Ustawieniach obejmuje
   też wersje testowe). Po naciśnięciu **Aktualizuj** pobiera z GitHuba plik APK nowej
   wersji (zapisywany tymczasowo w pamięci podręcznej aplikacji) i otwiera instalator systemu -

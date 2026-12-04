@@ -46,10 +46,10 @@ Wszystkie dane przechowywane są lokalnie na telefonie (architektura **Offline-F
 
 ## ✨ Główne Funkcje
 
-### 🎓 Dziennik eduVULCAN, Terminarz i Oceny
+### 🎓 Dziennik eduVULCAN (`Oceny | Frekwencja | Sprawdziany | Wiadomości`)
 - **Bezpośrednie logowanie do konta eduVULCAN (`eduvulcan.pl`):** bezpieczna autoryzacja bez pośredników, obsługa domen miejskich i portali samorządowych (`bcu.gov.pl`), automatyczny wybór profilu ucznia.
-- **Pełna synchronizacja danych:** pobieranie ocen cząstkowych z wagami, sprawdzianów, prac klasowych, kartkówek, prac domowych oraz statystyk obecności.
-- **Zintegrowany terminarz:** sprawdziany i kartkówki są automatycznie dopasowywane do konkretnych godzin lekcji w widoku dnia, w siatce tygodnia oraz na widżetach.
+- **Zunifikowany ekran `Dziennik`:** 4 segmenty w stylu Swiss (`Oceny`, `Frekwencja`, `Sprawdziany`, `Wiadomości`) — pełny import ocen cząstkowych z wagami, statystyk obecności, sprawdzianów, prac klasowych, kartkówek i zadań domowych oraz szybkie przejście do Ogłoszeń ZSE (synchronizacja prywatnej skrzynki wiadomości eduVULCAN nie jest jeszcze obsługiwana).
+- **Zintegrowany terminarz i szczegóły:** sprawdziany i kartkówki są automatycznie dopasowywane do konkretnych godzin lekcji w widoku dnia, w siatce tygodnia oraz na widżetach; dotknięcie karty otwiera arkusz szczegółów z rodzajem, opisem, salą, licznikiem dni i skrótem „Pokaż w planie dnia”.
 - **Alternatywne źródła:** wbudowany mostek powiadomień z aplikacji eduVULCAN oraz obsługa subskrypcji kalendarza iCal (`.ics` / `webcal://`).
 - *Szczegółowy przewodnik:* [**PORADNIK_VULCAN.md**](PORADNIK_VULCAN.md).
 
@@ -87,9 +87,11 @@ Wszystkie dane przechowywane są lokalnie na telefonie (architektura **Offline-F
 - Informacja na pulpicie o nadchodzącym dyżurze (dzisiaj, w tym tygodniu, za X dni).
 - Automatyczna rotacja par uczniów według numerka w dzienniku oraz zintegrowana lista obowiązków.
 
-### 🎨 Personalizacja Pulpitu & Nowy Układ Ustawień
-- **Konfiguracja strony głównej:** możliwość włączania, wyłączania oraz zmiany kolejności kart pulpitu pod własne preferencje.
-- **4 przejrzyste kategorie Ustawień:** *Twoja Klasa i Dziennik*, *Dzwonki, Lekcje i Powiadomienia*, *Wygląd i Układ*, *Aplikacja i System*.
+### 🎨 Interfejs Swiss Signal OLED v2, Nawigacja i Personalizacja
+- **Split Floating Dock (3+1) i Bento Command Sheet:** pływający dolny pasek (`Start`, `Plan`, `Dziennik` + przycisk `Menu`) oraz wysuwane centrum poleceń z szybkim przełącznikiem klasy, modułami (*Zastępstwa*, *Wiadomości*, *Ogłoszenia*, *Sprawdziany*, *Odjazdy komunikacji*) i narzędziami (*Dzwonki*, *Dyżurny*, *Odliczanie*).
+- **Tryby powierzchni i typografia:** przełączalny na żywo tryb **Czysty OLED** / **Grafit** oraz typografia **Inter** + **IBM Plex Mono** dla godzin, numerów lekcji i statystyk.
+- **Konfiguracja strony głównej:** asymetryczny Bento Dashboard z kartą Hero najbliższej lekcji, siatką 2×2 (*Średnia ocen*, *Frekwencja*, *Dyżurny*, *Odliczanie*) oraz możliwością włączania, wyłączania i zmiany kolejności sekcji.
+- **4 przejrzyste kategorie Ustawień:** *1. Twoja Klasa i Dziennik*, *2. Dzwonki, Lekcje i Powiadomienia*, *3. Wygląd i Układ*, *4. Aplikacja i System*.
 
 ### 📅 Plan lekcji, Zastępstwa i Ogłoszenia
 - Pełna siatka planu lekcji zintegrowana z zastępstwami, podziałem na grupy (języki, informatyka, WF) oraz salami zastępczymi.
@@ -106,17 +108,29 @@ Wszystkie dane przechowywane są lokalnie na telefonie (architektura **Offline-F
 
 ## 📱 Zrzuty ekranu
 
+> Poprzednie zrzuty ekranu (z wersji 1.x) zostały usunięte jako nieaktualne po redesignie **Swiss Signal OLED v2** (`v2.2.0` / `v2.2.1`). Docelowe zrzuty ekranu aktualnej wersji należy umieścić w katalogu [`docs/screenshots/`](docs/screenshots/):
+> - `01-start-bento.png` — Ekran główny (`Start` — Bento Dashboard i karta Hero)
+> - `02-plan-dzien.png` — Plan lekcji (oś czasu dnia z zastępstwami)
+> - `03-plan-tydzien.png` — Plan tygodnia (siatka tygodniowa Swiss)
+> - `04-dziennik-oceny.png` — Dziennik: Oceny i Symulator Ocen
+> - `05-dziennik-frekwencja.png` — Dziennik: Frekwencja i Strażnik Frekwencji
+> - `06-dziennik-sprawdziany.png` — Dziennik: Sprawdziany i szczegóły
+> - `07-centrum-polecen.png` — Split Floating Dock (3+1) i Bento Command Sheet
+> - `08-ustawienia-widzety.png` — Ustawienia i Widżety Glance
+
+<!-- Odkomentuj poniższą galerię po dodaniu plików PNG do docs/screenshots/:
 <div align="center">
 
-| Strona główna | Plan lekcji | Zastępstwa | Odjazdy ZDMiKP |
+| Start (Bento) | Plan (Dzień) | Plan (Tydzień) | Dziennik: Oceny |
 |:---:|:---:|:---:|:---:|
-| <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="220" alt="Strona główna"> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="220" alt="Plan lekcji"> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="220" alt="Zastępstwa"> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="220" alt="Odjazdy"> |
+| <img src="docs/screenshots/01-start-bento.png" width="220" alt="Start Bento Dashboard"> | <img src="docs/screenshots/02-plan-dzien.png" width="220" alt="Plan lekcji dnia"> | <img src="docs/screenshots/03-plan-tydzien.png" width="220" alt="Plan tygodnia"> | <img src="docs/screenshots/04-dziennik-oceny.png" width="220" alt="Dziennik Oceny"> |
 
-| Ogłoszenia szkolne | Ustawienia | Widżety Glance | Powiadomienia |
+| Dziennik: Frekwencja | Sprawdziany | Bento Command Sheet | Ustawienia i Widżety |
 |:---:|:---:|:---:|:---:|
-| <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="220" alt="Ogłoszenia"> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" width="220" alt="Ustawienia"> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/7.png" width="220" alt="Widżety"> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/8.png" width="220" alt="Powiadomienia"> |
+| <img src="docs/screenshots/05-dziennik-frekwencja.png" width="220" alt="Dziennik Frekwencja"> | <img src="docs/screenshots/06-dziennik-sprawdziany.png" width="220" alt="Sprawdziany"> | <img src="docs/screenshots/07-centrum-polecen.png" width="220" alt="Centrum poleceń Bento"> | <img src="docs/screenshots/08-ustawienia-widzety.png" width="220" alt="Ustawienia i Widżety"> |
 
 </div>
+-->
 
 ---
 
@@ -208,8 +222,13 @@ cd Elektronv2
    ./gradlew :app:lintGithubRelease
    ```
 
-### Konfiguracja podpisu wydań produkcyjnych
-Dla lokalnego budowania wydań produkcyjnych skopiuj plik szablonu:
+### Konfiguracja środowiska i podpisu wydań produkcyjnych
+Dla lokalnego wskazania Android SDK (jeśli `ANDROID_HOME` nie jest ustawione) skopiuj szablon:
+```sh
+cp local.properties.example local.properties
+```
+
+Dla lokalnego budowania podpisanych wydań produkcyjnych skopiuj plik szablonu:
 ```sh
 cp keystore.properties.example keystore.properties
 ```

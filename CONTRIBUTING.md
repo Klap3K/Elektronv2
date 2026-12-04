@@ -38,8 +38,8 @@ Wydanie wymaga taga `v<wersja>` i pliku `release-notes/<wersja>.md`. Publikowane
 produkcyjne APK; debug służy do lokalnej diagnostyki. Nie uruchamiaj publikacji w celu testowania PR.
 
 Interfejs aplikacji jest obecnie wyłącznie po polsku; angielskie metadane opisują aplikację
-w katalogach dystrybucji. Zrzuty w `fastlane/metadata/android/en-US/images/phoneScreenshots`
-są źródłem obrazów także dla README.
+w katalogach dystrybucji. Zrzuty ekranu dla dokumentacji przechowuj w `docs/screenshots/`
+(bez wrażliwych danych osobowych ani przestarzałych ekranów z poprzednich wersji UI).
 
 Aktualizacje zależności zgłasza Dependabot dla Gradle i GitHub Actions. Duże aktualizacje
 AGP/Kotlin/Compose/Room/WorkManager wdrażaj osobnymi zmianami, sprawdzając testy,
