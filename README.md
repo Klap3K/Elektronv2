@@ -108,29 +108,17 @@ Wszystkie dane przechowywane są lokalnie na telefonie (architektura **Offline-F
 
 ## 📱 Zrzuty ekranu
 
-> Poprzednie zrzuty ekranu (z wersji 1.x) zostały usunięte jako nieaktualne po redesignie **Swiss Signal OLED v2** (`v2.2.0` / `v2.2.1`). Docelowe zrzuty ekranu aktualnej wersji należy umieścić w katalogu [`docs/screenshots/`](docs/screenshots/):
-> - `01-start-bento.png` — Ekran główny (`Start` — Bento Dashboard i karta Hero)
-> - `02-plan-dzien.png` — Plan lekcji (oś czasu dnia z zastępstwami)
-> - `03-plan-tydzien.png` — Plan tygodnia (siatka tygodniowa Swiss)
-> - `04-dziennik-oceny.png` — Dziennik: Oceny i Symulator Ocen
-> - `05-dziennik-frekwencja.png` — Dziennik: Frekwencja i Strażnik Frekwencji
-> - `06-dziennik-sprawdziany.png` — Dziennik: Sprawdziany i szczegóły
-> - `07-centrum-polecen.png` — Split Floating Dock (3+1) i Bento Command Sheet
-> - `08-ustawienia-widzety.png` — Ustawienia i Widżety Glance
-
-<!-- Odkomentuj poniższą galerię po dodaniu plików PNG do docs/screenshots/:
 <div align="center">
 
 | Start (Bento) | Plan (Dzień) | Plan (Tydzień) | Dziennik: Oceny |
 |:---:|:---:|:---:|:---:|
 | <img src="docs/screenshots/01-start-bento.png" width="220" alt="Start Bento Dashboard"> | <img src="docs/screenshots/02-plan-dzien.png" width="220" alt="Plan lekcji dnia"> | <img src="docs/screenshots/03-plan-tydzien.png" width="220" alt="Plan tygodnia"> | <img src="docs/screenshots/04-dziennik-oceny.png" width="220" alt="Dziennik Oceny"> |
 
-| Dziennik: Frekwencja | Sprawdziany | Bento Command Sheet | Ustawienia i Widżety |
-|:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/05-dziennik-frekwencja.png" width="220" alt="Dziennik Frekwencja"> | <img src="docs/screenshots/06-dziennik-sprawdziany.png" width="220" alt="Sprawdziany"> | <img src="docs/screenshots/07-centrum-polecen.png" width="220" alt="Centrum poleceń Bento"> | <img src="docs/screenshots/08-ustawienia-widzety.png" width="220" alt="Ustawienia i Widżety"> |
+| Dziennik: Frekwencja | Dziennik: Sprawdziany | Centrum poleceń (Bento) |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/05-dziennik-frekwencja.png" width="220" alt="Dziennik Frekwencja"> | <img src="docs/screenshots/06-dziennik-sprawdziany.png" width="220" alt="Dziennik Sprawdziany"> | <img src="docs/screenshots/07-centrum-polecen.png" width="220" alt="Centrum poleceń Bento"> |
 
 </div>
--->
 
 ---
 
