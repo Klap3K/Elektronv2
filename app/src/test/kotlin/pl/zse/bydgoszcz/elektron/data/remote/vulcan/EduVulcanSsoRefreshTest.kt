@@ -124,4 +124,84 @@ class EduVulcanSsoRefreshTest {
         assertTrue(gradesRes.exceptionOrNull() is EduVulcanSessionExpiredException)
         assertTrue(api2.latestCookiesFor(account).contains("EfebSso=rotated_before_html_fail"))
     }
+
+    @Test
+    fun coldRestartRestoresScopedCookiesAndRecoversExpiredDiaryViaSso() {
+        val htmlType = "text/html; charset=utf-8".toMediaType()
+        val jsonType = "application/json; charset=utf-8".toMediaType()
+        val client = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                val req = chain.request()
+                val url = req.url.toString()
+                val cookie = req.header("Cookie").orEmpty()
+                when {
+                    url.startsWith("https://eduvulcan.pl/dostep-do-dziennika") -> {
+                        if (!cookie.contains("EfebSso=root_sso_after_kill") || cookie.contains("stale_uczen_after_kill")) {
+                            Response.Builder()
+                                .request(req).protocol(Protocol.HTTP_1_1).code(302).message("Found")
+                                .addHeader("Location", "https://eduvulcan.pl/logowanie")
+                                .body("".toResponseBody(htmlType))
+                                .build()
+                        } else {
+                            Response.Builder()
+                                .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                                .body("""<a href="https://uczen.eduvulcan.pl/bydgoszcz/App">Jan Kowalski</a>""".toResponseBody(htmlType))
+                                .build()
+                        }
+                    }
+                    url.startsWith("https://uczen.eduvulcan.pl/bydgoszcz/App") -> Response.Builder()
+                        .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                        .addHeader("Set-Cookie", "EfebSso=fresh_uczen_relogged; Path=/bydgoszcz; Secure")
+                        .body("<html>App</html>".toResponseBody(htmlType))
+                        .build()
+                    url.startsWith("https://uczen.eduvulcan.pl/bydgoszcz/api/Context") -> {
+                        if (cookie.contains("EfebSso=fresh_uczen_relogged")) {
+                            Response.Builder()
+                                .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                                .body("""{"uczniowie":[{"key":"k1","idDziennik":42,"uczen":"Jan Kowalski"}]}""".toResponseBody(jsonType))
+                                .build()
+                        } else {
+                            Response.Builder()
+                                .request(req).protocol(Protocol.HTTP_1_1).code(401).message("Unauthorized")
+                                .body("".toResponseBody(jsonType))
+                                .build()
+                        }
+                    }
+                    url.startsWith("https://uczen.eduvulcan.pl/bydgoszcz/api/SprawdzianyZadaniaDomowe") -> Response.Builder()
+                        .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                        .body("""[]""".toResponseBody(jsonType))
+                        .build()
+                    else -> Response.Builder()
+                        .request(req).protocol(Protocol.HTTP_1_1).code(404).message("Not Found")
+                        .body("".toResponseBody(jsonType))
+                        .build()
+                }
+            })
+            .build()
+
+        // Symulacja nowego procesu po zamknięciu aplikacji (pusta pamięć RAM VulcanApiClient)
+        val coldApi = VulcanApiClient(client)
+        val savedAccount = VulcanAccount(
+            pupilId = 42,
+            symbol = "bydgoszcz",
+            domain = "eduvulcan.pl",
+            studentKey = "k1",
+            pupilName = "Jan Kowalski",
+            schoolName = "ZSE",
+            restUrl = "https://uczen.eduvulcan.pl/bydgoszcz",
+            isEduVulcan = true,
+            profileUrl = "https://uczen.eduvulcan.pl/bydgoszcz/App",
+            cookiesHeader = "@scope=eduvulcan.pl|/|0; EfebSso=root_sso_after_kill\n@scope=uczen.eduvulcan.pl|/bydgoszcz|1; EfebSso=stale_uczen_after_kill"
+        )
+
+        val initial = coldApi.fetchEduVulcanEvents(savedAccount)
+        assertTrue(initial.exceptionOrNull() is EduVulcanSessionExpiredException)
+
+        val refreshedCookies = coldApi.tryRefreshViaSso(savedAccount).getOrThrow()
+        assertTrue(refreshedCookies.contains("EfebSso=fresh_uczen_relogged"))
+        assertTrue(refreshedCookies.contains("EfebSso=root_sso_after_kill"))
+
+        val afterRecover = coldApi.fetchEduVulcanEvents(savedAccount.copy(cookiesHeader = refreshedCookies))
+        assertTrue(afterRecover.isSuccess)
+    }
 }

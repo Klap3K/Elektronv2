@@ -337,10 +337,16 @@ open class VulcanApiClient @Inject constructor(
         val symbol = account.symbol.trim()
         val cachedCookies = latestCookiesByAccount[accountCookieKey(account)].orEmpty()
         val savedWithCached = cachedCookies.ifBlank { account.cookiesHeader }
-        val liveCookies = runCatching { EduVulcanWebAuthenticator.collectStructuredCookies(domain, symbol) }.getOrDefault("")
+        val hasScopedSaved = savedWithCached.contains(EduVulcanSessionCookieStore.SCOPE_PREFIX)
+        // Gdy DataStore/pamięć ma już wyizolowany zapis @scope=, nie mieszamy go ze starym CookieManagerem
+        // (po restarcie procesu WebView CookieManager potrafi tracić lub mieszać stare ciasteczka sesyjne).
+        val liveCookies = if (hasScopedSaved) {
+            ""
+        } else {
+            runCatching { EduVulcanWebAuthenticator.collectStructuredCookies(domain, symbol) }.getOrDefault("")
+        }
         if (savedWithCached.isBlank() && liveCookies.isBlank()) return null
 
-        // Zapisane/zrotowane ciasteczka (DataStore / pamięć OkHttp) ZAWSZE wygrywają ze starym CookieManagerem WebView.
         val store = EduVulcanSessionCookieStore("", syncToWebViewCookieManager = true)
         if (liveCookies.isNotBlank()) store.mergeHeader(liveCookies, markChanged = false)
         if (account.cookiesHeader.isNotBlank()) store.mergeHeader(account.cookiesHeader, markChanged = false)
@@ -1104,51 +1110,60 @@ open class VulcanApiClient @Inject constructor(
             ?: return Result.failure(EduVulcanSessionExpiredException("Brak zapisanych ciasteczek sesji eduVULCAN."))
 
         val entryUrls = buildList {
-            val prof = account.profileUrl.trim()
-            if (prof.isNotBlank() && EduVulcanWebSecurity.isTrustedUrl(prof)) add(prof)
             val accessUrl = "https://$domain/dostep-do-dziennika/"
             if (EduVulcanWebSecurity.isTrustedUrl(accessUrl)) add(accessUrl)
+            val prof = account.profileUrl.trim()
+            if (prof.isNotBlank() && EduVulcanWebSecurity.isTrustedUrl(prof)) add(prof)
         }.distinct()
 
         return try {
             var contextOk = false
             var needsWebViewOidc = false
+            var lastExpired: EduVulcanSessionExpiredException? = null
             for (startUrl in entryUrls) {
-                val res = executeEduVulcanGet(
-                    url = apiUrl(startUrl),
-                    cookieStore = cookieStore,
-                    accept = "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
-                    referer = "https://$domain/",
-                    includeXRequestedWith = false,
-                    maxRedirects = 10
-                )
-                val body = res.body
-                // Jeśli /dostep-do-dziennika/ zwróciło listę kafelków uczniów, podążamy za dopasowanym profilem
-                if (res.finalUrl.contains("dostep-do-dziennika", ignoreCase = true) && body.contains("uczen.")) {
-                    val matchedProfileHref = extractProfileHrefFromHtml(body, account.symbol, account.pupilName)
-                    if (matchedProfileHref != null && EduVulcanWebSecurity.isTrustedUrl(matchedProfileHref)) {
-                        val profRes = executeEduVulcanGet(
-                            url = apiUrl(matchedProfileHref),
-                            cookieStore = cookieStore,
-                            accept = "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
-                            referer = res.finalUrl,
-                            includeXRequestedWith = false,
-                            maxRedirects = 10
-                        )
-                        if (looksLikeAutoSubmitOidcForm(profRes.body)) {
-                            needsWebViewOidc = true
-                            break
+                try {
+                    val res = executeEduVulcanGet(
+                        url = apiUrl(startUrl),
+                        cookieStore = cookieStore,
+                        accept = "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
+                        referer = "https://$domain/",
+                        includeXRequestedWith = false,
+                        maxRedirects = 10
+                    )
+                    val body = res.body
+                    // Jeśli /dostep-do-dziennika/ zwróciło listę kafelków uczniów, podążamy za dopasowanym profilem
+                    if (res.finalUrl.contains("dostep-do-dziennika", ignoreCase = true) && body.contains("uczen.")) {
+                        val matchedProfileHref = extractProfileHrefFromHtml(body, account.symbol, account.pupilName)
+                        if (matchedProfileHref != null && EduVulcanWebSecurity.isTrustedUrl(matchedProfileHref)) {
+                            val profRes = executeEduVulcanGet(
+                                url = apiUrl(matchedProfileHref),
+                                cookieStore = cookieStore,
+                                accept = "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
+                                referer = res.finalUrl,
+                                includeXRequestedWith = false,
+                                maxRedirects = 10
+                            )
+                            if (looksLikeAutoSubmitOidcForm(profRes.body)) {
+                                needsWebViewOidc = true
+                                break
+                            }
                         }
+                    } else if (looksLikeAutoSubmitOidcForm(body)) {
+                        needsWebViewOidc = true
+                        break
                     }
-                } else if (looksLikeAutoSubmitOidcForm(body)) {
-                    needsWebViewOidc = true
-                    break
-                }
 
-                val verified = runCatching { warmUpAndVerifyContext(baseUrl, cookieStore) }
-                if (verified.isSuccess) {
-                    contextOk = true
-                    break
+                    val verified = runCatching { warmUpAndVerifyContext(baseUrl, cookieStore) }
+                    if (verified.isSuccess) {
+                        contextOk = true
+                        break
+                    }
+                    val vErr = verified.exceptionOrNull()
+                    if (vErr is EduVulcanSessionExpiredException) {
+                        lastExpired = vErr
+                    }
+                } catch (e: EduVulcanSessionExpiredException) {
+                    lastExpired = e
                 }
             }
 
@@ -1157,7 +1172,7 @@ open class VulcanApiClient @Inject constructor(
             } else if (needsWebViewOidc) {
                 Result.failure(IOException(ERR_OIDC_WEBVIEW_NEEDED))
             } else {
-                Result.failure(EduVulcanSessionExpiredException("Sesja SSO eduVULCAN wymaga ponownego zalogowania."))
+                Result.failure(lastExpired ?: EduVulcanSessionExpiredException("Sesja SSO eduVULCAN wymaga ponownego zalogowania."))
             }
         } catch (e: EduVulcanSessionExpiredException) {
             Result.failure(e)
