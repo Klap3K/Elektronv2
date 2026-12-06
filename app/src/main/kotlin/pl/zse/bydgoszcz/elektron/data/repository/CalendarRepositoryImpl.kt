@@ -531,6 +531,8 @@ class CalendarRepositoryImpl @Inject constructor(
 
         val collectedEvents = mutableListOf<SchoolEvent>()
         var successAny = false
+        // Only a successful events/iCal fetch may replace the stored event list.
+        var eventsFetched = false
         var lastError: Exception? = null
         var eduVulcanError: Exception? = null
         var refreshAttempted = false
@@ -574,6 +576,7 @@ class CalendarRepositoryImpl @Inject constructor(
                 onSuccess = { events ->
                     collectedEvents.addAll(events)
                     successAny = true
+                    eventsFetched = true
                 },
                 onFailure = { err ->
                     val ex = err as? Exception ?: IOException(err.message)
@@ -594,6 +597,7 @@ class CalendarRepositoryImpl @Inject constructor(
                 }
                 attRes.fold(
                     onSuccess = { stats ->
+                        successAny = true
                         if (stats.isNotEmpty()) {
                             val currentAtt = runCatching { attendanceDao.getAll().first() }.getOrDefault(emptyList())
                             if (currentAtt.size > 3 && stats.size < 3) {
@@ -621,6 +625,7 @@ class CalendarRepositoryImpl @Inject constructor(
                     }
                     gradesRes.fold(
                         onSuccess = { remoteGrades ->
+                            successAny = true
                             activeAccount = persistCookiesIfUpdatedLocked(activeAccount!!)
                             if (remoteGrades.isNotEmpty()) {
                                 val existingGrades = gradeDao.getAll()
@@ -675,6 +680,7 @@ class CalendarRepositoryImpl @Inject constructor(
                 onSuccess = { events ->
                     collectedEvents.addAll(events)
                     successAny = true
+                    eventsFetched = true
                 },
                 onFailure = { err ->
                     if (lastError == null) lastError = err as? Exception ?: IOException(err.message)
@@ -683,28 +689,39 @@ class CalendarRepositoryImpl @Inject constructor(
         }
 
         if (successAny) {
-            // Zachowujemy również świeże wydarzenia przechwycone z powiadomień zainstalowanej aplikacji eduVULCAN
-            val existingNotifEvents = runCatching {
-                val today = LocalDate.now().toEpochDay()
-                schoolEventDao.getForRange(today, today + 60)
-                    .filter { it.id.startsWith("notif_eduvulcan_") }
-            }.getOrDefault(emptyList())
+            var written = collectedEvents.size
+            // Partial success must not hide that exams/school events stayed stale.
+            val partialError = if (!eventsFetched && lastError != null) {
+                "Nie udało się odświeżyć sprawdzianów z eduVULCAN."
+            } else null
+            // A failed events call must not wipe the stored list (grades/attendance alone still count as success).
+            if (eventsFetched) {
+                // Zachowujemy również świeże wydarzenia przechwycone z powiadomień zainstalowanej aplikacji eduVULCAN
+                val existingNotifEvents = runCatching {
+                    val today = LocalDate.now().toEpochDay()
+                    schoolEventDao.getForRange(today, today + 60)
+                        .filter { it.id.startsWith("notif_eduvulcan_") }
+                }.getOrDefault(emptyList())
 
-            val entities = (collectedEvents.map { it.toEntity() } + existingNotifEvents)
-                .distinctBy { it.id }
+                val entities = (collectedEvents.map { it.toEntity() } + existingNotifEvents)
+                    .distinctBy { it.id }
 
-            schoolEventDao.replaceAll(entities)
+                schoolEventDao.replaceAll(entities)
+                written = entities.size
+            }
 
             store.edit { prefs ->
                 prefs[Keys.LAST_SYNC_EPOCH] = Instant.now().epochSecond
                 if (eduVulcanError is EduVulcanSessionExpiredException) {
                     prefs[Keys.LAST_SYNC_ERROR] = eduVulcanError!!.localizedMessage
                         ?: "Sesja eduVULCAN wygasła – zaloguj się ponownie."
+                } else if (partialError != null) {
+                    prefs[Keys.LAST_SYNC_ERROR] = partialError
                 } else {
                     prefs.remove(Keys.LAST_SYNC_ERROR)
                 }
             }
-            Result.success(entities.size)
+            Result.success(written)
         } else {
             val errorMsg = lastError?.localizedMessage ?: "Nie udało się zsynchronizować danych z eduVULCAN"
             saveSyncError(errorMsg)

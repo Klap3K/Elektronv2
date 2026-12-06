@@ -2,6 +2,13 @@ package pl.zse.bydgoszcz.elektron.data.repository
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import java.io.IOException
+import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -13,6 +20,7 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,6 +38,7 @@ import pl.zse.bydgoszcz.elektron.data.local.SchoolEventEntity
 import pl.zse.bydgoszcz.elektron.data.remote.vulcan.EduVulcanWebAuthenticator
 import pl.zse.bydgoszcz.elektron.data.remote.vulcan.VulcanApiClient
 import pl.zse.bydgoszcz.elektron.domain.model.EduVulcanSession
+import pl.zse.bydgoszcz.elektron.domain.model.VulcanAccount
 import pl.zse.bydgoszcz.elektron.work.NotificationSink
 import java.security.GeneralSecurityException
 import javax.crypto.spec.SecretKeySpec
@@ -241,5 +250,172 @@ class CalendarRepositoryImplSessionTest {
         val resilientAccount = repo.vulcanAccount.first()
         assertNotNull(resilientAccount)
         assertEquals("bydgoszcz", resilientAccount?.symbol)
+    }
+
+    @Test
+    fun concurrentSessionRefreshPerformsSingleSsoRefresh() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val okHttp = OkHttpClient.Builder().addInterceptor(chattyDiaryInterceptor()).build()
+        val ssoCalls = AtomicInteger()
+
+        class CountingClient(okHttp: OkHttpClient) : VulcanApiClient(okHttp) {
+            override fun tryRefreshViaSso(account: VulcanAccount): Result<String> {
+                ssoCalls.incrementAndGet()
+                Thread.sleep(50)
+                return Result.success("EfebSso=fresh_v2")
+            }
+        }
+
+        val repo = newRepo(context, okHttp, CountingClient(okHttp))
+        val connect = repo.connectEduVulcan(session("EfebSso=old_v1"))
+        assertTrue(connect.exceptionOrNull()?.stackTraceToString() ?: "no error", connect.isSuccess)
+
+        val results = listOf(
+            async(Dispatchers.IO) { repo.refreshEduVulcanSession("EfebSso=old_v1") },
+            async(Dispatchers.IO) { repo.refreshEduVulcanSession("EfebSso=old_v1") }
+        ).awaitAll()
+
+        assertTrue(results.all { it.isSuccess })
+        assertEquals("only one SSO refresh must reach the network", 1, ssoCalls.get())
+    }
+
+    @Test
+    fun networkFailureDuringSyncKeepsCachedGradesAndReturnsError() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val failAll = AtomicBoolean(false)
+        val base = chattyDiaryInterceptor()
+        val okHttp = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                if (failAll.get()) throw IOException("timeout")
+                base.intercept(chain)
+            })
+            .build()
+        val gradeDao = FakeGradeDao()
+        val repo = newRepo(context, okHttp, VulcanApiClient(okHttp), gradeDao = gradeDao)
+        assertTrue(repo.connectEduVulcan(session("EfebSso=old_v1")).isSuccess)
+        gradeDao.upsert(
+            GradeEntity(
+                id = "ev_1_Matematyka_1_0_5",
+                subject = "Matematyka",
+                value = "5",
+                weight = 2.0,
+                category = "Sprawdzian",
+                description = null,
+                teacher = null,
+                dateText = "01.10.2026",
+                periodNumber = 1,
+                isActivePeriod = true,
+                isSuperseded = false,
+                apiSubjectAverage = 5.0,
+                proposedGrade = null,
+                finalGrade = null,
+                updatedAtEpochSeconds = 1700000000L
+            )
+        )
+
+        failAll.set(true)
+        val res = repo.sync()
+
+        assertFalse(res.isSuccess)
+        assertEquals("cached grades must survive a network failure", 1, gradeDao.getAll().size)
+        assertEquals("bydgoszcz", repo.vulcanAccount.first()?.symbol)
+    }
+
+    @Test
+    fun failedEventsEndpointDoesNotWipeStoredEventsWhenGradesSucceed() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val failEvents = AtomicBoolean(false)
+        val jsonType = "application/json; charset=utf-8".toMediaType()
+        val okHttp = OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
+            val req = chain.request()
+            val path = req.url.encodedPath
+            val code = if (failEvents.get() && path.endsWith("/api/SprawdzianyZadaniaDomowe")) 500 else 200
+            val body = when {
+                path.endsWith("/api/Context") ->
+                    """{"uczniowie":[{"key":"student-key-1","idDziennik":42,"uczen":"Jan Kowalski"}]}"""
+                else -> "[]"
+            }
+            Response.Builder()
+                .request(req).protocol(Protocol.HTTP_1_1).code(code).message("OK")
+                .body(body.toResponseBody(jsonType))
+                .build()
+        }).build()
+        val eventDao = FakeSchoolEventDao()
+        val repo = newRepo(context, okHttp, VulcanApiClient(okHttp), eventDao = eventDao)
+        assertTrue(repo.connectEduVulcan(session("EfebSso=old_v1")).isSuccess)
+
+        val today = LocalDate.now().toEpochDay()
+        eventDao.upsertAll(listOf(
+            SchoolEventEntity(
+                id = "vulcan_exam_1",
+                title = "Sprawdzian",
+                description = null,
+                eventType = "EXAM",
+                subject = "Matematyka",
+                dateEpochDay = today + 3,
+                timeFrom = null,
+                timeTo = null,
+                location = null,
+                rawSummary = "Sprawdzian"
+            )
+        ))
+
+        failEvents.set(true)
+        val res = repo.sync()
+
+        assertTrue(res.exceptionOrNull()?.stackTraceToString() ?: "no error", res.isSuccess)
+        assertEquals("stored events must survive a failed events fetch", 1, eventDao.getForRange(today, today + 30).size)
+        assertEquals(
+            "Nie udało się odświeżyć sprawdzianów z eduVULCAN.",
+            repo.lastSyncError.first()
+        )
+    }
+
+    private fun session(cookies: String) = EduVulcanSession(
+        domain = "eduvulcan.pl",
+        symbol = "bydgoszcz",
+        studentKey = "student-key-1",
+        idDziennik = 42,
+        pupilName = "Jan Kowalski",
+        schoolName = "ZSE Bydgoszcz",
+        className = "4TP",
+        cookiesHeader = cookies,
+        loginUsername = "jan@zse.pl",
+        loginPassword = "super-secret-password"
+    )
+
+    private fun newRepo(
+        context: Context,
+        okHttp: OkHttpClient,
+        apiClient: VulcanApiClient,
+        gradeDao: FakeGradeDao = FakeGradeDao(),
+        eventDao: FakeSchoolEventDao = FakeSchoolEventDao()
+    ): CalendarRepositoryImpl = CalendarRepositoryImpl(
+        context = context,
+        schoolEventDao = eventDao,
+        attendanceDao = FakeAttendanceDao(),
+        gradeDao = gradeDao,
+        okHttp = okHttp,
+        vulcanApiClient = apiClient,
+        eduVulcanAuthenticator = EduVulcanWebAuthenticator(context),
+        notificationSink = NoOpNotificationSink()
+    ).also { repo ->
+        repo.credentialCipher = AesGcmCredentialCipher { SecretKeySpec(ByteArray(16) { 5 }, "AES") }
+    }
+
+    private fun chattyDiaryInterceptor(): Interceptor {
+        val jsonType = "application/json; charset=utf-8".toMediaType()
+        return Interceptor { chain ->
+            val req = chain.request()
+            val body = when {
+                req.url.encodedPath.endsWith("/api/Context") ->
+                    """{"uczniowie":[{"key":"student-key-1","idDziennik":42,"uczen":"Jan Kowalski"}]}"""
+                else -> "[]"
+            }
+            Response.Builder()
+                .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(body.toResponseBody(jsonType))
+                .build()
+        }
     }
 }

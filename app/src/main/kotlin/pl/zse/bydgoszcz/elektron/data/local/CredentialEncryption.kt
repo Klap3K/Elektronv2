@@ -31,11 +31,19 @@ class KeystoreCredentialCipher : CredentialCipher {
         }.generateKey()
     }
 
-    private fun key(): SecretKey = synchronized(keyLock) {
+    // KeyStore.getInstance().load() is expensive; vulcanAccount decrypts ~10 fields per emission.
+    @Volatile
+    private var cachedKey: SecretKey? = null
+
+    private fun key(): SecretKey = cachedKey ?: synchronized(keyLock) {
+        cachedKey ?: loadKey().also { cachedKey = it }
+    }
+
+    private fun loadKey(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         // A transient Keystore failure must never destroy the existing encryption key.
         // Only a confirmed permanent invalidation permits automatic replacement.
-        loadCredentialKey(
+        return loadCredentialKey(
             read = { store.getKey(ALIAS, null) as? SecretKey },
             create = ::generateKey,
             delete = { store.deleteEntry(ALIAS) }
@@ -43,8 +51,16 @@ class KeystoreCredentialCipher : CredentialCipher {
     }
 
     private val cipher = AesGcmCredentialCipher(::key)
-    override fun encrypt(value: String, purpose: String): String = cipher.encrypt(value, purpose)
-    override fun decrypt(value: String, purpose: String): String = cipher.decrypt(value, purpose)
+    override fun encrypt(value: String, purpose: String): String = retryAfterKeyLoss { cipher.encrypt(value, purpose) }
+    override fun decrypt(value: String, purpose: String): String = retryAfterKeyLoss { cipher.decrypt(value, purpose) }
+
+    /** A process that outlived a Keystore reset must reload the key instead of failing every read. */
+    private inline fun <T> retryAfterKeyLoss(block: () -> T): T = try {
+        block()
+    } catch (e: java.security.GeneralSecurityException) {
+        synchronized(keyLock) { cachedKey = null }
+        block()
+    }
 
     private companion object {
         const val ALIAS = "elektron.calendar.credentials.v1"
