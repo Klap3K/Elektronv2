@@ -19,7 +19,8 @@ data class VulcanAccount(
     val domain: String = "eduvulcan.pl",
     val studentKey: String = "",
     val cookiesHeader: String = "",
-    val loginUsername: String = ""
+    val loginUsername: String = "",
+    val profileUrl: String = ""
 ) {
     val shortDisplay: String
         get() = "$pupilName ($schoolName)"
@@ -40,7 +41,8 @@ data class EduVulcanSession(
     val className: String = "",
     val cookiesHeader: String,
     val loginUsername: String = "",
-    val loginPassword: String = ""
+    val loginPassword: String = "",
+    val profileUrl: String = ""
 ) {
     val baseRestUrl: String
         get() = "https://uczen.$domain/$symbol"
@@ -62,7 +64,8 @@ data class EduVulcanSession(
             domain = domain,
             studentKey = studentKey,
             cookiesHeader = cookiesHeader,
-            loginUsername = loginUsername
+            loginUsername = loginUsername,
+            profileUrl = profileUrl
         )
     }
 

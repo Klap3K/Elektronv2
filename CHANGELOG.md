@@ -4,7 +4,16 @@ Wszystkie istotne zmiany w Elektron-Vulcan. Format oparty na
 [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numeracja wersji zgodna z
 [SemVer](https://semver.org/lang/pl/). W nawiasie `versionCode` z Androida.
 
-**Aktualna wersja stabilna: [2.2.1] (build 54)** • [Pobierz Elektron-Vulcan.apk (v2.2.1)](https://github.com/Klap3K/Elektronv2/releases/download/v2.2.1/Elektron-Vulcan.apk)
+**Aktualna wersja stabilna: [2.2.2] (build 55)** • [Pobierz Elektron-Vulcan.apk (v2.2.2)](https://github.com/Klap3K/Elektronv2/releases/download/v2.2.2/Elektron-Vulcan.apk)
+
+## [2.2.2] - 2026-12-06 (55)
+
+Szczegóły: [release-notes/2.2.2.md](release-notes/2.2.2.md).
+
+- **Izolacja hostów i ochrona ciasteczek sesyjnych eduVULCAN:** oddzielne przechowywanie ciasteczek dla `eduvulcan.pl` (SSO) oraz `uczen.eduvulcan.pl` / `wiadomosci.eduvulcan.pl`, zachowanie zrotowanych ciasteczek nawet przy częściowych błędach i zawsze aktualny priorytet zapisanych/zrotowanych ciasteczek z DataStore nad nieaktualnym `CookieManagerem`.
+- **Dwuetapowe ciche odświeżanie SSO (OkHttp -> WebView OIDC):** najpierw szybkie przejście przez `dostep-do-dziennika/` / profil ucznia w samym OkHttp (z podtrzymywaniem sesji także w oknie nocnym przez `pingEduVulcanContext`), a dopiero w razie formularza OIDC odświeżenie w tle przez WebView bez nieudanych prób obchodzenia ekranu logowania z CAPTCHA.
+- **Odporność szyfrowanego magazynu Keystore i ochrona zapisanego loginu/hasła:** ponowienie odczytu i pamięć podręczna konta chronią przed fałszywym wylogowaniem przy chwilowym błędzie OEM Keystore oraz nie usuwają zapisanych danych logowania dla istniejącego konta.
+- **Interaktywna weryfikacja w WebView:** wykrycie wyzwania `#captcha` lub komunikatu `#localMessage` automatycznie otwiera widoczne okno logowania do jednorazowego potwierdzenia przez użytkownika zamiast zrywać logowanie błędnym timeoutem.
 
 ## [2.2.1] - 2026-12-03 (54)
 

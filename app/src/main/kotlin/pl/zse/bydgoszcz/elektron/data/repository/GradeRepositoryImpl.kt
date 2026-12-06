@@ -33,9 +33,13 @@ class GradeRepositoryImpl @Inject constructor(
     override suspend fun syncFromEduVulcan(account: VulcanAccount): Result<Int> = withContext(Dispatchers.IO) {
         var effectiveAccount = account
         var res = vulcanApiClient.fetchEduVulcanGrades(effectiveAccount)
+        val rotatedBeforeRefresh = vulcanApiClient.latestCookiesFor(effectiveAccount)
+        if (rotatedBeforeRefresh.isNotBlank() && rotatedBeforeRefresh != effectiveAccount.cookiesHeader) {
+            calendarRepositoryProvider.get().updateEduVulcanCookies(rotatedBeforeRefresh)
+        }
 
         if (res.isFailure && res.exceptionOrNull() is EduVulcanSessionExpiredException) {
-            val refreshed = calendarRepositoryProvider.get().refreshEduVulcanSession()
+            val refreshed = calendarRepositoryProvider.get().refreshEduVulcanSession(effectiveAccount.cookiesHeader)
             if (refreshed.isSuccess) {
                 effectiveAccount = refreshed.getOrThrow()
                 res = vulcanApiClient.fetchEduVulcanGrades(effectiveAccount)
@@ -47,11 +51,12 @@ class GradeRepositoryImpl @Inject constructor(
             }
         }
 
+        val updatedCookies = vulcanApiClient.latestCookiesFor(effectiveAccount)
+        if (updatedCookies.isNotBlank() && updatedCookies != effectiveAccount.cookiesHeader) {
+            calendarRepositoryProvider.get().updateEduVulcanCookies(updatedCookies)
+        }
+
         res.map { remoteGrades ->
-            val updatedCookies = vulcanApiClient.latestCookiesFor(effectiveAccount)
-            if (updatedCookies.isNotBlank() && updatedCookies != effectiveAccount.cookiesHeader) {
-                calendarRepositoryProvider.get().updateEduVulcanCookies(updatedCookies)
-            }
             val manualGrades = dao.getAll().filter { it.id.startsWith("manual_") }
             val entities = (remoteGrades.map { it.toEntity() } + manualGrades).distinctBy { it.id }
             dao.replaceAll(entities)

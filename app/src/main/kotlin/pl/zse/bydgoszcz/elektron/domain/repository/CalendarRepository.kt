@@ -36,8 +36,15 @@ interface CalendarRepository {
     /** Loguje się hasłem do eduVULCAN w tle i pobiera sprawdziany oraz frekwencję. */
     suspend fun loginEduVulcanWithPassword(username: String, password: String): Result<VulcanAccount>
 
-    /** Cicho odświeża sesję eduVULCAN przy użyciu zapisanych poświadczeń lub aktywnej sesji SSO. */
+    /** Cicho odświeża sesję eduVULCAN przy użyciu aktywnej sesji SSO (OkHttp / WebView). */
     suspend fun refreshEduVulcanSession(): Result<VulcanAccount>
+
+    /** Wariant deduplikujący równoczesne odświeżenia: pomija odnowienie, jeśli zapisane ciasteczka już się zmieniły. */
+    suspend fun refreshEduVulcanSession(failedCookiesHeader: String?): Result<VulcanAccount> =
+        refreshEduVulcanSession()
+
+    /** Podtrzymuje aktywność sesji eduVULCAN (lekkie odświeżenie /api/Context i zapis zrotowanych ciasteczek). */
+    suspend fun keepAliveEduVulcanSession() {}
 
     /** Aktualizuje zapisane ciasteczka sesyjne po odświeżeniu przez nagłówki Set-Cookie z API. */
     suspend fun updateEduVulcanCookies(cookiesHeader: String) {}

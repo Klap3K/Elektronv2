@@ -5,6 +5,12 @@ object Changelog {
     data class Entry(val versionCode: Int, val versionName: String, val items: List<String>)
 
     val entries: List<Entry> = listOf(
+        Entry(55, "2.2.2", listOf(
+            "Trwała sesja eduVULCAN: izolacja ciasteczek per host/ścieżka (eduvulcan.pl SSO vs uczen.eduvulcan.pl), priorytet świeżych tokenów z DataStore nad starym CookieManagerem oraz zapis rotacji nawet przy błędach częściowych",
+            "Dwuetapowe ciche odnawianie sesji: szybki powrót przez SSO w OkHttp i nocne podtrzymywanie aktywności (/api/Context), a dopiero w razie potrzeby dyskretne przejęcie przez WebView SSO",
+            "Ochrona zaszyfrowanych danych w Keystore: bezpieczna pamięć awaryjna i brak usuwania zapisanego loginu przy przejściowym błędzie deszyfrowania OEM",
+            "Bezpieczna obsługa weryfikacji w oknie logowania: po wykryciu weryfikacji lub komunikatu błędu na eduvulcan.pl aplikacja od razu pokazuje widoczny podgląd zamiast przerywać logowanie"
+        )),
         Entry(54, "2.2.1", listOf(
             "Nowa typografia: Inter w całym interfejsie oraz IBM Plex Mono dla godzin, numerów lekcji i dat — czytelne polskie znaki i stała szerokość cyfr",
             "Nagłówek planu tygodnia: miesiące i numery dni w lekkim, spójnym kroju zamiast ciężkiego monospace",

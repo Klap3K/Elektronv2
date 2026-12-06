@@ -2,6 +2,7 @@ package pl.zse.bydgoszcz.elektron.data.remote.vulcan
 
 import org.junit.Assert.*
 import org.junit.Test
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import pl.zse.bydgoszcz.elektron.domain.model.VulcanAccount
 
@@ -46,5 +47,28 @@ class EduVulcanWebSecurityTest {
         assertTrue(api.fetchEduVulcanGrades(account).isFailure)
         assertTrue(api.fetchEduVulcanEvents(account.copy(domain = "eduvulcan.pl", symbol = "../../evil")).isFailure)
         assertFalse(account.toString().contains("sensitive-cookie"))
+    }
+
+    @Test fun scopedCookieStoreIsolatesRootAndDiaryHostsAcrossSerialization() {
+        val store = EduVulcanSessionCookieStore("", syncToWebViewCookieManager = false)
+        store.absorbSetCookies(
+            listOf("ASP.NET_SessionId=root_sso; Path=/; HttpOnly; Secure"),
+            "https://eduvulcan.pl/dostep-do-dziennika/"
+        )
+        store.absorbSetCookies(
+            listOf("ASP.NET_SessionId=uczen_diary; Path=/bydgoszcz; Secure"),
+            "https://uczen.eduvulcan.pl/bydgoszcz/api/Context"
+        )
+
+        val serialized = store.serialize()
+        val restored = EduVulcanSessionCookieStore(serialized, syncToWebViewCookieManager = false)
+
+        val rootHeader = restored.headerFor("https://eduvulcan.pl/dostep-do-dziennika/".toHttpUrl())
+        val uczenHeader = restored.headerFor("https://uczen.eduvulcan.pl/bydgoszcz/api/Oceny".toHttpUrl())
+
+        assertTrue(rootHeader.contains("ASP.NET_SessionId=root_sso"))
+        assertFalse(rootHeader.contains("uczen_diary"))
+        assertTrue(uczenHeader.contains("ASP.NET_SessionId=uczen_diary"))
+        assertFalse(uczenHeader.contains("root_sso"))
     }
 }

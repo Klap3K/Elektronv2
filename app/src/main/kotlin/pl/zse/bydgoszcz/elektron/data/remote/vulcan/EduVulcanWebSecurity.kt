@@ -15,6 +15,8 @@ interface EduVulcanBridge {
     fun onProfilesFound(profilesJson: String)
     fun onLoginError(err: String)
     fun onContextSuccess(domain: String, city: String, contextJson: String)
+    fun onContextSuccess(domain: String, city: String, contextJson: String, profileUrl: String) =
+        onContextSuccess(domain, city, contextJson)
 }
 
 /** Origin-scoped messages also protect against untrusted iframes on a trusted page. */
@@ -60,8 +62,11 @@ object EduVulcanWebSecurity {
                         "onLoginError" -> bridge.onLoginError(args?.optString(0).orEmpty())
                         "onContextSuccess" -> {
                             val domain = args?.optString(0).orEmpty()
-                            if (isTrustedContext(origin.toString(), domain, args?.optString(1).orEmpty())) {
-                                bridge.onContextSuccess(domain, args?.optString(1).orEmpty(), args?.optString(2).orEmpty())
+                            val city = args?.optString(1).orEmpty()
+                            val json = args?.optString(2).orEmpty()
+                            val profileUrl = args?.optString(3).orEmpty().takeIf { isTrustedUrl(it) }.orEmpty()
+                            if (isTrustedContext(origin.toString(), domain, city)) {
+                                bridge.onContextSuccess(domain, city, json, profileUrl)
                             }
                         }
                     }

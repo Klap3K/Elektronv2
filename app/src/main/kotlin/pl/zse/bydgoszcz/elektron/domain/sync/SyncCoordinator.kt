@@ -263,20 +263,30 @@ class SyncCoordinator @Inject constructor(
                     substitutionsRepo.syncAll().record(SyncOutcome.SUBSTITUTIONS)
                 }
                 if (SyncOutcome.ANNOUNCEMENTS in sources) launch { announcementsRepo.syncAll().record(SyncOutcome.ANNOUNCEMENTS) }
-                if (SyncOutcome.CALENDAR in sources && calendarRepo != null) launch {
-                    val res = calendarRepo.sync()
-                    res.fold(
-                        onSuccess = { ok += SyncOutcome.CALENDAR },
-                        onFailure = { err ->
-                            val msg = err.message.orEmpty()
-                            if (err is IllegalStateException && msg.contains("Brak skonfigurowanego źródła")) {
-                                // Nieskonfigurowany kalendarz nie jest błędem synchronizacji
-                            } else {
-                                Log.w(TAG, "calendar: synchronizacja nieudana", err)
-                                failed[SyncOutcome.CALENDAR] = err
+                if (SyncOutcome.CALENDAR in sources && calendarRepo != null) {
+                    launch {
+                        val res = calendarRepo.sync()
+                        res.fold(
+                            onSuccess = { ok += SyncOutcome.CALENDAR },
+                            onFailure = { err ->
+                                val msg = err.message.orEmpty()
+                                if (err is IllegalStateException && msg.contains("Brak skonfigurowanego źródła")) {
+                                    // Nieskonfigurowany kalendarz nie jest błędem synchronizacji
+                                } else {
+                                    Log.w(TAG, "calendar: synchronizacja nieudana", err)
+                                    failed[SyncOutcome.CALENDAR] = err
+                                }
                             }
+                        )
+                    }
+                } else if (SyncOutcome.CALENDAR in request.sources && calendarRepo != null) {
+                    launch {
+                        // Gdy pełna synchronizacja kalendarza jest pomijana (np. okno nocne), lekkie
+                        // pingowanie utrzymuje aktywność sesji i zapisuje przesuwane ciasteczka eduVULCAN.
+                        pl.zse.bydgoszcz.elektron.domain.util.runCatchingCancellable {
+                            calendarRepo.keepAliveEduVulcanSession()
                         }
-                    )
+                    }
                 }
             }
             val outcome = SyncOutcome(ok.toSet(), failed.toMap())

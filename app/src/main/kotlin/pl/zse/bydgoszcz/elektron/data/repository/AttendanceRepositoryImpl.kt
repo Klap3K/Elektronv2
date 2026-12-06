@@ -58,8 +58,12 @@ class AttendanceRepositoryImpl @Inject constructor(
         if (account != null && account.isEduVulcan) {
             var effectiveAccount = account
             var res = vulcanApiClient.fetchEduVulcanAttendance(effectiveAccount)
+            val rotatedBeforeRefresh = vulcanApiClient.latestCookiesFor(effectiveAccount)
+            if (rotatedBeforeRefresh.isNotBlank() && rotatedBeforeRefresh != effectiveAccount.cookiesHeader) {
+                calendarRepository.updateEduVulcanCookies(rotatedBeforeRefresh)
+            }
             if (res.isFailure && res.exceptionOrNull() is EduVulcanSessionExpiredException) {
-                val refreshed = calendarRepository.refreshEduVulcanSession()
+                val refreshed = calendarRepository.refreshEduVulcanSession(effectiveAccount.cookiesHeader)
                 if (refreshed.isSuccess) {
                     effectiveAccount = refreshed.getOrThrow()
                     res = vulcanApiClient.fetchEduVulcanAttendance(effectiveAccount)
@@ -71,11 +75,12 @@ class AttendanceRepositoryImpl @Inject constructor(
                 }
             }
 
+            val updatedCookies = vulcanApiClient.latestCookiesFor(effectiveAccount)
+            if (updatedCookies.isNotBlank() && updatedCookies != effectiveAccount.cookiesHeader) {
+                calendarRepository.updateEduVulcanCookies(updatedCookies)
+            }
+
             if (res.isSuccess) {
-                val updatedCookies = vulcanApiClient.latestCookiesFor(effectiveAccount)
-                if (updatedCookies.isNotBlank() && updatedCookies != effectiveAccount.cookiesHeader) {
-                    calendarRepository.updateEduVulcanCookies(updatedCookies)
-                }
                 val stats = res.getOrDefault(emptyList())
                 if (stats.isNotEmpty()) {
                     val current = dao.getAll().first()

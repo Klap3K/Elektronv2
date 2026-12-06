@@ -35,6 +35,7 @@ import pl.zse.bydgoszcz.elektron.data.local.GradeDao
 import pl.zse.bydgoszcz.elektron.data.local.SchoolEventDao
 import pl.zse.bydgoszcz.elektron.data.local.SchoolEventEntity
 import pl.zse.bydgoszcz.elektron.data.remote.parser.IcalParser
+import pl.zse.bydgoszcz.elektron.data.remote.vulcan.EduVulcanSessionCookieStore
 import pl.zse.bydgoszcz.elektron.data.remote.vulcan.EduVulcanSessionExpiredException
 import pl.zse.bydgoszcz.elektron.data.remote.vulcan.EduVulcanWebAuthenticator
 import pl.zse.bydgoszcz.elektron.data.remote.vulcan.VulcanApiClient
@@ -69,13 +70,20 @@ class CalendarRepositoryImpl @Inject constructor(
 
     private val store = context.calendarPreferences
     private val accountOperations = Mutex()
+    @Volatile
+    private var cachedAccountFallback: VulcanAccount? = null
     private val calendarHttp = okHttp.newBuilder()
         .apply { interceptors().removeAll { it is okhttp3.logging.HttpLoggingInterceptor } }
         .cache(null).build()
     internal var credentialCipher: CredentialCipher = KeystoreCredentialCipher()
     private fun credential(prefs: Preferences, key: Preferences.Key<String>): String? =
         prefs[key]?.let { raw ->
-            runCatching { credentialCipher.decrypt(raw, key.name) }.getOrNull()
+            runCatching { credentialCipher.decrypt(raw, key.name) }
+                .recoverCatching {
+                    // Jednorazowe ponowienie w razie chwilowej blokady Android Keystore w tle
+                    credentialCipher.decrypt(raw, key.name)
+                }
+                .getOrNull()
         }
     private fun encrypt(value: String, key: Preferences.Key<String>): String = credentialCipher.encrypt(value, key.name)
 
@@ -102,6 +110,7 @@ class CalendarRepositoryImpl @Inject constructor(
         val EDU_LOGIN = stringPreferencesKey("encrypted_edu_login")
         val EDU_STUDENT_KEY = stringPreferencesKey("encrypted_edu_student_key")
         val EDU_COOKIES = stringPreferencesKey("encrypted_edu_cookies")
+        val EDU_PROFILE_URL = stringPreferencesKey("encrypted_edu_profile_url")
     }
 
     override val calendarUrl: Flow<String?> = store.data.map { prefs ->
@@ -114,7 +123,14 @@ class CalendarRepositoryImpl @Inject constructor(
         val isEdu = prefs[Keys.VULCAN_IS_EDUVULCAN] ?: false
 
         if (symbol.isBlank() && restUrl.isBlank()) {
-            null
+            // Jeśli zaszyfrowane klucze istnieją w DataStore, a Keystore chwilowo odmówił dostępu w tle,
+            // zwracamy ostatni poprawnie odczytany obiekt konta zamiast fałszywego stanu "wylogowano".
+            if (prefs[Keys.VULCAN_SYMBOL] != null || prefs[Keys.VULCAN_REST_URL] != null) {
+                cachedAccountFallback
+            } else {
+                cachedAccountFallback = null
+                null
+            }
         } else {
             VulcanAccount(
                 token = credential(prefs, Keys.VULCAN_TOKEN).orEmpty(),
@@ -130,8 +146,9 @@ class CalendarRepositoryImpl @Inject constructor(
                 domain = credential(prefs, Keys.EDU_DOMAIN)?.ifBlank { "eduvulcan.pl" } ?: "eduvulcan.pl",
                 studentKey = credential(prefs, Keys.EDU_STUDENT_KEY).orEmpty(),
                 cookiesHeader = credential(prefs, Keys.EDU_COOKIES).orEmpty(),
-                loginUsername = credential(prefs, Keys.EDU_LOGIN).orEmpty()
-            )
+                loginUsername = credential(prefs, Keys.EDU_LOGIN).orEmpty(),
+                profileUrl = credential(prefs, Keys.EDU_PROFILE_URL).orEmpty()
+            ).also { cachedAccountFallback = it }
         }
     }.distinctUntilChanged()
 
@@ -188,8 +205,33 @@ class CalendarRepositoryImpl @Inject constructor(
         )
     }
 
-    override suspend fun refreshEduVulcanSession(): Result<VulcanAccount> = accountOperations.withLock {
-        withContext(Dispatchers.IO) { refreshEduVulcanSessionLocked() }
+    override suspend fun refreshEduVulcanSession(): Result<VulcanAccount> =
+        refreshEduVulcanSession(failedCookiesHeader = null)
+
+    override suspend fun refreshEduVulcanSession(failedCookiesHeader: String?): Result<VulcanAccount> =
+        accountOperations.withLock {
+            withContext(Dispatchers.IO) { refreshEduVulcanSessionLocked(failedCookiesHeader) }
+        }
+
+    override suspend fun keepAliveEduVulcanSession() {
+        accountOperations.withLock {
+            withContext(Dispatchers.IO) {
+                val account = vulcanAccount.first() ?: return@withContext
+                if (!account.isEduVulcan) return@withContext
+                val pingRes = vulcanApiClient.pingEduVulcanContext(account)
+                if (pingRes.isSuccess) {
+                    val fresh = pingRes.getOrNull().orEmpty()
+                    if (fresh.isNotBlank() &&
+                        EduVulcanSessionCookieStore.semanticSignature(fresh) != EduVulcanSessionCookieStore.semanticSignature(account.cookiesHeader)
+                    ) {
+                        saveCookiesAndUpdateCacheLocked(account, fresh)
+                    }
+                } else if (pingRes.exceptionOrNull() is EduVulcanSessionExpiredException) {
+                    // Ciche odświeżenie sesji dziennika przez SSO HTTP, gdy sesja SSO eduvulcan.pl nadal żyje
+                    refreshEduVulcanSessionLocked(failedCookiesHeader = account.cookiesHeader, allowWebViewFallback = false)
+                }
+            }
+        }
     }
 
     override suspend fun updateEduVulcanCookies(cookiesHeader: String) {
@@ -197,46 +239,79 @@ class CalendarRepositoryImpl @Inject constructor(
         accountOperations.withLock {
             withContext(Dispatchers.IO) {
                 val active = vulcanAccount.first() ?: return@withContext
-                if (active.isEduVulcan && cookiesHeader != active.cookiesHeader) {
-                    store.edit { prefs ->
-                        prefs[Keys.EDU_COOKIES] = encrypt(cookiesHeader, Keys.EDU_COOKIES)
-                    }
-                    vulcanApiClient.updateCachedCookies(active, cookiesHeader)
+                if (active.isEduVulcan &&
+                    EduVulcanSessionCookieStore.semanticSignature(cookiesHeader) !=
+                    EduVulcanSessionCookieStore.semanticSignature(active.cookiesHeader)
+                ) {
+                    saveCookiesAndUpdateCacheLocked(active, cookiesHeader)
                 }
             }
         }
     }
 
+    private suspend fun saveCookiesAndUpdateCacheLocked(account: VulcanAccount, cookiesHeader: String): VulcanAccount {
+        store.edit { prefs ->
+            prefs[Keys.EDU_COOKIES] = encrypt(cookiesHeader, Keys.EDU_COOKIES)
+        }
+        vulcanApiClient.updateCachedCookies(account, cookiesHeader)
+        return account.copy(cookiesHeader = cookiesHeader).also { cachedAccountFallback = it }
+    }
+
     private suspend fun persistCookiesIfUpdatedLocked(account: VulcanAccount): VulcanAccount {
         if (!account.isEduVulcan) return account
         val updated = vulcanApiClient.latestCookiesFor(account)
-        if (updated.isNotBlank() && updated != account.cookiesHeader) {
-            store.edit { prefs ->
-                prefs[Keys.EDU_COOKIES] = encrypt(updated, Keys.EDU_COOKIES)
-            }
-            return account.copy(cookiesHeader = updated)
+        if (updated.isNotBlank() &&
+            EduVulcanSessionCookieStore.semanticSignature(updated) !=
+            EduVulcanSessionCookieStore.semanticSignature(account.cookiesHeader)
+        ) {
+            return saveCookiesAndUpdateCacheLocked(account, updated)
         }
         return account
     }
 
-    private suspend fun refreshEduVulcanSessionLocked(failedCookiesHeader: String? = null): Result<VulcanAccount> {
+    private suspend fun refreshEduVulcanSessionLocked(
+        failedCookiesHeader: String? = null,
+        allowWebViewFallback: Boolean = true
+    ): Result<VulcanAccount> {
         val currentAccount = vulcanAccount.first()
-        if (currentAccount != null &&
-            currentAccount.isEduVulcan &&
-            failedCookiesHeader != null &&
-            currentAccount.cookiesHeader.isNotBlank() &&
-            currentAccount.cookiesHeader != failedCookiesHeader
-        ) {
-            return Result.success(currentAccount)
+            ?: return Result.failure(EduVulcanSessionExpiredException("Brak skonfigurowanego konta eduVULCAN."))
+
+        val latestCached = vulcanApiClient.latestCookiesFor(currentAccount)
+        val effectiveCookies = latestCached.ifBlank { currentAccount.cookiesHeader }
+        val failedSig = EduVulcanSessionCookieStore.semanticSignature(failedCookiesHeader)
+        val currentSig = EduVulcanSessionCookieStore.semanticSignature(effectiveCookies)
+
+        // Jeśli inny równoległy wątek już odświeżył/zrotował ciasteczka, użyj ich bez kolejnego logowania
+        if (failedSig.isNotBlank() && currentSig.isNotBlank() && currentSig != failedSig) {
+            val savedAcc = saveCookiesAndUpdateCacheLocked(currentAccount, effectiveCookies)
+            return Result.success(savedAcc)
         }
 
+        // Poziom 1: szybkie odnowienie sesji SSO przez OkHttp (bez uruchamiania ciężkiego WebView)
+        val ssoRes = vulcanApiClient.tryRefreshViaSso(currentAccount)
+        if (ssoRes.isSuccess) {
+            val freshCookies = ssoRes.getOrThrow()
+            val updatedAcc = saveCookiesAndUpdateCacheLocked(currentAccount, freshCookies)
+            return Result.success(updatedAcc)
+        }
+
+        val ssoErr = ssoRes.exceptionOrNull()
+        val needsWebViewOidc = ssoErr?.message == VulcanApiClient.ERR_OIDC_WEBVIEW_NEEDED
+        // Jeśli serwer jawnie odesłał na /logowanie (SSO na eduvulcan.pl wygasło), nie otwieramy WebView w tle
+        if (!allowWebViewFallback || (ssoErr is EduVulcanSessionExpiredException && !needsWebViewOidc)) {
+            val expiredErr = ssoErr as? EduVulcanSessionExpiredException
+                ?: EduVulcanSessionExpiredException(ssoErr?.localizedMessage ?: "Sesja eduVULCAN wygasła – wymagane ponowne logowanie.")
+            return Result.failure(expiredErr)
+        }
+
+        // Poziom 2: WebView SSO na /dostep-do-dziennika/ (tylko gdy przekierowanie OIDC wymaga JS)
         val prefs = store.data.first()
         val savedUser = credential(prefs, Keys.EDU_LOGIN).orEmpty()
         val savedPass = credential(prefs, Keys.VULCAN_SAVED_PASSWORD).orEmpty()
-        val savedCookies = currentAccount?.cookiesHeader.orEmpty()
-        val preferredSymbol = currentAccount?.symbol.orEmpty()
-        val preferredDomain = currentAccount?.domain?.ifBlank { "eduvulcan.pl" } ?: "eduvulcan.pl"
-        val preferredPupil = currentAccount?.pupilName.orEmpty()
+        val savedCookies = effectiveCookies
+        val preferredSymbol = currentAccount.symbol
+        val preferredDomain = currentAccount.domain.ifBlank { "eduvulcan.pl" }
+        val preferredPupil = currentAccount.pupilName
 
         val refreshed = eduVulcanAuthenticator.refreshSessionSilently(
             username = savedUser,
@@ -250,7 +325,8 @@ class CalendarRepositoryImpl @Inject constructor(
             onSuccess = { session ->
                 val effectiveSession = session.copy(
                     loginUsername = session.loginUsername.ifBlank { savedUser },
-                    loginPassword = session.loginPassword.ifBlank { savedPass }
+                    loginPassword = session.loginPassword.ifBlank { savedPass },
+                    profileUrl = session.profileUrl.ifBlank { currentAccount.profileUrl }
                 )
                 val newAccount = effectiveSession.toVulcanAccount()
                 vulcanApiClient.updateCachedCookies(newAccount, newAccount.cookiesHeader)
@@ -276,9 +352,11 @@ class CalendarRepositoryImpl @Inject constructor(
             (existingKey.isBlank() || account.studentKey.isBlank() || existingKey == account.studentKey)
         val existingUser = if (sameAccount) credential(prefsSnapshot, Keys.EDU_LOGIN).orEmpty() else ""
         val existingPass = if (sameAccount) credential(prefsSnapshot, Keys.VULCAN_SAVED_PASSWORD).orEmpty() else ""
+        val existingProfileUrl = if (sameAccount) credential(prefsSnapshot, Keys.EDU_PROFILE_URL).orEmpty() else ""
 
         val effectiveUser = session.loginUsername.ifBlank { existingUser }
         val effectivePass = session.loginPassword.ifBlank { existingPass }
+        val effectiveProfileUrl = session.profileUrl.ifBlank { existingProfileUrl }
 
         store.edit { prefs ->
             prefs[Keys.EDU_STUDENT_KEY] = encrypt(account.studentKey, Keys.EDU_STUDENT_KEY)
@@ -294,14 +372,24 @@ class CalendarRepositoryImpl @Inject constructor(
             prefs[Keys.EDU_DOMAIN] = encrypt(account.domain, Keys.EDU_DOMAIN)
             prefs[Keys.EDU_LOGIN] = encrypt(effectiveUser, Keys.EDU_LOGIN)
             prefs[Keys.EDU_COOKIES] = encrypt(account.cookiesHeader, Keys.EDU_COOKIES)
+            if (effectiveProfileUrl.isNotBlank()) {
+                prefs[Keys.EDU_PROFILE_URL] = encrypt(effectiveProfileUrl, Keys.EDU_PROFILE_URL)
+            } else if (!sameAccount) {
+                prefs.remove(Keys.EDU_PROFILE_URL)
+            }
             prefs[Keys.VULCAN_IS_EDUVULCAN] = true
             if (effectivePass.isNotBlank()) {
                 prefs[Keys.VULCAN_SAVED_PASSWORD] = encrypt(effectivePass, Keys.VULCAN_SAVED_PASSWORD)
-            } else {
+            } else if (!sameAccount) {
+                // Nigdy nie kasujemy zapisanego hasła przy ponownej autoryzacji tego samego konta
                 prefs.remove(Keys.VULCAN_SAVED_PASSWORD)
             }
             prefs.remove(Keys.LAST_SYNC_ERROR)
         }
+        cachedAccountFallback = account.copy(
+            loginUsername = effectiveUser,
+            profileUrl = effectiveProfileUrl
+        )
     }
 
     override suspend fun registerVulcan(input: VulcanRegistrationInput): Result<VulcanAccount> =
@@ -368,8 +456,10 @@ class CalendarRepositoryImpl @Inject constructor(
                 prefs.remove(Keys.EDU_DOMAIN)
                 prefs.remove(Keys.EDU_LOGIN)
                 prefs.remove(Keys.EDU_COOKIES)
+                prefs.remove(Keys.EDU_PROFILE_URL)
                 prefs.remove(Keys.LAST_SYNC_ERROR)
             }
+            cachedAccountFallback = null
 
             // 3. Wyczyszczenie danych z bazy Room
             // Logout must remove private events even if the remaining ICS feed is offline.
@@ -469,12 +559,14 @@ class CalendarRepositoryImpl @Inject constructor(
 
         // 1. Synchronizacja przez eduVULCAN / VULCAN API
         if (activeAccount != null) {
-            var vulcanRes = vulcanApiClient.fetchEvents(activeAccount)
+            var vulcanRes = vulcanApiClient.fetchEvents(activeAccount!!)
+            activeAccount = persistCookiesIfUpdatedLocked(activeAccount!!)
 
-            // Jeśli sesja eduVULCAN wygasła, odświeżamy sesję w tle (SSO / zapisane poświadczenia)
+            // Jeśli sesja eduVULCAN wygasła, odświeżamy sesję w tle (OkHttp SSO / zapisane ciasteczka)
             if (vulcanRes.isFailure && vulcanRes.exceptionOrNull() is EduVulcanSessionExpiredException) {
                 ensureSessionRefreshed()?.let {
                     vulcanRes = vulcanApiClient.fetchEvents(it)
+                    activeAccount = persistCookiesIfUpdatedLocked(it)
                 }
             }
 
@@ -482,7 +574,6 @@ class CalendarRepositoryImpl @Inject constructor(
                 onSuccess = { events ->
                     collectedEvents.addAll(events)
                     successAny = true
-                    activeAccount = persistCookiesIfUpdatedLocked(activeAccount!!)
                 },
                 onFailure = { err ->
                     val ex = err as? Exception ?: IOException(err.message)
@@ -494,28 +585,38 @@ class CalendarRepositoryImpl @Inject constructor(
             // Równolegle pobieramy statystyki frekwencji oraz oceny z eduVULCAN
             if (activeAccount!!.isEduVulcan && (!refreshAttempted || refreshSucceeded)) {
                 var attRes = vulcanApiClient.fetchEduVulcanAttendance(activeAccount!!)
+                activeAccount = persistCookiesIfUpdatedLocked(activeAccount!!)
                 if (attRes.isFailure && attRes.exceptionOrNull() is EduVulcanSessionExpiredException) {
                     ensureSessionRefreshed()?.let {
                         attRes = vulcanApiClient.fetchEduVulcanAttendance(it)
+                        activeAccount = persistCookiesIfUpdatedLocked(it)
                     }
                 }
-                attRes.onSuccess { stats ->
-                    activeAccount = persistCookiesIfUpdatedLocked(activeAccount!!)
-                    if (stats.isNotEmpty()) {
-                        val currentAtt = runCatching { attendanceDao.getAll().first() }.getOrDefault(emptyList())
-                        if (currentAtt.size > 3 && stats.size < 3) {
-                            attendanceDao.upsertAll(stats.map { it.toAttendanceEntity() })
-                        } else {
-                            attendanceDao.replaceAll(stats.map { it.toAttendanceEntity() })
+                attRes.fold(
+                    onSuccess = { stats ->
+                        if (stats.isNotEmpty()) {
+                            val currentAtt = runCatching { attendanceDao.getAll().first() }.getOrDefault(emptyList())
+                            if (currentAtt.size > 3 && stats.size < 3) {
+                                attendanceDao.upsertAll(stats.map { it.toAttendanceEntity() })
+                            } else {
+                                attendanceDao.replaceAll(stats.map { it.toAttendanceEntity() })
+                            }
                         }
+                    },
+                    onFailure = { err ->
+                        val ex = err as? Exception ?: IOException(err.message)
+                        if (lastError == null) lastError = ex
+                        if (eduVulcanError == null) eduVulcanError = ex
                     }
-                }
+                )
 
                 if (!refreshAttempted || refreshSucceeded) {
                     var gradesRes = vulcanApiClient.fetchEduVulcanGrades(activeAccount!!)
+                    activeAccount = persistCookiesIfUpdatedLocked(activeAccount!!)
                     if (gradesRes.isFailure && gradesRes.exceptionOrNull() is EduVulcanSessionExpiredException) {
                         ensureSessionRefreshed()?.let {
                             gradesRes = vulcanApiClient.fetchEduVulcanGrades(it)
+                            activeAccount = persistCookiesIfUpdatedLocked(it)
                         }
                     }
                     gradesRes.fold(

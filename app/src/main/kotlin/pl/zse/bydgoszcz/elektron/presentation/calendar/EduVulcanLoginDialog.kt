@@ -436,7 +436,12 @@ fun EduVulcanLoginDialog(
 
                                             override fun onStatus(msg: String) {
                                                 mainHandler.post {
-                                                    statusMessage = msg
+                                                    if (msg.startsWith("CAPTCHA_WAIT:")) {
+                                                        statusMessage = msg.removePrefix("CAPTCHA_WAIT:")
+                                                        showWebViewPreview = true
+                                                    } else {
+                                                        statusMessage = msg
+                                                    }
                                                 }
                                             }
 
@@ -466,6 +471,10 @@ fun EduVulcanLoginDialog(
 
 
                                             override fun onContextSuccess(domain: String, city: String, contextJson: String) {
+                                                onContextSuccess(domain, city, contextJson, "")
+                                            }
+
+                                            override fun onContextSuccess(domain: String, city: String, contextJson: String, profileUrl: String) {
                                                 mainHandler.post {
                                                     if (!isLoggingIn) return@post
                                                     runCatching { CookieManager.getInstance().flush() }
@@ -473,8 +482,9 @@ fun EduVulcanLoginDialog(
                                                         domain = domain,
                                                         symbol = city,
                                                         contextJson = contextJson,
-                                                        loginUsername = username.trim(),
-                                                        loginPassword = password
+                                                        loginUsername = username.trim().ifBlank { initialUsername },
+                                                        loginPassword = password,
+                                                        profileUrl = profileUrl
                                                     )
                                                     parsed.fold(
                                                         onSuccess = { session ->
