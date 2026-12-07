@@ -5,6 +5,11 @@ object Changelog {
     data class Entry(val versionCode: Int, val versionName: String, val items: List<String>)
 
     val entries: List<Entry> = listOf(
+        Entry(57, "2.2.4", listOf(
+            "Customizacja kolorystyczna aplikacji: wybór gotowej palety (Swiss domyślny, niebieski, fioletowy, różowy, czerwony, zielony), próbnik własnego koloru HSL oraz Kolory z tapety (Material You na Androidzie 12+)",
+            "Customizacja kolorystyczna widżetów z podglądem na żywo: osobny wybór motywu (Jak w aplikacji / Auto / Jasny / Ciemny), niezależnego akcentu lub kolorów z tapety, barwionego tła oraz poprawiony kontrast paska postępu i wyróżnionej lekcji",
+            "Stabilniejsze i oszczędniejsze połączenia z eduVULCAN: ograniczenie synchronizacji w tle do rozsądnych interwałów (60 min w dzień, 2,5 h w nocy), cache /api/Context (1 zapytanie zamiast 3 na sync), obsługa limitów HTTP 429 z Retry-After oraz lepsze wykrywanie wygasłej sesji i częściowych błędów"
+        )),
         Entry(56, "2.2.3", listOf(
             "Motyw Swiss Signal objął całą aplikację: Material, dialogi i przyciski korzystają z monochromatycznej palety z koralowym sygnałem zamiast koloru akcentu",
             "Widżety na ekranie głównym: białe/czarne cyfry i lekcje, biała pigułka bieżącej lekcji, koral wyłącznie dla zastępstw — zgodnie z aplikacją",

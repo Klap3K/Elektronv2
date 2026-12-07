@@ -4,7 +4,15 @@ Wszystkie istotne zmiany w Elektron-Vulcan. Format oparty na
 [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numeracja wersji zgodna z
 [SemVer](https://semver.org/lang/pl/). W nawiasie `versionCode` z Androida.
 
-**Aktualna wersja stabilna: [2.2.3] (build 56)** • [Pobierz Elektron-Vulcan.apk (v2.2.3)](https://github.com/Klap3K/Elektronv2/releases/download/v2.2.3/Elektron-Vulcan.apk)
+**Aktualna wersja stabilna: [2.2.4] (build 57)** • [Pobierz Elektron-Vulcan.apk (v2.2.4)](https://github.com/Klap3K/Elektronv2/releases/download/v2.2.4/Elektron-Vulcan.apk)
+
+## [2.2.4] - 2026-12-07 (57)
+
+Szczegóły: [release-notes/2.2.4.md](release-notes/2.2.4.md).
+
+- **Customizacja kolorystyczna aplikacji:** wybór palety (Swiss domyślny, niebieski, fioletowy, różowy, czerwony, zielony), próbnik własnego koloru HSL oraz „Kolory z tapety” (Material You na Androidzie 12+) z pełną synchronizacją tokenów Swiss Signal i Material 3.
+- **Customizacja kolorystyczna widżetów i podgląd na żywo:** niezależny motyw widżetów, wybór akcentu (jak w aplikacji / własny / z tapety), opcjonalne barwione tło z zachowaniem przezroczystości, podgląd na żywo w Ustawieniach oraz naprawiony kontrast paska postępu i numeru wyróżnionej lekcji.
+- **Audyt i utwardzenie połączeń eduVULCAN:** ograniczenie pełnej synchronizacji w tle (60 min dzień / 2,5 h noc, keep-alive tylko w dzień), cache `/api/Context` w ramach jednego syncu, obsługa HTTP 429 z `Retry-After`, walidacja wygaśnięcia ciasteczek `@scope=`, wykrywanie HTML w `/api/Oceny` oraz usunięcie zbędnych duplikatów zapytań frekwencji.
 
 ## [2.2.3] - 2026-12-07 (56)
 
