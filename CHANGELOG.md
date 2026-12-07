@@ -4,7 +4,15 @@ Wszystkie istotne zmiany w Elektron-Vulcan. Format oparty na
 [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numeracja wersji zgodna z
 [SemVer](https://semver.org/lang/pl/). W nawiasie `versionCode` z Androida.
 
-**Aktualna wersja stabilna: [2.2.2] (build 55)** • [Pobierz Elektron-Vulcan.apk (v2.2.2)](https://github.com/Klap3K/Elektronv2/releases/download/v2.2.2/Elektron-Vulcan.apk)
+**Aktualna wersja stabilna: [2.2.3] (build 56)** • [Pobierz Elektron-Vulcan.apk (v2.2.3)](https://github.com/Klap3K/Elektronv2/releases/download/v2.2.3/Elektron-Vulcan.apk)
+
+## [2.2.3] - 2026-12-07 (56)
+
+Szczegóły: [release-notes/2.2.3.md](release-notes/2.2.3.md).
+
+- **Swiss Signal w całej aplikacji:** Material, dialogi, przyciski i kontrolki korzystają z palety monochromatycznej z koralowym sygnałem; usunięto nadpisywanie kolorów wybranym akcentem i Material You.
+- **Widżety zgodne z motywem:** monochromatyczne numery lekcji i bieżąca lekcja w białej pigułce, koral wyłącznie dla zastępstw; podglądy widżetów i tło okna zsynchronizowane z paletą.
+- **Ustawienia uproszczone:** usunięty wybór akcentu i „Kolory z tapety" (nieaktywne po redesignie); karta klasy, wiersze akcji i komunikaty błędów na tokenach Swiss.
 
 ## [2.2.2] - 2026-12-06 (55)
 

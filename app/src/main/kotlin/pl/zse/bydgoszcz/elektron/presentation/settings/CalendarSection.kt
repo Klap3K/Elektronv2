@@ -38,6 +38,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import pl.zse.bydgoszcz.elektron.domain.model.EduVulcanSession
 import pl.zse.bydgoszcz.elektron.domain.model.VulcanAccount
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.LocalSwissColors
 import pl.zse.bydgoszcz.elektron.presentation.calendar.EduVulcanLoginDialog
 import pl.zse.bydgoszcz.elektron.presentation.common.GroupedSection
 import pl.zse.bydgoszcz.elektron.service.EduVulcanAppBridge
@@ -101,7 +102,7 @@ internal fun CalendarSection(
                     Icon(
                         imageVector = Icons.Outlined.CheckCircle,
                         contentDescription = "Połączono",
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = LocalSwissColors.current.safe,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -201,7 +202,7 @@ internal fun CalendarSection(
                 Icon(
                     imageVector = if (isBridgeEnabled) Icons.Outlined.NotificationsActive else Icons.Outlined.PhoneAndroid,
                     contentDescription = null,
-                    tint = if (isBridgeEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (isBridgeEnabled) LocalSwissColors.current.safe else LocalSwissColors.current.inkMuted,
                     modifier = Modifier.size(20.dp)
                 )
             },
@@ -237,7 +238,7 @@ internal fun CalendarSection(
             Text(
                 text = err,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+                color = LocalSwissColors.current.signal,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
             )
         }
@@ -357,7 +358,7 @@ internal fun CalendarSection(
                             "2. Gdy oficjalna aplikacja eduVULCAN wyświetli powiadomienie o nowym sprawdzianie, kartkówce, zadaniu lub nieobecności, Elektron-Vulcan automatycznie zapisze je w Twoim planie lekcji i terminarzu.\n" +
                             "3. Aby pobrać pełną historię sprawdzianów i frekwencji od razu, zaloguj się także loginem i hasłem powyżej.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = LocalSwissColors.current.inkSecondary
                     )
                     if (isAppInstalled) {
                         Spacer(Modifier.height(10.dp))

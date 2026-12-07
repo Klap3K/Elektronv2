@@ -5,6 +5,7 @@ import kotlin.math.roundToInt
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.material3.Slider
 import pl.zse.bydgoszcz.elektron.domain.model.SchoolClass
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.LocalSwissColors
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
@@ -139,8 +140,8 @@ internal fun TransitSection(
             SwitchRow("Połączenia z przesiadką", prefs.allowTransfers, enabled = ready, onChange = onTransfers)
         }
         if (settings.failed) Text("Nie udało się odczytać ustawień Odjazdów.", modifier = Modifier.padding(16.dp),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        error?.let { Text(it, modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+            style = MaterialTheme.typography.bodySmall, color = LocalSwissColors.current.signal)
+        error?.let { Text(it, modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = LocalSwissColors.current.signal) }
     }
 }
 
@@ -258,11 +259,11 @@ internal fun RemindersSection(current: ReminderSettings, status: LessonReminderS
                 }, style = MaterialTheme.typography.bodyMedium)
                 if (notificationsOn && !status.error && status.at != null) {
                     status.lesson?.let { Text(it, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        color = LocalSwissColors.current.inkSecondary) }
                 }
                 if (notificationsOn && !exact) {
                     Text("System może opóźnić przypomnienie bez zgody na dokładne alarmy.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        style = MaterialTheme.typography.bodySmall, color = LocalSwissColors.current.inkSecondary)
                 }
             }
             if (!notificationsOn) {
@@ -299,7 +300,7 @@ internal fun WidgetsSection(current: WidgetLook, onChange: (WidgetLook) -> Unit)
         ) {
             Text("Przezroczystość tła", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             Text("${transparency.roundToInt()}%", style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                color = LocalSwissColors.current.inkSecondary)
         }
         Slider(
             value = transparency,
@@ -330,7 +331,7 @@ internal fun ClassCard(
     dutyClassSize: Int = 30,
     onConfigureDuty: (() -> Unit)? = null
 ) {
-    val colors = MaterialTheme.colorScheme
+    val swiss = LocalSwissColors.current
     var choosing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val current = classes.firstOrNull { it.id == selectedId }
     GroupedSection(null) {
@@ -339,9 +340,9 @@ internal fun ClassCard(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(52.dp).clip(CircleShape).background(colors.primaryContainer), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(52.dp).clip(CircleShape).background(swiss.bgSurfaceElevated), contentAlignment = Alignment.Center) {
                 Text(current?.shortName ?: "?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                    color = colors.onPrimaryContainer, maxLines = 1)
+                    color = swiss.inkPrimary, maxLines = 1)
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
@@ -352,10 +353,10 @@ internal fun ClassCard(
                         current != null && current.fullName != current.shortName -> current.fullName
                         else -> "Plan, zastępstwa i powiadomienia tej klasy"
                     },
-                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2
+                    style = MaterialTheme.typography.bodySmall, color = swiss.inkSecondary, maxLines = 2
                 )
             }
-            if (classes.isNotEmpty()) Text("Zmień", style = MaterialTheme.typography.labelLarge, color = colors.primary)
+            if (classes.isNotEmpty()) Text("Zmień", style = MaterialTheme.typography.labelLarge, color = swiss.inkPrimary)
         }
         RowDivider()
         ActionRow("Grupy zajęciowe", supporting = "Tylko Twoje lekcje w planie i na stronie głównej", trailingChevron = true, onClick = onOpenGroups)
@@ -392,22 +393,22 @@ internal fun ClassCard(
 /** Wiersz "etykieta ... wartość" otwierający wybór ([onClick] null - tylko informacja). */
 @Composable
 internal fun ValueRow(label: String, value: String, supporting: String? = null, enabled: Boolean = true, onClick: (() -> Unit)?) {
-    val colors = MaterialTheme.colorScheme
+    val swiss = LocalSwissColors.current
     Row(
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.pressable(enabled = enabled, onClick = onClick) else Modifier)
             .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge, color = if (enabled) colors.onSurface else colors.onSurfaceVariant)
-            supporting?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp)) }
+            Text(label, style = MaterialTheme.typography.bodyLarge, color = if (enabled) swiss.inkPrimary else swiss.inkMuted)
+            supporting?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = swiss.inkSecondary, modifier = Modifier.padding(top = 2.dp)) }
         }
         // Wartość przy prawej krawędzi, tuż przed strzałką (dawniej dwie wagi dzieliły wiersz na pół
         // i krótka wartość, np. "Stabilne", wisiała w środku). Długa nazwa przystanku zawija się.
-        Text(value, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant, textAlign = TextAlign.End,
+        Text(value, style = MaterialTheme.typography.bodyLarge, color = swiss.inkSecondary, textAlign = TextAlign.End,
             modifier = Modifier.widthIn(max = 180.dp), maxLines = 2)
         if (onClick != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null,
-            tint = colors.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp).size(22.dp))
+            tint = swiss.inkMuted, modifier = Modifier.padding(start = 2.dp).size(22.dp))
     }
 }
 

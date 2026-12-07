@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import pl.zse.bydgoszcz.elektron.R
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.LocalSwissColors
 import pl.zse.bydgoszcz.elektron.launcher.AppIcon
 import pl.zse.bydgoszcz.elektron.launcher.AppIcons
 
@@ -63,7 +64,7 @@ private fun AppIconDialog(selected: AppIcon, onSelect: (AppIcon) -> Unit, onDism
                 }
                 Text("Po zmianie ikony aplikacja się zamknie - otwórz ją ponownie. Ikona może też zniknąć " +
                     "z ekranu głównego; wtedy dodaj ją ponownie z listy aplikacji.",
-                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    style = MaterialTheme.typography.bodySmall, color = LocalSwissColors.current.inkSecondary)
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } }

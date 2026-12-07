@@ -5,6 +5,12 @@ object Changelog {
     data class Entry(val versionCode: Int, val versionName: String, val items: List<String>)
 
     val entries: List<Entry> = listOf(
+        Entry(56, "2.2.3", listOf(
+            "Motyw Swiss Signal objął całą aplikację: Material, dialogi i przyciski korzystają z monochromatycznej palety z koralowym sygnałem zamiast koloru akcentu",
+            "Widżety na ekranie głównym: białe/czarne cyfry i lekcje, biała pigułka bieżącej lekcji, koral wyłącznie dla zastępstw — zgodnie z aplikacją",
+            "Ustawienia: usunięty wybór akcentu i kolory z tapety (nieaktywne po zmianie motywu), karta klasy i wiersze na tokenach Swiss",
+            "Spójne kolory podglądów widżetów i tła okna w motywie jasnym"
+        )),
         Entry(55, "2.2.2", listOf(
             "Trwała sesja eduVULCAN: izolacja ciasteczek per host/ścieżka (eduvulcan.pl SSO vs uczen.eduvulcan.pl), priorytet świeżych tokenów z DataStore nad starym CookieManagerem oraz zapis rotacji nawet przy błędach częściowych",
             "Dwuetapowe ciche odnawianie sesji: szybki powrót przez SSO w OkHttp i nocne podtrzymywanie aktywności (/api/Context), a dopiero w razie potrzeby dyskretne przejęcie przez WebView SSO",

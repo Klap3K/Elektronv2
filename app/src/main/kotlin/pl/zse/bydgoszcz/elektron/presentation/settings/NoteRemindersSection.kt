@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import pl.zse.bydgoszcz.elektron.presentation.common.*
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.LocalSwissColors
 import pl.zse.bydgoszcz.elektron.work.LocalNotificationSink
 import androidx.core.app.NotificationManagerCompat
 import androidx.compose.foundation.layout.padding
@@ -28,7 +29,7 @@ internal fun NoteRemindersSection(enabled: Boolean, ready: Boolean, timing: Note
     GroupedSection("Notatki do lekcji", icon = androidx.compose.material.icons.Icons.Outlined.EditNote,
         footer = "Przytrzymaj przyszłą lekcję w planie, aby zapisać notatkę. Gdy dodasz ją zbyt późno, przypomnienie przyjdzie możliwie szybko.") {
         if (!ready) Text("Nie udało się jeszcze odczytać notatek.", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error, modifier = androidx.compose.ui.Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
+            color = LocalSwissColors.current.signal, modifier = androidx.compose.ui.Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
         ActionRow("Moje notatki", trailingChevron = true, enabled = ready) { onOpenNotes() }
         RowDivider()
         SwitchRow("Przypomnienia o notatkach", enabled, onChange = onChange)

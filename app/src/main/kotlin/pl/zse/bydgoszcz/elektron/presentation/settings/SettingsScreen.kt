@@ -355,18 +355,6 @@ fun SettingsScreen(
                             ) { Text(label) }
                         }
                     }
-                    // Kolory akcentu zawsze widoczne. Przy kolorach z tapety żaden nie jest zaznaczony,
-                    // a wybór koloru wyłącza kolory z tapety (dawniej wybór się chował).
-                    RowDivider()
-                    val wallpaper = state.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                    AccentPicker(state.accent, wallpaperActive = wallpaper) {
-                        viewModel.setAccent(it)
-                        if (wallpaper) viewModel.setDynamicColor(false)
-                    }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        RowDivider()
-                        SwitchRow("Kolory z tapety", state.dynamicColor, supporting = "Material You zamiast koloru akcentu") { viewModel.setDynamicColor(it) }
-                    }
                     RowDivider()
                     SingleChoiceSegmentedButtonRow(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
