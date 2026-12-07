@@ -31,6 +31,9 @@ data class SwissColors(
     val borderActive: Color,
     val dockGlass: Color,
     val dockBorder: Color,
+    val accent: Color = signal,
+    val accentTint: Color = signalTint,
+    val accentBorder: Color = signalBorder,
     val isDark: Boolean,
     val isPureOled: Boolean
 )
@@ -165,3 +168,13 @@ fun oledDarkColorScheme(graphite: Boolean = false) = darkColorScheme(
 )
 
 val DarkColors = oledDarkColorScheme(graphite = false)
+
+fun customSwissColors(base: SwissColors, tones: AccentTones): SwissColors = base.copy(
+    heroBg = tones.primary,
+    heroInk = tones.onPrimary,
+    heroInkSecondary = tones.onPrimary.copy(alpha = 0.72f),
+    inkOnLight = tones.onPrimary,
+    accent = tones.primary,
+    accentTint = tones.primary.copy(alpha = if (base.isDark) 0.16f else 0.10f),
+    accentBorder = tones.primary.copy(alpha = if (base.isDark) 0.45f else 0.36f)
+)

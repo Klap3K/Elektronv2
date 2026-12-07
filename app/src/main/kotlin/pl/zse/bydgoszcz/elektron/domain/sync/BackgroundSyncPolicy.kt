@@ -19,6 +19,9 @@ object BackgroundSyncPolicy {
             SyncOutcome.SIDEBAR -> 24 * 60 * 60L
             SyncOutcome.TIMETABLE -> 6 * 60 * 60L
             SyncOutcome.ANNOUNCEMENTS -> if (night) NIGHT_INTERVAL else 60 * 60L
+            // eduVULCAN: pełny sync (terminarz, frekwencja, oceny) co 60 min w dzień i co 2,5 h w nocy,
+            // aby uniknąć limitów HTTP 429 oraz nadmiernego wybudzania baterii.
+            SyncOutcome.CALENDAR -> if (night) NIGHT_INTERVAL else 60 * 60L
             // Zastępstwa przy każdym cyklicznym przebiegu, w nocy najwyżej co 2,5 h
             // (push w wersji z GitHuba i tak wywołuje sprawdzenie od razu).
             else -> if (night) NIGHT_INTERVAL else 0L

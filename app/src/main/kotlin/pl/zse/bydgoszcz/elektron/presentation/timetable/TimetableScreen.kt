@@ -1053,7 +1053,7 @@ private fun LessonRow(
                                     Text(
                                         text = if (isCancelled) "WOLNE" else "ZASTĘPSTWO",
                                         style = SwissType.monoBadge,
-                                        color = if (isCancelled) swiss.signal else swiss.inkOnLight,
+                                        color = if (isCancelled) swiss.signal else if (swiss.isDark) Color.Black else Color.White,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
                                 }

@@ -236,7 +236,12 @@ class SyncCoordinator @Inject constructor(
             val reference = if (announcements) last?.lastSyncEpochSeconds
                 else last?.takeIf { it.status == "ok" || IncompleteSchoolDataException.isWarning(it.message) }?.lastSyncEpochSeconds
             // Nigdy nie pobrane - od razu (także ogłoszenia, dopóki nie było nieudanej próby).
-            val neverLoaded = source != SyncOutcome.SIDEBAR && source !in loaded && !(announcements && last?.status == "error")
+            // CALENDAR nie ma flagi "loaded" w SyncCoordinatorze (zarządza stanem przez sync_state),
+            // więc bez tego warunku uruchamiałby pełny sync eduVULCAN co 15 min także w nocy.
+            val neverLoaded = source != SyncOutcome.SIDEBAR &&
+                source != SyncOutcome.CALENDAR &&
+                source !in loaded &&
+                !(announcements && last?.status == "error")
             !request.background || neverLoaded || BackgroundSyncPolicy.isDue(source, reference, now, time)
         }
         val failed = ConcurrentHashMap<String, Throwable>()
@@ -271,7 +276,15 @@ class SyncCoordinator @Inject constructor(
                             onFailure = { err ->
                                 val msg = err.message.orEmpty()
                                 if (err is IllegalStateException && msg.contains("Brak skonfigurowanego źródła")) {
-                                    // Nieskonfigurowany kalendarz nie jest błędem synchronizacji
+                                    // Nieskonfigurowany kalendarz nie jest błędem synchronizacji;
+                                    // zapisujemy znacznik czasu, aby w tle nie sprawdzać DataStore co 15 min.
+                                    pl.zse.bydgoszcz.elektron.domain.util.runCatchingCancellable {
+                                        db.syncStateDao().upsert(
+                                            pl.zse.bydgoszcz.elektron.data.local.SyncStateEntity(
+                                                sourceKey(SyncOutcome.CALENDAR), now, "ok", null
+                                            )
+                                        )
+                                    }
                                 } else {
                                     Log.w(TAG, "calendar: synchronizacja nieudana", err)
                                     failed[SyncOutcome.CALENDAR] = err
@@ -279,12 +292,20 @@ class SyncCoordinator @Inject constructor(
                             }
                         )
                     }
-                } else if (SyncOutcome.CALENDAR in request.sources && calendarRepo != null) {
-                    launch {
-                        // Gdy pełna synchronizacja kalendarza jest pomijana (np. okno nocne), lekkie
-                        // pingowanie utrzymuje aktywność sesji i zapisuje przesuwane ciasteczka eduVULCAN.
-                        pl.zse.bydgoszcz.elektron.domain.util.runCatchingCancellable {
-                            calendarRepo.keepAliveEduVulcanSession()
+                } else if (SyncOutcome.CALENDAR in request.sources && calendarRepo != null && !BackgroundSyncPolicy.isNight(time)) {
+                    val lastKeepAlive = db.syncStateDao().get("source_calendar_keepalive")?.lastSyncEpochSeconds
+                    if (lastKeepAlive == null || now - lastKeepAlive >= 30 * 60L) {
+                        launch {
+                            // Między pełnymi synchronizacjami kalendarza (w dzień) lekkie pingowanie
+                            // utrzymuje aktywność sesji i zapisuje przesuwane ciasteczka eduVULCAN.
+                            pl.zse.bydgoszcz.elektron.domain.util.runCatchingCancellable {
+                                calendarRepo.keepAliveEduVulcanSession()
+                                db.syncStateDao().upsert(
+                                    pl.zse.bydgoszcz.elektron.data.local.SyncStateEntity(
+                                        "source_calendar_keepalive", now, "ok", null
+                                    )
+                                )
+                            }
                         }
                     }
                 }

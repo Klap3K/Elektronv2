@@ -45,4 +45,36 @@ class OkHttpClientProviderTest {
         assertNull(seen?.header("Accept"))
         assertNull(seen?.header("Cache-Control"))
     }
+
+    @Test
+    fun baseClientRetriesOnHttp429WithRetryAfter() {
+        var attempts = 0
+        val client = base.newBuilder()
+            .addInterceptor { chain ->
+                attempts++
+                if (attempts == 1) {
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(429)
+                        .message("Too Many Requests")
+                        .addHeader("Retry-After", "1")
+                        .body("".toResponseBody())
+                        .build()
+                } else {
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body("ok".toResponseBody())
+                        .build()
+                }
+            }
+            .build()
+        client.newCall(Request.Builder().url("https://uczen.eduvulcan.pl/test/api/Context").build()).execute().use { res ->
+            assertEquals(200, res.code)
+        }
+        assertEquals(2, attempts)
+    }
 }

@@ -153,12 +153,12 @@ fun GradesDialog(
                             Text(
                                 text = if (vulcanAccount != null) {
                                     if (needsEduVulcanReauth) {
-                                        "Sesja eduVULCAN wygasĹ‚a (${vulcanAccount!!.pupilName})"
+                                        "Sesja eduVULCAN wygasła (${vulcanAccount!!.pupilName})"
                                     } else {
-                                        "PoĹ‚Ä…czono z eduVULCAN (${vulcanAccount!!.pupilName})"
+                                        "Połączono z eduVULCAN (${vulcanAccount!!.pupilName})"
                                     }
                                 } else {
-                                    "Importuj z eduVULCAN lub dodaj wĹ‚asne oceny"
+                                    "Importuj z eduVULCAN lub dodaj własne oceny"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (vulcanAccount != null && needsEduVulcanReauth) {

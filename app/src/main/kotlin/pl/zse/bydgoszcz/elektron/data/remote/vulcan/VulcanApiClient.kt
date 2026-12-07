@@ -44,11 +44,16 @@ internal class EduVulcanSessionCookieStore(
         val hostOnly: Boolean,
         val name: String,
         val value: String,
-        val rawSetCookie: String? = null
+        val rawSetCookie: String? = null,
+        val expiresAtMillis: Long? = null
     ) {
         fun key(): String = "${domain.lowercase(Locale.ROOT)}|$path|${if (hostOnly) 1 else 0}|$name"
 
+        fun isExpired(nowMs: Long = System.currentTimeMillis()): Boolean =
+            expiresAtMillis != null && expiresAtMillis <= nowMs
+
         fun matches(url: HttpUrl): Boolean {
+            if (isExpired()) return false
             val host = url.host.lowercase(Locale.ROOT)
             val d = domain.lowercase(Locale.ROOT)
             val domainMatches = if (hostOnly) {
@@ -97,8 +102,10 @@ internal class EduVulcanSessionCookieStore(
                 val domain = metaParts.getOrNull(0)?.trim().orEmpty()
                 val path = metaParts.getOrNull(1)?.trim().orEmpty().ifBlank { "/" }
                 val hostOnly = metaParts.getOrNull(2)?.trim() == "1"
+                val expiresAtMillis = metaParts.getOrNull(3)?.trim()?.toLongOrNull()
                 if (domain.isBlank()) continue
-                val entry = ScopedCookieEntry(domain, path, hostOnly, name, value)
+                if (expiresAtMillis != null && expiresAtMillis <= System.currentTimeMillis()) continue
+                val entry = ScopedCookieEntry(domain, path, hostOnly, name, value, expiresAtMillis = expiresAtMillis)
                 val k = entry.key()
                 val prev = scopedCookies[k]
                 if (prev == null || prev.value != value) {
@@ -162,17 +169,21 @@ internal class EduVulcanSessionCookieStore(
                     changed = true
                 }
             } else {
+                val expiresAtMillis = if (okCookie != null && okCookie.persistent && okCookie.expiresAt < MAX_COOKIE_EXPIRES_AT) {
+                    okCookie.expiresAt
+                } else null
                 val entry = ScopedCookieEntry(
                     domain = effectiveDomain,
                     path = effectivePath,
                     hostOnly = hostOnly,
                     name = name,
                     value = value,
-                    rawSetCookie = rawCookie
+                    rawSetCookie = rawCookie,
+                    expiresAtMillis = expiresAtMillis
                 )
                 val k = entry.key()
                 val prev = scopedCookies[k]
-                if (prev == null || prev.value != value) {
+                if (prev == null || prev.value != value || prev.expiresAtMillis != expiresAtMillis) {
                     scopedCookies[k] = entry
                     changed = true
                 }
@@ -204,9 +215,11 @@ internal class EduVulcanSessionCookieStore(
 
     @Synchronized
     fun header(): String {
+        val nowMs = System.currentTimeMillis()
         val merged = LinkedHashMap<String, String>()
         merged.putAll(unscopedCookies)
         scopedCookies.values
+            .filter { !it.isExpired(nowMs) }
             .sortedBy { it.specificityScore() }
             .forEach { merged[it.name] = it.value }
         return merged.entries.joinToString("; ") { "${it.key}=${it.value}" }
@@ -214,21 +227,25 @@ internal class EduVulcanSessionCookieStore(
 
     @Synchronized
     fun serialize(): String {
-        if (scopedCookies.isEmpty()) {
+        val nowMs = System.currentTimeMillis()
+        val liveScoped = scopedCookies.values.filter { !it.isExpired(nowMs) }
+        if (liveScoped.isEmpty()) {
             return unscopedCookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
         }
         val lines = mutableListOf<String>()
         if (unscopedCookies.isNotEmpty()) {
             lines.add(unscopedCookies.entries.joinToString("; ") { "${it.key}=${it.value}" })
         }
-        scopedCookies.values.forEach { entry ->
-            lines.add("$SCOPE_PREFIX${entry.domain}|${entry.path}|${if (entry.hostOnly) 1 else 0}; ${entry.name}=${entry.value}")
+        liveScoped.forEach { entry ->
+            val expSuffix = entry.expiresAtMillis?.let { "|$it" }.orEmpty()
+            lines.add("$SCOPE_PREFIX${entry.domain}|${entry.path}|${if (entry.hostOnly) 1 else 0}$expSuffix; ${entry.name}=${entry.value}")
         }
         return lines.joinToString("\n")
     }
 
     companion object {
         internal const val SCOPE_PREFIX = "@scope="
+        private const val MAX_COOKIE_EXPIRES_AT = 253402300799999L
 
         fun semanticSignature(raw: String?): String {
             if (raw.isNullOrBlank()) return ""
@@ -285,7 +302,14 @@ open class VulcanApiClient @Inject constructor(
         .cache(null)
         .followRedirects(false).followSslRedirects(false).build()
 
+    private data class CachedContext(
+        val baseUrl: String,
+        val json: JSONObject,
+        val verifiedAtMs: Long
+    )
+
     private val latestCookiesByAccount = ConcurrentHashMap<String, String>()
+    private val verifiedContextByAccount = ConcurrentHashMap<String, CachedContext>()
 
     private fun accountCookieKey(account: VulcanAccount): String =
         "${account.domain.ifBlank { "eduvulcan.pl" }}|${account.symbol.trim()}|${account.studentKey.ifBlank { account.token }.trim()}"
@@ -302,8 +326,11 @@ open class VulcanApiClient @Inject constructor(
     fun clearCachedCookies(account: VulcanAccount? = null) {
         if (account == null) {
             latestCookiesByAccount.clear()
+            verifiedContextByAccount.clear()
         } else {
-            latestCookiesByAccount.remove(accountCookieKey(account))
+            val k = accountCookieKey(account)
+            latestCookiesByAccount.remove(k)
+            verifiedContextByAccount.remove(k)
         }
     }
 
@@ -366,9 +393,10 @@ open class VulcanApiClient @Inject constructor(
         val cookieStore = createCookieStoreForAccount(account)
             ?: return Result.failure(EduVulcanSessionExpiredException("Brak ciasteczek sesji eduVULCAN."))
 
+        val accountKey = accountCookieKey(account)
         try {
             // 1. Odświeżenie kontekstu na serwerze uczen.eduvulcan.pl (zapobiega błędom HTTP 403)
-            warmUpAndVerifyContext(baseUrl, cookieStore)
+            warmUpAndVerifyContext(baseUrl, cookieStore, accountKey = accountKey)
 
             // 2. Pobranie listy sprawdzianów, prac klasowych, kartkówek i zadań domowych z szerokiego okna semestralnego
             val now = LocalDate.now()
@@ -608,8 +636,9 @@ open class VulcanApiClient @Inject constructor(
         val cookieStore = createCookieStoreForAccount(account)
             ?: return Result.failure(EduVulcanSessionExpiredException("Brak ciasteczek sesji eduVULCAN."))
 
+        val accountKey = accountCookieKey(account)
         try {
-            warmUpAndVerifyContext(baseUrl, cookieStore)
+            warmUpAndVerifyContext(baseUrl, cookieStore, accountKey = accountKey)
 
             // 1. Pobierz listę przedmiotów ucznia (/api/Przedmioty?key=...)
             val subjUrl = apiUrl("$baseUrl/api/Przedmioty")
@@ -637,6 +666,9 @@ open class VulcanApiClient @Inject constructor(
 
             val nowSeconds = System.currentTimeMillis() / 1000
             val resultList = mutableListOf<SubjectAttendance>()
+            var succeededStats = 0
+            var failedStats = 0
+            var lastStatError: IOException? = null
 
             for (i in 0 until subjArray.length()) {
                 val subjObj = subjArray.optJSONObject(i) ?: continue
@@ -664,14 +696,31 @@ open class VulcanApiClient @Inject constructor(
                     )
                 } catch (expired: EduVulcanSessionExpiredException) {
                     throw expired
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    failedStats++
+                    lastStatError = e as? IOException ?: IOException(e.message, e)
                     continue
                 }
-                if (!statRes.isSuccessful) continue
+                if (!statRes.isSuccessful) {
+                    failedStats++
+                    lastStatError = IOException("Błąd pobierania statystyk frekwencji (HTTP ${statRes.code})")
+                    continue
+                }
                 val statBody = statRes.body.trim()
-                if (statBody.isBlank()) continue
+                if (statBody.isBlank()) {
+                    succeededStats++
+                    continue
+                }
+                if (isLoginRedirect(statRes.finalUrl, statBody) || statBody.startsWith("<")) {
+                    throw EduVulcanSessionExpiredException("Sesja eduVULCAN wygasła podczas pobierania frekwencji.")
+                }
 
-                val statJson = runCatching { JSONObject(statBody) }.getOrNull() ?: continue
+                val statJson = runCatching { JSONObject(statBody) }.getOrNull()
+                if (statJson == null) {
+                    failedStats++
+                    continue
+                }
+                succeededStats++
 
                 val rows = statJson.optJSONArray("statystyki") ?: statJson.optJSONArray("Statystyki")
                 var present = 0
@@ -730,6 +779,10 @@ open class VulcanApiClient @Inject constructor(
                 }
             }
 
+            if (subjArray.length() > 0 && succeededStats == 0 && failedStats > 0) {
+                return Result.failure(lastStatError ?: IOException("Nie udało się pobrać statystyk frekwencji z eduVULCAN."))
+            }
+
             return Result.success(resultList)
         } catch (e: EduVulcanSessionExpiredException) {
             return Result.failure(e)
@@ -751,8 +804,9 @@ open class VulcanApiClient @Inject constructor(
         val cookieStore = createCookieStoreForAccount(account)
             ?: return Result.failure(EduVulcanSessionExpiredException("Brak ciasteczek sesji eduVULCAN."))
 
+        val accountKey = accountCookieKey(account)
         try {
-            val contextJson = warmUpAndVerifyContext(baseUrl, cookieStore)
+            val contextJson = warmUpAndVerifyContext(baseUrl, cookieStore, accountKey = accountKey)
 
             // Wyznacz idDziennik z konta lub z /api/Context
             var idDziennik = account.pupilId
@@ -865,6 +919,9 @@ open class VulcanApiClient @Inject constructor(
                     throw IOException("Błąd pobierania ocen dla okresu $periodId (HTTP ${gradesRes.code})")
                 }
                 if (gradesBody.isBlank()) continue
+                if (isLoginRedirect(gradesRes.finalUrl, gradesBody) || gradesBody.startsWith("<")) {
+                    throw EduVulcanSessionExpiredException("Sesja eduVULCAN wygasła podczas pobierania ocen.")
+                }
 
                 val parsedPeriodGrades = parseEduVulcanGradesJson(
                     jsonStr = gradesBody,
@@ -1153,7 +1210,9 @@ open class VulcanApiClient @Inject constructor(
                         break
                     }
 
-                    val verified = runCatching { warmUpAndVerifyContext(baseUrl, cookieStore) }
+                    val verified = runCatching {
+                        warmUpAndVerifyContext(baseUrl, cookieStore, accountKey = accountCookieKey(account), forceNetwork = true)
+                    }
                     if (verified.isSuccess) {
                         contextOk = true
                         break
@@ -1192,7 +1251,7 @@ open class VulcanApiClient @Inject constructor(
         val cookieStore = createCookieStoreForAccount(account)
             ?: return Result.failure(EduVulcanSessionExpiredException("Brak ciasteczek sesji eduVULCAN."))
         return try {
-            warmUpAndVerifyContext(baseUrl, cookieStore)
+            warmUpAndVerifyContext(baseUrl, cookieStore, accountKey = accountCookieKey(account), forceNetwork = true)
             Result.success(cookieStore.serialize())
         } catch (e: Exception) {
             Result.failure(e)
@@ -1274,6 +1333,9 @@ open class VulcanApiClient @Inject constructor(
                 if (isLoginRedirect(currentUrl.toString(), body)) {
                     throw EduVulcanSessionExpiredException("Sesja eduVULCAN wygasła – wymagane ponowne logowanie.")
                 }
+                if (code == 429) {
+                    throw IOException("Serwer eduVULCAN chwilowo ograniczył liczbę zapytań (HTTP 429).")
+                }
                 if (code in 500..599) {
                     throw IOException("Serwer eduVULCAN jest chwilowo niedostępny (HTTP $code).")
                 }
@@ -1283,20 +1345,45 @@ open class VulcanApiClient @Inject constructor(
         throw IOException("Zbyt wiele przekierowań podczas komunikacji z eduVULCAN.")
     }
 
-    private fun warmUpAndVerifyContext(baseUrl: String, cookieStore: EduVulcanSessionCookieStore): JSONObject {
+    private fun warmUpAndVerifyContext(
+        baseUrl: String,
+        cookieStore: EduVulcanSessionCookieStore,
+        accountKey: String? = null,
+        forceNetwork: Boolean = false
+    ): JSONObject {
+        if (!forceNetwork && accountKey != null) {
+            val cached = verifiedContextByAccount[accountKey]
+            if (cached != null && cached.baseUrl == baseUrl &&
+                System.currentTimeMillis() - cached.verifiedAtMs < CONTEXT_CACHE_TTL_MS
+            ) {
+                return cached.json
+            }
+        }
+        if (forceNetwork && accountKey != null) {
+            verifiedContextByAccount.remove(accountKey)
+        }
         val ctxUrl = apiUrl("$baseUrl/api/Context")
-        val res = executeEduVulcanGet(
-            url = ctxUrl,
-            cookieStore = cookieStore,
-            accept = "application/json",
-            referer = "$baseUrl/App"
-        )
+        val res = try {
+            executeEduVulcanGet(
+                url = ctxUrl,
+                cookieStore = cookieStore,
+                accept = "application/json",
+                referer = "$baseUrl/App"
+            )
+        } catch (expired: EduVulcanSessionExpiredException) {
+            if (accountKey != null) verifiedContextByAccount.remove(accountKey)
+            throw expired
+        }
         if (!res.isSuccessful) {
             throw IOException("Błąd sprawdzania kontekstu eduVULCAN (HTTP ${res.code}).")
         }
         val json = runCatching { JSONObject(res.body) }.getOrNull()
         if (json == null || (!json.has("uczniowie") && !json.has("Uczniowie"))) {
+            if (accountKey != null) verifiedContextByAccount.remove(accountKey)
             throw EduVulcanSessionExpiredException("Sesja eduVULCAN jest nieaktywna.")
+        }
+        if (accountKey != null) {
+            verifiedContextByAccount[accountKey] = CachedContext(baseUrl, json, System.currentTimeMillis())
         }
         return json
     }
@@ -1308,7 +1395,7 @@ open class VulcanApiClient @Inject constructor(
         itemId: String,
         cookieStore: EduVulcanSessionCookieStore
     ): JSONObject? {
-        return runCatching {
+        return try {
             val url = apiUrl("$baseUrl/api/$endpoint")
                 .newBuilder()
                 .addQueryParameter("key", key)
@@ -1329,21 +1416,26 @@ open class VulcanApiClient @Inject constructor(
                     else -> null
                 }
             } else null
-        }.getOrNull()
+        } catch (expired: EduVulcanSessionExpiredException) {
+            throw expired
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun isLoginRedirect(finalUrl: String, body: String): Boolean {
         val lowerUrl = finalUrl.lowercase(Locale.ROOT)
         if (lowerUrl.contains("/logowanie") ||
+            lowerUrl.contains("logowanie.eduvulcan.") ||
             lowerUrl.contains("/account/login") ||
             lowerUrl.contains("/end/nieaktywnyuczen") ||
             Regex("""(?:^|/)login(?:\.aspx)?(?:[/?#]|$)""").containsMatchIn(lowerUrl)
         ) return true
-        if (body.contains("id=\"UserName\"") ||
-            body.contains("name=\"UserName\"") ||
-            body.contains("id=\"Password\"") ||
-            body.contains("name=\"Password\"") ||
-            body.contains("captcha-wrapper") ||
+        if (body.contains("id=\"UserName\"", ignoreCase = true) ||
+            body.contains("name=\"UserName\"", ignoreCase = true) ||
+            body.contains("id=\"Password\"", ignoreCase = true) ||
+            body.contains("name=\"Password\"", ignoreCase = true) ||
+            body.contains("captcha-wrapper", ignoreCase = true) ||
             body.contains("Twoja sesja wygasła", ignoreCase = true)
         ) return true
         return false
@@ -1351,6 +1443,7 @@ open class VulcanApiClient @Inject constructor(
 
     companion object {
         internal const val ERR_OIDC_WEBVIEW_NEEDED = "OIDC_FORM_NEEDS_WEBVIEW"
+        private const val CONTEXT_CACHE_TTL_MS = 60_000L
     }
 
     private fun stripHtml(raw: String): String {
@@ -1418,24 +1511,25 @@ open class VulcanApiClient @Inject constructor(
                     .header("vDeviceModel", "Elektron-Vulcan (Android)")
                     .build()
 
-                val response = okHttp.newCall(request).execute()
-                val code = response.code
-                val bodyStr = response.body?.string().orEmpty()
+                okHttp.newCall(request).execute().use { response ->
+                    val code = response.code
+                    val bodyStr = response.body?.string().orEmpty()
 
-                if (response.isSuccessful && bodyStr.isNotBlank()) {
-                    val json = JSONObject(bodyStr)
-                    val status = json.optInt("Status", -1)
-                    if (status == 0) {
-                        val account = parseRegistrationEnvelope(json, input, keyPair)
-                        return Result.success(account)
-                    } else {
-                        val message = json.optString("Message").ifBlank { "Błąd rejestracji VULCAN (Status $status)" }
+                    if (response.isSuccessful && bodyStr.isNotBlank()) {
+                        val json = JSONObject(bodyStr)
+                        val status = json.optInt("Status", -1)
+                        if (status == 0) {
+                            val account = parseRegistrationEnvelope(json, input, keyPair)
+                            return Result.success(account)
+                        } else {
+                            val message = json.optString("Message").ifBlank { "Błąd rejestracji VULCAN (Status $status)" }
+                            lastError = IOException(message)
+                        }
+                    } else if (code == 400 || code == 401 || code == 403) {
+                        val message = runCatching { JSONObject(bodyStr).optString("Message") }.getOrNull()
+                            ?: "Błędny token, symbol lub PIN (HTTP $code)"
                         lastError = IOException(message)
                     }
-                } else if (code == 400 || code == 401 || code == 403) {
-                    val message = runCatching { JSONObject(bodyStr).optString("Message") }.getOrNull()
-                        ?: "Błędny token, symbol lub PIN (HTTP $code)"
-                    lastError = IOException(message)
                 }
             } catch (e: Exception) {
                 lastError = e
@@ -1482,13 +1576,14 @@ open class VulcanApiClient @Inject constructor(
                     .header("Signature", signature)
                     .build()
 
-                val response = okHttp.newCall(request).execute()
-                if (response.isSuccessful) {
-                    val bodyStr = response.body?.string().orEmpty()
-                    if (bodyStr.isNotBlank()) {
-                        val events = parseLegacyOrGroupedExamsJson(bodyStr)
-                        allEvents.addAll(events)
-                        fetchedAny = true
+                okHttp.newCall(request).execute().use { response ->
+                    if (response.isSuccessful) {
+                        val bodyStr = response.body?.string().orEmpty()
+                        if (bodyStr.isNotBlank()) {
+                            val events = parseLegacyOrGroupedExamsJson(bodyStr)
+                            allEvents.addAll(events)
+                            fetchedAny = true
+                        }
                     }
                 }
             } catch (e: Exception) {

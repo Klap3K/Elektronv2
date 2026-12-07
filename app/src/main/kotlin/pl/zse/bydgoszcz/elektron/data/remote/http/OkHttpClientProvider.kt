@@ -101,9 +101,12 @@ object OkHttpClientProvider {
                 if (chain.call().isCanceled()) throw IOException("Canceled")
                 try {
                     val response = chain.proceed(chain.request())
-                    if (response.code in 500..599 && attempt < maxRetries - 1) {
+                    if ((response.code in 500..599 || response.code == 429) && attempt < maxRetries - 1) {
+                        val retryAfterSeconds = if (response.code == 429) {
+                            response.header("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(1L, 10L)
+                        } else null
                         response.close()
-                        backoff(attempt)
+                        backoff(attempt, retryAfterSeconds)
                         attempt++
                         continue
                     }
@@ -111,16 +114,18 @@ object OkHttpClientProvider {
                 } catch (e: IOException) {
                     lastError = e
                     if (attempt >= maxRetries - 1 || chain.call().isCanceled()) throw e
-                    backoff(attempt)
+                    backoff(attempt, null)
                     attempt++
                 }
             }
             throw lastError ?: IOException("RetryInterceptor: exhausted retries")
         }
 
-        private fun backoff(attempt: Int) {
+        private fun backoff(attempt: Int, retryAfterSeconds: Long?) {
+            val delayMs = retryAfterSeconds?.let { it * 1_000L }
+                ?: (500L * (1L shl attempt)).coerceAtMost(4_000L)
             try {
-                Thread.sleep((500L * (1L shl attempt)).coerceAtMost(4_000L))
+                Thread.sleep(delayMs)
             } catch (e: InterruptedException) {
                 Thread.currentThread().interrupt()
                 throw IOException("Interrupted", e)

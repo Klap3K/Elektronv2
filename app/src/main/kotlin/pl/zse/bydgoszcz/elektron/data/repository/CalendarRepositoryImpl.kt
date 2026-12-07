@@ -626,7 +626,6 @@ class CalendarRepositoryImpl @Inject constructor(
                     gradesRes.fold(
                         onSuccess = { remoteGrades ->
                             successAny = true
-                            activeAccount = persistCookiesIfUpdatedLocked(activeAccount!!)
                             if (remoteGrades.isNotEmpty()) {
                                 val existingGrades = gradeDao.getAll()
                                 val existingIds = existingGrades.map { it.id }.toSet()
@@ -690,10 +689,13 @@ class CalendarRepositoryImpl @Inject constructor(
 
         if (successAny) {
             var written = collectedEvents.size
-            // Partial success must not hide that exams/school events stayed stale.
-            val partialError = if (!eventsFetched && lastError != null) {
-                "Nie udało się odświeżyć sprawdzianów z eduVULCAN."
-            } else null
+            // Partial success must not hide that exams/school events/grades/attendance stayed stale.
+            val partialError = when {
+                !eventsFetched && lastError != null -> "Nie udało się odświeżyć sprawdzianów z eduVULCAN."
+                eduVulcanError != null && eduVulcanError !is EduVulcanSessionExpiredException ->
+                    "Częściowa synchronizacja z eduVULCAN: nie wszystkie dane udało się pobrać."
+                else -> null
+            }
             // A failed events call must not wipe the stored list (grades/attendance alone still count as success).
             if (eventsFetched) {
                 // Zachowujemy również świeże wydarzenia przechwycone z powiadomień zainstalowanej aplikacji eduVULCAN

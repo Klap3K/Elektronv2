@@ -22,6 +22,7 @@ data class AccentTones(
 object Accents {
 
     fun light(accent: AccentSetting): AccentTones = when (accent.color) {
+        AccentColor.SWISS -> AccentTones(Color(0xFF0C0C0E), Color.White, Color(0xFFE4E4E7), Color(0xFF09090B))
         AccentColor.GREEN -> AccentTones(Color(0xFF237A45), Color.White, Color(0xFFD9F2E1), Color(0xFF0A3A1E))
         AccentColor.BLUE -> AccentTones(Color(0xFF007C98), Color.White, Color(0xFFD3F1F8), Color(0xFF00343F))
         AccentColor.PURPLE -> AccentTones(Color(0xFF8036C0), Color.White, Color(0xFFF1E4FD), Color(0xFF30104F))
@@ -31,6 +32,7 @@ object Accents {
     }
 
     fun dark(accent: AccentSetting): AccentTones = when (accent.color) {
+        AccentColor.SWISS -> AccentTones(Color(0xFFF5F5F7), Color(0xFF000000), Color(0xFF232329), Color(0xFFF5F5F7))
         AccentColor.GREEN -> AccentTones(Color(0xFF5FD68A), Color(0xFF00391A), Color(0xFF163B25), Color(0xFFC8F5D6))
         AccentColor.BLUE -> AccentTones(Color(0xFF3DCFEF), Color(0xFF00313D), Color(0xFF0B3440), Color(0xFFBDF0FB))
         AccentColor.PURPLE -> AccentTones(Color(0xFFC99BFF), Color(0xFF30104F), Color(0xFF3A2458), Color(0xFFF0E2FF))
@@ -40,8 +42,11 @@ object Accents {
     }
 
     /** Kółko palety w Ustawieniach (dla własnego - wybrany kolor). */
-    fun swatch(color: AccentColor, custom: Long): Color =
-        if (color == AccentColor.CUSTOM) Color(custom) else light(AccentSetting(color)).primary
+    fun swatch(color: AccentColor, custom: Long): Color = when (color) {
+        AccentColor.SWISS -> Color(0xFF18181B)
+        AccentColor.CUSTOM -> Color(custom)
+        else -> light(AccentSetting(color)).primary
+    }
 
     private fun AccentMath.Tones.toTones() =
         AccentTones(Color(primary), Color(onPrimary), Color(container), Color(onContainer))

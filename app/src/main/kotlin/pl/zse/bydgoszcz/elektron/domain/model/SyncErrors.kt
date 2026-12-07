@@ -14,6 +14,7 @@ object SyncErrors {
 
     const val OFFLINE = "Brak połączenia z internetem albo ze stroną szkoły."
     const val SERVER = "Strona szkoły chwilowo nie odpowiada - spróbuj za chwilę."
+    const val RATE_LIMITED = "Zbyt wiele zapytań do serwera (HTTP 429) - spróbuj za chwilę."
     const val GENERIC = "Nie udało się odświeżyć danych."
 
     private val HTTP_CODE = Regex("HTTP (\\d{3})")
@@ -26,7 +27,9 @@ object SyncErrors {
                 is ArticleContentException -> return ArticleContentException.USER_MESSAGE
                 is SchoolPageChangedException -> return SchoolPageChangedException.USER_MESSAGE
                 is UnknownHostException, is ConnectException, is SocketTimeoutException, is SSLException -> return OFFLINE
-                is IOException -> HTTP_CODE.find(e.message.orEmpty())?.let { return SERVER }
+                is IOException -> HTTP_CODE.find(e.message.orEmpty())?.let { match ->
+                    return if (match.groupValues[1] == "429") RATE_LIMITED else SERVER
+                }
             }
             e = e.cause
         }

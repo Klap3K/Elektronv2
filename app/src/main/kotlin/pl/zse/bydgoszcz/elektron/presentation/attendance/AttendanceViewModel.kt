@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import pl.zse.bydgoszcz.elektron.domain.model.EduVulcanSession
@@ -64,7 +65,13 @@ class AttendanceViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            repo.sync()
+            // Inicjalizuj dane demonstracyjne tylko przy braku konta i pustej bazie — nie wywołuj
+            // zbędnych zapytań sieciowych do eduVULCAN przy każdym otwarciu zakładki Dziennik.
+            val account = runCatching { calendarRepo.vulcanAccount.first() }.getOrNull()
+            val overall = runCatching { repo.observeOverall().first() }.getOrNull()
+            if (account == null && (overall == null || overall.totalHours == 0)) {
+                repo.sync()
+            }
         }
     }
 
@@ -87,8 +94,13 @@ class AttendanceViewModel @Inject constructor(
         _isSyncing.value = true
         viewModelScope.launch {
             try {
-                calendarRepo.sync()
-                repo.sync()
+                val account = runCatching { calendarRepo.vulcanAccount.first() }.getOrNull()
+                val syncRes = calendarRepo.sync()
+                // calendarRepo.sync() synchronizuje również frekwencję dla konta eduVULCAN;
+                // repo.sync() wywołujemy tylko jako fallback (np. dla danych demo lub częściowego błędu).
+                if (account == null || !account.isEduVulcan || syncRes.isFailure) {
+                    repo.sync()
+                }
             } finally {
                 _isSyncing.value = false
             }
@@ -100,8 +112,10 @@ class AttendanceViewModel @Inject constructor(
         _isSyncing.value = true
         viewModelScope.launch {
             try {
-                calendarRepo.connectEduVulcan(session)
-                repo.sync()
+                val res = calendarRepo.connectEduVulcan(session)
+                if (res.isFailure) {
+                    repo.sync()
+                }
             } finally {
                 _isSyncing.value = false
             }

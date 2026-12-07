@@ -203,8 +203,10 @@ class EduVulcanNotificationListener : NotificationListenerService() {
             }
 
             if (isExamOrQuiz || isGrade || lower.contains("frekwencj") || lower.contains("nieobecno") || lower.contains("spóźnien")) {
-                runCatching { entryPoint.calendarRepository().sync() }
-                runCatching { entryPoint.attendanceRepository().sync() }
+                val syncRes = runCatching { entryPoint.calendarRepository().sync() }.getOrNull()
+                if (syncRes == null || syncRes.isFailure) {
+                    runCatching { entryPoint.attendanceRepository().sync() }
+                }
             }
         }
     }

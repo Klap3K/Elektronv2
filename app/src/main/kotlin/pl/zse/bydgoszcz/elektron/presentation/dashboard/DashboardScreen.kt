@@ -454,13 +454,13 @@ private fun SwissDashboardHeader(
                                 .size(7.dp)
                                 .alpha(dotAlpha)
                                 .clip(CircleShape)
-                                .background(swiss.signal)
+                                .background(swiss.accent)
                         )
                     }
                     Text(
                         text = statusText,
                         style = SwissType.monoBadge.copy(fontSize = 11.sp),
-                        color = if (status == DashboardViewModel.LessonStatus.Now) swiss.signal else swiss.inkSecondary,
+                        color = if (status == DashboardViewModel.LessonStatus.Now) swiss.accent else swiss.inkSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -537,6 +537,8 @@ private fun SwissHeroLessonCard(
                     DashboardViewModel.LessonStatus.None -> "PLAN"
                 } + (room?.let { " · SALA $it" } ?: "")
 
+                val isCustomHero = swiss.heroBg != pl.zse.bydgoszcz.elektron.presentation.common.theme.OledSwissColors.heroBg &&
+                    swiss.heroBg != pl.zse.bydgoszcz.elektron.presentation.common.theme.LightSwissColors.heroBg
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -545,10 +547,10 @@ private fun SwissHeroLessonCard(
                     Text(
                         text = statusBadge,
                         style = SwissType.monoBadge.copy(fontWeight = FontWeight.Bold),
-                        color = if (status == DashboardViewModel.LessonStatus.Now || lesson.substitution != null) {
-                            swiss.signal
-                        } else {
-                            cardSubInk
+                        color = when {
+                            isCustomHero -> cardInk
+                            status == DashboardViewModel.LessonStatus.Now || lesson.substitution != null -> swiss.signal
+                            else -> cardSubInk
                         },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -604,7 +606,7 @@ private fun SwissHeroLessonCard(
                             .fillMaxWidth()
                             .height(4.dp)
                             .clip(RoundedCornerShape(999.dp)),
-                        color = swiss.signal,
+                        color = if (isCustomHero) cardInk else swiss.signal,
                         trackColor = cardInk.copy(alpha = 0.14f)
                     )
                 }

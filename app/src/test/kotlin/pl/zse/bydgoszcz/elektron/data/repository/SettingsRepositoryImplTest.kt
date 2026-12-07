@@ -48,5 +48,28 @@ class SettingsRepositoryImplTest {
         delay(300)
         job.cancel()
         assertEquals(listOf<String?>("o3"), seen.toList())
+
+        // 3. Zapis i odczyt personalizacji kolorystycznej aplikacji i widżetów.
+        val customAccent = pl.zse.bydgoszcz.elektron.domain.model.AccentSetting(
+            pl.zse.bydgoszcz.elektron.domain.model.AccentColor.CUSTOM,
+            0xFF2288CC
+        )
+        repo.setAccent(customAccent)
+        assertEquals(customAccent, repo.accent.first())
+
+        val customWidgetLook = pl.zse.bydgoszcz.elektron.domain.model.WidgetLook(
+            opacity = 65,
+            showTeacher = false,
+            showRoom = true,
+            colorMode = pl.zse.bydgoszcz.elektron.domain.model.WidgetColorMode.CUSTOM,
+            themeOverride = pl.zse.bydgoszcz.elektron.domain.model.WidgetThemeOverride.DARK,
+            accent = pl.zse.bydgoszcz.elektron.domain.model.AccentSetting(
+                pl.zse.bydgoszcz.elektron.domain.model.AccentColor.PURPLE,
+                0xFFAA33FF
+            ),
+            tintedBackground = true
+        )
+        repo.setWidgetLook(customWidgetLook)
+        assertEquals(customWidgetLook, repo.widgetLook.first())
     }
 }

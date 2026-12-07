@@ -46,7 +46,9 @@ class AccentMathTest {
     }
 
     @Test
-    fun oldPaletteKeysFallBackToBlue() {
+    fun oldPaletteKeysFallBackToBlueAndNullDefaultsToSwiss() {
+        assertEquals(AccentColor.SWISS, AccentColor.fromKey(null))
+        assertEquals(AccentColor.SWISS, AccentColor.fromKey("swiss"))
         assertEquals(AccentColor.BLUE, AccentColor.fromKey("graphite"))
         assertEquals(AccentColor.CUSTOM, AccentColor.fromKey("custom"))
     }

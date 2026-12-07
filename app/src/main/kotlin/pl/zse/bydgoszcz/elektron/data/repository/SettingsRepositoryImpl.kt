@@ -5,7 +5,9 @@ import pl.zse.bydgoszcz.elektron.domain.model.AccentSetting
 import pl.zse.bydgoszcz.elektron.domain.model.AccentColor
 import java.time.LocalTime
 import pl.zse.bydgoszcz.elektron.domain.model.ReminderMode
+import pl.zse.bydgoszcz.elektron.domain.model.WidgetColorMode
 import pl.zse.bydgoszcz.elektron.domain.model.WidgetLook
+import pl.zse.bydgoszcz.elektron.domain.model.WidgetThemeOverride
 import pl.zse.bydgoszcz.elektron.domain.model.QuietHours
 import pl.zse.bydgoszcz.elektron.domain.model.ReminderSettings
 import pl.zse.bydgoszcz.elektron.domain.model.StartScreen
@@ -90,6 +92,11 @@ class SettingsRepositoryImpl internal constructor(
         val WIDGET_OPACITY = intPreferencesKey("widget_opacity")
         val WIDGET_TEACHER = booleanPreferencesKey("widget_show_teacher")
         val WIDGET_ROOM = booleanPreferencesKey("widget_show_room")
+        val WIDGET_COLOR_MODE = stringPreferencesKey("widget_color_mode")
+        val WIDGET_THEME_OVERRIDE = stringPreferencesKey("widget_theme_override")
+        val WIDGET_ACCENT = stringPreferencesKey("widget_accent_color")
+        val WIDGET_ACCENT_CUSTOM = longPreferencesKey("widget_accent_custom")
+        val WIDGET_TINTED_BG = booleanPreferencesKey("widget_tinted_bg")
         val SUBJECT_STYLES = stringPreferencesKey("subject_styles")
         val LOOK_WEEK = booleanPreferencesKey("timetable_week_view")
         val LOOK_ROOM = booleanPreferencesKey("timetable_show_room")
@@ -220,7 +227,14 @@ class SettingsRepositoryImpl internal constructor(
         WidgetLook(
             opacity = (it[Keys.WIDGET_OPACITY] ?: 100).coerceIn(0, 100),
             showTeacher = it[Keys.WIDGET_TEACHER] ?: true,
-            showRoom = it[Keys.WIDGET_ROOM] ?: true
+            showRoom = it[Keys.WIDGET_ROOM] ?: true,
+            colorMode = WidgetColorMode.fromKey(it[Keys.WIDGET_COLOR_MODE]),
+            themeOverride = WidgetThemeOverride.fromKey(it[Keys.WIDGET_THEME_OVERRIDE]),
+            accent = AccentSetting(
+                color = AccentColor.fromKey(it[Keys.WIDGET_ACCENT]),
+                custom = it[Keys.WIDGET_ACCENT_CUSTOM] ?: AccentSetting.DEFAULT_CUSTOM
+            ),
+            tintedBackground = it[Keys.WIDGET_TINTED_BG] ?: false
         )
     }.distinctUntilChanged()
     override suspend fun setWidgetLook(value: WidgetLook) {
@@ -228,6 +242,11 @@ class SettingsRepositoryImpl internal constructor(
             it[Keys.WIDGET_OPACITY] = value.opacity
             it[Keys.WIDGET_TEACHER] = value.showTeacher
             it[Keys.WIDGET_ROOM] = value.showRoom
+            it[Keys.WIDGET_COLOR_MODE] = value.colorMode.key
+            it[Keys.WIDGET_THEME_OVERRIDE] = value.themeOverride.key
+            it[Keys.WIDGET_ACCENT] = value.accent.color.key
+            it[Keys.WIDGET_ACCENT_CUSTOM] = value.accent.custom
+            it[Keys.WIDGET_TINTED_BG] = value.tintedBackground
         }
     }
 

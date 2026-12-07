@@ -14,8 +14,9 @@ class SyncErrorsTest {
         assertEquals(SyncErrors.OFFLINE, SyncErrors.userMessage(IOException("unexpected end of stream")))
     }
 
-    @Test fun serverError() {
+    @Test fun serverAndRateLimitErrors() {
         assertEquals(SyncErrors.SERVER, SyncErrors.userMessage(IOException("Zastępstwa: HTTP 503 dla https://zastepstwa.zse.bydgoszcz.pl/index.html")))
+        assertEquals(SyncErrors.RATE_LIMITED, SyncErrors.userMessage(IOException("Serwer eduVULCAN chwilowo ograniczył liczbę zapytań (HTTP 429).")))
     }
 
     @Test fun pageChangedAndWrapped() {

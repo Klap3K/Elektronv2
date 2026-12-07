@@ -313,4 +313,115 @@ class EduVulcanSessionPersistenceTest {
         assertEquals(42, parsed.idDziennik)
         assertEquals("Jan Kowalski", parsed.pupilName)
     }
+
+    @Test
+    fun `context cache avoids duplicate api Context calls across sequential sync endpoints`() {
+        var contextCalls = 0
+        val client = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                val req = chain.request()
+                val path = req.url.encodedPath
+                val jsonType = "application/json; charset=utf-8".toMediaType()
+                when {
+                    path.endsWith("/api/Context") -> {
+                        contextCalls++
+                        Response.Builder()
+                            .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                            .body("""{"uczniowie":[{"key":"student-key-1","idDziennik":42,"uczen":"Jan Kowalski"}]}""".toResponseBody(jsonType))
+                            .build()
+                    }
+                    path.endsWith("/api/SprawdzianyZadaniaDomowe") -> Response.Builder()
+                        .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                        .body("[]".toResponseBody(jsonType)).build()
+                    path.endsWith("/api/Przedmioty") -> Response.Builder()
+                        .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                        .body("[]".toResponseBody(jsonType)).build()
+                    path.endsWith("/api/OkresyKlasyfikacyjne") -> Response.Builder()
+                        .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                        .body("[]".toResponseBody(jsonType)).build()
+                    else -> Response.Builder()
+                        .request(req).protocol(Protocol.HTTP_1_1).code(404).message("Not Found")
+                        .body("".toResponseBody(jsonType)).build()
+                }
+            })
+            .build()
+
+        val api = VulcanApiClient(client)
+        val acc = testAccount("EfebSso=alive")
+        assertTrue(api.fetchEduVulcanEvents(acc).isSuccess)
+        assertTrue(api.fetchEduVulcanAttendance(acc).isSuccess)
+        assertTrue(api.fetchEduVulcanGrades(acc).isSuccess)
+        assertEquals(1, contextCalls)
+    }
+
+    @Test
+    fun `expired scoped cookies are discarded on merge and serialize`() {
+        val pastMs = System.currentTimeMillis() - 60_000L
+        val futureMs = System.currentTimeMillis() + 3_600_000L
+        val raw = "@scope=uczen.eduvulcan.pl|/bydgoszcz|1|$pastMs; StaleCookie=old\n" +
+            "@scope=eduvulcan.pl|/|0|$futureMs; FreshCookie=live"
+        val store = EduVulcanSessionCookieStore(raw, syncToWebViewCookieManager = false)
+        val header = store.header()
+        assertFalse(header.contains("StaleCookie="))
+        assertTrue(header.contains("FreshCookie=live"))
+        assertFalse(store.serialize().contains("StaleCookie="))
+    }
+
+    @Test
+    fun `fetchEduVulcanGrades throws EduVulcanSessionExpiredException when Oceny returns HTML`() {
+        val client = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                val req = chain.request()
+                val path = req.url.encodedPath
+                val jsonType = "application/json; charset=utf-8".toMediaType()
+                when {
+                    path.endsWith("/api/Context") -> Response.Builder()
+                        .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                        .body("""{"uczniowie":[{"key":"student-key-1","idDziennik":42}]}""".toResponseBody(jsonType)).build()
+                    path.endsWith("/api/OkresyKlasyfikacyjne") -> Response.Builder()
+                        .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                        .body("""[{"id":1,"numerOkresu":1,"dataOd":"2026-09-01","dataDo":"2027-01-31"}]""".toResponseBody(jsonType)).build()
+                    path.endsWith("/api/Oceny") -> Response.Builder()
+                        .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                        .body("<html><body>Logowanie</body></html>".toResponseBody("text/html".toMediaType())).build()
+                    else -> Response.Builder()
+                        .request(req).protocol(Protocol.HTTP_1_1).code(404).message("Not Found")
+                        .body("".toResponseBody(jsonType)).build()
+                }
+            })
+            .build()
+
+        val res = VulcanApiClient(client).fetchEduVulcanGrades(testAccount())
+        assertTrue(res.isFailure)
+        assertTrue(res.exceptionOrNull() is EduVulcanSessionExpiredException)
+    }
+
+    @Test
+    fun `fetchEduVulcanAttendance fails when all subject stat requests return 429`() {
+        val client = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                val req = chain.request()
+                val path = req.url.encodedPath
+                val jsonType = "application/json; charset=utf-8".toMediaType()
+                when {
+                    path.endsWith("/api/Context") -> Response.Builder()
+                        .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                        .body("""{"uczniowie":[{"key":"student-key-1","idDziennik":42}]}""".toResponseBody(jsonType)).build()
+                    path.endsWith("/api/Przedmioty") -> Response.Builder()
+                        .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                        .body("""[{"id":10,"nazwa":"Matematyka"}]""".toResponseBody(jsonType)).build()
+                    path.endsWith("/api/FrekwencjaStatystyki") -> Response.Builder()
+                        .request(req).protocol(Protocol.HTTP_1_1).code(429).message("Too Many Requests")
+                        .body("".toResponseBody(jsonType)).build()
+                    else -> Response.Builder()
+                        .request(req).protocol(Protocol.HTTP_1_1).code(404).message("Not Found")
+                        .body("".toResponseBody(jsonType)).build()
+                }
+            })
+            .build()
+
+        val res = VulcanApiClient(client).fetchEduVulcanAttendance(testAccount())
+        assertTrue(res.isFailure)
+        assertTrue(res.exceptionOrNull()?.message?.contains("429") == true)
+    }
 }

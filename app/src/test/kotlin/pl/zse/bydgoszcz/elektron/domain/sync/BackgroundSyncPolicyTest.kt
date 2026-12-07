@@ -13,11 +13,11 @@ class BackgroundSyncPolicyTest {
     }
     @Test fun onlySubstitutionsAreDueAfterFifteenMinutes() {
         val due = SyncRequest.ALL_SOURCES.filter { BackgroundSyncPolicy.isDue(it, 100, 100 + 900) }
-        assertEquals(listOf(SyncOutcome.SUBSTITUTIONS, SyncOutcome.CALENDAR), due)
+        assertEquals(listOf(SyncOutcome.SUBSTITUTIONS), due)
     }
     @Test fun deadlinesAreInclusive() {
         for ((source, interval) in mapOf(SyncOutcome.SIDEBAR to 86400L,
-            SyncOutcome.TIMETABLE to 21600L, SyncOutcome.ANNOUNCEMENTS to 3600L)) {
+            SyncOutcome.TIMETABLE to 21600L, SyncOutcome.ANNOUNCEMENTS to 3600L, SyncOutcome.CALENDAR to 3600L)) {
             assertFalse(BackgroundSyncPolicy.isDue(source, 100, 100 + interval - 1))
             assertTrue(BackgroundSyncPolicy.isDue(source, 100, 100 + interval))
         }
@@ -27,7 +27,7 @@ class BackgroundSyncPolicyTest {
         val late = java.time.LocalTime.of(23, 30)
         assertTrue(BackgroundSyncPolicy.isDue(SyncOutcome.SUBSTITUTIONS, 100, 100 + 900, java.time.LocalTime.NOON))
         assertTrue(BackgroundSyncPolicy.isDue(SyncOutcome.SUBSTITUTIONS, 100, 100 + 900))
-        for (source in listOf(SyncOutcome.SUBSTITUTIONS, SyncOutcome.ANNOUNCEMENTS)) {
+        for (source in listOf(SyncOutcome.SUBSTITUTIONS, SyncOutcome.ANNOUNCEMENTS, SyncOutcome.CALENDAR)) {
             assertFalse(BackgroundSyncPolicy.isDue(source, 100, 100 + 900, late))
             assertFalse(BackgroundSyncPolicy.isDue(source, 100, 100 + interval - 1, late))
             assertTrue(BackgroundSyncPolicy.isDue(source, 100, 100 + interval, late))

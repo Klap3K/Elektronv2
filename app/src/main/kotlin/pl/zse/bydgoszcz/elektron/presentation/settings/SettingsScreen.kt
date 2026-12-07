@@ -356,6 +356,20 @@ fun SettingsScreen(
                         }
                     }
                     RowDivider()
+                    val wallpaper = state.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                    AccentPicker(state.accent, wallpaperActive = wallpaper) {
+                        viewModel.setAccent(it)
+                        if (wallpaper) viewModel.setDynamicColor(false)
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        RowDivider()
+                        SwitchRow(
+                            "Kolory z tapety",
+                            state.dynamicColor,
+                            supporting = "Material You zamiast koloru akcentu"
+                        ) { viewModel.setDynamicColor(it) }
+                    }
+                    RowDivider()
                     SingleChoiceSegmentedButtonRow(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
                     ) {
@@ -420,7 +434,15 @@ fun SettingsScreen(
 
             item(key = "bar") { pl.zse.bydgoszcz.elektron.presentation.transit.TransitVisibilitySection(transitViewModel) }
 
-            item(key = "widgets") { WidgetsSection(state.widgetLook) { viewModel.setWidgetLook(it) } }
+            item(key = "widgets") {
+                WidgetsSection(
+                    current = state.widgetLook,
+                    appThemeMode = state.themeMode,
+                    appDynamicColor = state.dynamicColor,
+                    appAccent = state.accent,
+                    onChange = viewModel::setWidgetLook
+                )
+            }
 
             // === 4. Aplikacja i System ===
             item(key = "cat_app") {
@@ -685,7 +707,7 @@ internal fun SwitchRow(label: String, checked: Boolean, enabled: Boolean = true,
             checked = checked, onCheckedChange = null, enabled = enabled,
             colors = SwitchDefaults.colors(
                 checkedTrackColor = MaterialTheme.colorScheme.primary,
-                checkedThumbColor = Color.White,
+                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                 checkedBorderColor = Color.Transparent,
                 uncheckedBorderColor = Color.Transparent,
                 // Wyłączony przełącznik musi być wyraźnie widoczny na ciemnej karcie.

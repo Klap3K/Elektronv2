@@ -12,6 +12,7 @@ import pl.zse.bydgoszcz.elektron.domain.model.LessonClock
 import pl.zse.bydgoszcz.elektron.domain.model.JointGroups
 import pl.zse.bydgoszcz.elektron.domain.model.AccentSetting
 import pl.zse.bydgoszcz.elektron.domain.model.WidgetLook
+import pl.zse.bydgoszcz.elektron.domain.model.WidgetThemeOverride
 import pl.zse.bydgoszcz.elektron.domain.model.SubjectStyles
 import pl.zse.bydgoszcz.elektron.domain.model.SubjectStyle
 import android.content.Context
@@ -152,19 +153,32 @@ object WidgetDataLoader {
     fun entryPoint(context: Context): WidgetEntryPoint =
         EntryPointAccessors.fromApplication(context.applicationContext, WidgetEntryPoint::class.java)
 
-    /** Kolory widżetów według ustawień aplikacji (motyw, kolory z tapety). */
+    /** Kolory widżetów według ustawień aplikacji i widżetów (motyw, kolory z tapety, akcent). */
     suspend fun palette(context: Context): WidgetPalette {
         val ep = entryPoint(context)
-        val mode = runCatchingCancellable { ep.settings().themeMode.first() }.getOrDefault(ThemeMode.SYSTEM)
+        val appMode = runCatchingCancellable { ep.settings().themeMode.first() }.getOrDefault(ThemeMode.SYSTEM)
         val dynamic = runCatchingCancellable { ep.settings().dynamicColor.first() }.getOrDefault(false)
-        val opacity = runCatchingCancellable { ep.settings().widgetLook.first().opacity }.getOrDefault(100)
+        val look = runCatchingCancellable { ep.settings().widgetLook.first() }.getOrDefault(WidgetLook())
         val accent = runCatchingCancellable { ep.settings().accent.first() }.getOrDefault(AccentSetting())
+        val baseMode = when (look.themeOverride) {
+            WidgetThemeOverride.FOLLOW_APP -> appMode
+            WidgetThemeOverride.SYSTEM -> ThemeMode.SYSTEM
+            WidgetThemeOverride.LIGHT -> ThemeMode.LIGHT
+            WidgetThemeOverride.DARK -> ThemeMode.DARK
+        }
         // Odczyt kolorów tapety to wywołanie usługi systemowej - poza wątkiem głównym i z limitem czasu.
-        val wallpaper = if (mode == ThemeMode.SYSTEM && opacity < WidgetWallpaper.OPACITY)
+        val wallpaper = if (baseMode == ThemeMode.SYSTEM && look.opacity < WidgetWallpaper.OPACITY)
             kotlinx.coroutines.withTimeoutOrNull(1_000) {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { WidgetWallpaper.supportsDarkText(context) }
             } else null
-        return WidgetPalettes.create(context, WidgetWallpaper.effectiveMode(mode, opacity, wallpaper), dynamic, opacity, accent)
+        return WidgetPalettes.create(
+            context = context,
+            mode = WidgetWallpaper.effectiveMode(baseMode, look.opacity, wallpaper),
+            dynamic = dynamic,
+            opacity = look.opacity,
+            accent = accent,
+            look = look
+        )
     }
 
     suspend fun load(context: Context): WidgetState = runCatchingCancellable { loadChecked(context) }

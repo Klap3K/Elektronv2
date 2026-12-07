@@ -47,12 +47,29 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
+import pl.zse.bydgoszcz.elektron.domain.model.AccentSetting
 import pl.zse.bydgoszcz.elektron.domain.model.LessonReminders
 import pl.zse.bydgoszcz.elektron.domain.model.QuietHours
 import pl.zse.bydgoszcz.elektron.domain.model.ReminderMode
 import pl.zse.bydgoszcz.elektron.domain.model.ReminderSettings
 import pl.zse.bydgoszcz.elektron.domain.model.StartScreen
+import pl.zse.bydgoszcz.elektron.domain.model.WidgetColorMode
 import pl.zse.bydgoszcz.elektron.domain.model.WidgetLook
+import pl.zse.bydgoszcz.elektron.domain.model.WidgetThemeOverride
+import pl.zse.bydgoszcz.elektron.domain.repository.ThemeMode
+import pl.zse.bydgoszcz.elektron.widget.ResolvedWidgetColors
+import pl.zse.bydgoszcz.elektron.widget.WidgetPalettes
 import pl.zse.bydgoszcz.elektron.presentation.common.GroupedSection
 import pl.zse.bydgoszcz.elektron.presentation.common.pressable
 import pl.zse.bydgoszcz.elektron.presentation.common.BackgroundWork
@@ -288,19 +305,64 @@ internal fun RemindersSection(current: ReminderSettings, status: LessonReminderS
     }
 }
 
+private val WIDGET_THEME_OPTIONS = listOf(
+    WidgetThemeOverride.FOLLOW_APP to "Jak w aplikacji",
+    WidgetThemeOverride.SYSTEM to "Auto (system)",
+    WidgetThemeOverride.LIGHT to "Jasny",
+    WidgetThemeOverride.DARK to "Ciemny"
+)
+
 @Composable
-internal fun WidgetsSection(current: WidgetLook, onChange: (WidgetLook) -> Unit) {
-    GroupedSection("Widżety", icon = Icons.Outlined.Widgets, footer = "Dotyczy wszystkich widżetów eLektronu na ekranie głównym. W motywie Auto przy przezroczystości powyżej 40% kolor tekstu dopasowuje się do tapety (jasna tapeta - ciemny tekst).") {
-        // Suwak pokazuje przezroczystość (0% = pełne tło, 100% = bez tła); zapisujemy krycie.
-        // Widżety odświeżają się po puszczeniu suwaka, nie przy każdym ruchu palca.
-        var transparency by remember(current.opacity) { mutableFloatStateOf((100 - current.opacity).toFloat()) }
+internal fun WidgetsSection(
+    current: WidgetLook,
+    appThemeMode: ThemeMode = ThemeMode.SYSTEM,
+    appDynamicColor: Boolean = false,
+    appAccent: AccentSetting = AccentSetting(),
+    onChange: (WidgetLook) -> Unit
+) {
+    val ctx = LocalContext.current
+    val swiss = LocalSwissColors.current
+    val systemDark = isSystemInDarkTheme()
+    var choosingTheme by remember { mutableStateOf(false) }
+
+    // Suwak pokazuje przezroczystość (0% = pełne tło, 100% = bez tła); zapisujemy krycie.
+    // Widżety odświeżają się po puszczeniu suwaka, nie przy każdym ruchu palca.
+    var transparency by remember(current.opacity) { mutableFloatStateOf((100 - current.opacity).toFloat()) }
+    val previewLook = current.copy(opacity = 100 - transparency.roundToInt())
+    val previewDark = when (previewLook.themeOverride) {
+        WidgetThemeOverride.FOLLOW_APP -> when (appThemeMode) {
+            ThemeMode.SYSTEM -> systemDark
+            ThemeMode.LIGHT -> false
+            ThemeMode.DARK -> true
+        }
+        WidgetThemeOverride.SYSTEM -> systemDark
+        WidgetThemeOverride.LIGHT -> false
+        WidgetThemeOverride.DARK -> true
+    }
+    val (dayColors, nightColors) = remember(ctx, appDynamicColor, previewLook, appAccent) {
+        WidgetPalettes.resolvePair(ctx, appDynamicColor, previewLook.opacity, appAccent, previewLook)
+    }
+    val previewColors = if (previewDark) nightColors else dayColors
+
+    GroupedSection(
+        "Widżety",
+        icon = Icons.Outlined.Widgets,
+        footer = "Dotyczy wszystkich widżetów eLektronu na ekranie głównym. W motywie Auto przy przezroczystości powyżej 40% kolor tekstu dopasowuje się do tapety (jasna tapeta - ciemny tekst)."
+    ) {
+        WidgetLivePreview(
+            colors = previewColors,
+            showRoom = current.showRoom,
+            showTeacher = current.showTeacher,
+            borderColor = swiss.borderSubtle
+        )
+        RowDivider()
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("Przezroczystość tła", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             Text("${transparency.roundToInt()}%", style = MaterialTheme.typography.bodyLarge,
-                color = LocalSwissColors.current.inkSecondary)
+                color = swiss.inkSecondary)
         }
         Slider(
             value = transparency,
@@ -311,9 +373,162 @@ internal fun WidgetsSection(current: WidgetLook, onChange: (WidgetLook) -> Unit)
                 .semantics { contentDescription = "Przezroczystość tła widżetów" }
         )
         RowDivider()
+        val themeLabel = WIDGET_THEME_OPTIONS.firstOrNull { it.first == current.themeOverride }?.second ?: "Jak w aplikacji"
+        ValueRow("Motyw widżetów", themeLabel) { choosingTheme = true }
+        RowDivider()
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Text("Kolory widżetów", style = MaterialTheme.typography.bodyLarge, color = swiss.inkPrimary)
+            Spacer(Modifier.height(8.dp))
+            val colorModes = buildList {
+                add(WidgetColorMode.FOLLOW_APP to "Jak w aplikacji")
+                add(WidgetColorMode.CUSTOM to "Własny")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    add(WidgetColorMode.WALLPAPER to "Z tapety")
+                }
+            }
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                colorModes.forEachIndexed { idx, (mode, label) ->
+                    SegmentedButton(
+                        selected = current.colorMode == mode,
+                        onClick = { onChange(current.copy(colorMode = mode)) },
+                        shape = SegmentedButtonDefaults.itemShape(idx, colorModes.size),
+                        icon = {}
+                    ) { Text(label, maxLines = 1) }
+                }
+            }
+        }
+        if (current.colorMode == WidgetColorMode.CUSTOM) {
+            RowDivider()
+            AccentPicker(
+                current = current.accent,
+                title = "Akcent widżetów",
+                onChange = { onChange(current.copy(accent = it)) }
+            )
+        }
+        RowDivider()
+        SwitchRow(
+            "Barwione tło widżetów",
+            current.tintedBackground,
+            supporting = "Delikatny odcień koloru na karcie widżetu"
+        ) { onChange(current.copy(tintedBackground = it)) }
+        RowDivider()
         SwitchRow("Pokazuj salę", current.showRoom) { onChange(current.copy(showRoom = it)) }
         RowDivider()
         SwitchRow("Pokazuj nauczyciela", current.showTeacher) { onChange(current.copy(showTeacher = it)) }
+    }
+    if (choosingTheme) {
+        ChoiceDialog(
+            title = "Motyw widżetów",
+            options = WIDGET_THEME_OPTIONS,
+            selected = current.themeOverride,
+            onSelect = { onChange(current.copy(themeOverride = it)); choosingTheme = false },
+            onDismiss = { choosingTheme = false }
+        )
+    }
+}
+
+@Composable
+private fun WidgetLivePreview(
+    colors: ResolvedWidgetColors,
+    showRoom: Boolean,
+    showTeacher: Boolean,
+    borderColor: Color
+) {
+    // Subtelne tło "tapety" pod podglądem, aby suwak przezroczystości od razu dawał widoczny efekt.
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(14.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(0xFF1E293B), Color(0xFF334155), Color(0xFF0F172A))
+                )
+            )
+            .border(1.dp, borderColor, RoundedCornerShape(18.dp))
+            .padding(12.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(colors.background)
+                .padding(12.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "TERAZ",
+                    color = colors.accent,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                Text("Zostało 18 min", color = colors.accent, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.accentContainer)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "3",
+                    color = colors.accent,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.width(20.dp)
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Matematyka",
+                        color = colors.onAccentContainer,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                    val meta = buildList {
+                        add("09:50–10:35")
+                        if (showRoom) add("s. 105")
+                        if (showTeacher) add("J. Kowalski")
+                    }.joinToString(" · ")
+                    Text(meta, color = colors.textSecondary, fontSize = 11.sp, maxLines = 1)
+                }
+            }
+            Spacer(Modifier.height(5.dp))
+            LinearProgressIndicator(
+                progress = { 0.6f },
+                modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)),
+                color = colors.accent,
+                trackColor = colors.accentContainer
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.substitutionContainer)
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "4",
+                    color = colors.substitution,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.width(20.dp)
+                )
+                Text(
+                    "Zastępstwo · Informatyka",
+                    color = colors.textPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
+                )
+            }
+        }
     }
 }
 
