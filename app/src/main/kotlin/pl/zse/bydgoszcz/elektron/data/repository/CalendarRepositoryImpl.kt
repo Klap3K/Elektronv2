@@ -299,9 +299,11 @@ class CalendarRepositoryImpl @Inject constructor(
         val needsWebViewOidc = ssoErr?.message == VulcanApiClient.ERR_OIDC_WEBVIEW_NEEDED
         // Jeśli serwer jawnie odesłał na /logowanie (SSO na eduvulcan.pl wygasło), nie otwieramy WebView w tle
         if (!allowWebViewFallback || (ssoErr is EduVulcanSessionExpiredException && !needsWebViewOidc)) {
-            val expiredErr = ssoErr as? EduVulcanSessionExpiredException
-                ?: EduVulcanSessionExpiredException(ssoErr?.localizedMessage ?: "Sesja eduVULCAN wygasła – wymagane ponowne logowanie.")
-            return Result.failure(expiredErr)
+            // Przejściowa awaria sieci/serwera nie jest wygaśnięciem sesji - zachowaj jej typ,
+            // żeby UI nie kazało logować się ponownie bez powodu.
+            return Result.failure(
+                ssoErr ?: EduVulcanSessionExpiredException("Sesja eduVULCAN wygasła – wymagane ponowne logowanie.")
+            )
         }
 
         // Poziom 2: WebView SSO na /dostep-do-dziennika/ (tylko gdy przekierowanie OIDC wymaga JS)
@@ -334,12 +336,9 @@ class CalendarRepositoryImpl @Inject constructor(
                 Result.success(newAccount)
             },
             onFailure = { err ->
-                val expiredErr = if (err is EduVulcanSessionExpiredException) {
-                    err
-                } else {
-                    EduVulcanSessionExpiredException(err.localizedMessage ?: "Sesja eduVULCAN wygasła – wymagane ponowne logowanie.")
-                }
-                Result.failure(expiredErr)
+                // Timeout WebView/brak sieci to nie wygaśnięcie sesji - nie każ użytkownikowi
+                // logować się ponownie po chwilowej awarii.
+                Result.failure(err)
             }
         )
     }

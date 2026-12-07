@@ -10,7 +10,17 @@ object BackgroundSyncPolicy {
     /** Krócej niż próg "Sprawdzono: …" widżetu (3 h): przy cyklu co 15 min napis nie pojawia się w nocy. */
     const val NIGHT_INTERVAL = 150 * 60L
 
+    /**
+     * Sesja eduVULCAN gaśnie po kilkunastu minutach bezczynności. Worker budzi się co 15 min,
+     * więc próg musi być krótszy niż ten cykl - inaczej co drugi przebieg trafia już po wygaśnięciu
+     * i każdy sync musi odtwarzać sesję przez SSO.
+     */
+    const val KEEPALIVE_INTERVAL = 10 * 60L
+
     fun isNight(time: LocalTime): Boolean = time >= NIGHT_FROM || time < NIGHT_TO
+
+    fun isKeepAliveDue(lastKeepAlive: Long?, now: Long): Boolean =
+        lastKeepAlive == null || now < lastKeepAlive || now - lastKeepAlive >= KEEPALIVE_INTERVAL
 
     /** [time] - lokalna godzina przebiegu (null - reguła nocna wyłączona). */
     fun isDue(source: String, lastSuccess: Long?, now: Long, time: LocalTime? = null): Boolean {
