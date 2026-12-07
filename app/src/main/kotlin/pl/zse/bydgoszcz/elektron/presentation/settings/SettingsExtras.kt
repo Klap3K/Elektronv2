@@ -353,6 +353,7 @@ internal fun WidgetsSection(
             colors = previewColors,
             showRoom = current.showRoom,
             showTeacher = current.showTeacher,
+            mergeConsecutiveLessons = current.mergeConsecutiveLessons,
             borderColor = swiss.borderSubtle
         )
         RowDivider()
@@ -412,6 +413,12 @@ internal fun WidgetsSection(
             supporting = "Delikatny odcień koloru na karcie widżetu"
         ) { onChange(current.copy(tintedBackground = it)) }
         RowDivider()
+        SwitchRow(
+            "Łącz lekcje pod rząd",
+            current.mergeConsecutiveLessons,
+            supporting = "Grupuje kolejne lekcje z tego samego przedmiotu (np. 2.3) oraz zwolnienia do domu w jeden pasek"
+        ) { onChange(current.copy(mergeConsecutiveLessons = it)) }
+        RowDivider()
         SwitchRow("Pokazuj salę", current.showRoom) { onChange(current.copy(showRoom = it)) }
         RowDivider()
         SwitchRow("Pokazuj nauczyciela", current.showTeacher) { onChange(current.copy(showTeacher = it)) }
@@ -432,6 +439,7 @@ private fun WidgetLivePreview(
     colors: ResolvedWidgetColors,
     showRoom: Boolean,
     showTeacher: Boolean,
+    mergeConsecutiveLessons: Boolean,
     borderColor: Color
 ) {
     // Subtelne tło "tapety" pod podglądem, aby suwak przezroczystości od razu dawał widoczny efekt.
@@ -471,15 +479,15 @@ private fun WidgetLivePreview(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
                     .background(colors.accentContainer)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 8.dp, vertical = if (mergeConsecutiveLessons) 8.dp else 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "3",
+                    if (mergeConsecutiveLessons) "2.3" else "3",
                     color = colors.accent,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.width(20.dp)
+                    modifier = Modifier.width(if (mergeConsecutiveLessons) 32.dp else 20.dp)
                 )
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -490,11 +498,11 @@ private fun WidgetLivePreview(
                         maxLines = 1
                     )
                     val meta = buildList {
-                        add("09:50–10:35")
+                        add(if (mergeConsecutiveLessons) "08:55–09:40, 09:50–10:35" else "09:50–10:35")
                         if (showRoom) add("s. 105")
                         if (showTeacher) add("J. Kowalski")
                     }.joinToString(" · ")
-                    Text(meta, color = colors.textSecondary, fontSize = 11.sp, maxLines = 1)
+                    Text(meta, color = colors.textSecondary, fontSize = 11.sp, maxLines = 2)
                 }
             }
             Spacer(Modifier.height(5.dp))
@@ -510,23 +518,33 @@ private fun WidgetLivePreview(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
                     .background(colors.substitutionContainer)
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                    .padding(horizontal = 8.dp, vertical = if (mergeConsecutiveLessons) 4.dp else 5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "4",
+                    if (mergeConsecutiveLessons) "6.7.8" else "4",
                     color = colors.substitution,
-                    fontSize = 13.sp,
+                    fontSize = if (mergeConsecutiveLessons) 12.sp else 13.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.width(20.dp)
+                    modifier = Modifier.width(if (mergeConsecutiveLessons) 36.dp else 20.dp)
                 )
-                Text(
-                    "Zastępstwo · Informatyka",
-                    color = colors.textPrimary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1
-                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (mergeConsecutiveLessons) "Uczniowie zwolnieni do domu" else "Zastępstwo · Informatyka",
+                        color = if (mergeConsecutiveLessons) colors.substitution else colors.textPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1
+                    )
+                    if (mergeConsecutiveLessons) {
+                        Text(
+                            "Koniec lekcji o 12:25",
+                            color = colors.textSecondary,
+                            fontSize = 10.sp,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
         }
     }

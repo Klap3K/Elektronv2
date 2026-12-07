@@ -97,6 +97,7 @@ class SettingsRepositoryImpl internal constructor(
         val WIDGET_ACCENT = stringPreferencesKey("widget_accent_color")
         val WIDGET_ACCENT_CUSTOM = longPreferencesKey("widget_accent_custom")
         val WIDGET_TINTED_BG = booleanPreferencesKey("widget_tinted_bg")
+        val WIDGET_MERGE_CONSECUTIVE = booleanPreferencesKey("widget_merge_consecutive")
         val SUBJECT_STYLES = stringPreferencesKey("subject_styles")
         val LOOK_WEEK = booleanPreferencesKey("timetable_week_view")
         val LOOK_ROOM = booleanPreferencesKey("timetable_show_room")
@@ -234,7 +235,8 @@ class SettingsRepositoryImpl internal constructor(
                 color = AccentColor.fromKey(it[Keys.WIDGET_ACCENT]),
                 custom = it[Keys.WIDGET_ACCENT_CUSTOM] ?: AccentSetting.DEFAULT_CUSTOM
             ),
-            tintedBackground = it[Keys.WIDGET_TINTED_BG] ?: false
+            tintedBackground = it[Keys.WIDGET_TINTED_BG] ?: false,
+            mergeConsecutiveLessons = it[Keys.WIDGET_MERGE_CONSECUTIVE] ?: true
         )
     }.distinctUntilChanged()
     override suspend fun setWidgetLook(value: WidgetLook) {
@@ -247,6 +249,7 @@ class SettingsRepositoryImpl internal constructor(
             it[Keys.WIDGET_ACCENT] = value.accent.color.key
             it[Keys.WIDGET_ACCENT_CUSTOM] = value.accent.custom
             it[Keys.WIDGET_TINTED_BG] = value.tintedBackground
+            it[Keys.WIDGET_MERGE_CONSECUTIVE] = value.mergeConsecutiveLessons
         }
     }
 

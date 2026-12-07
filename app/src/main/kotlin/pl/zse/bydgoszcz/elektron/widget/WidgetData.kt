@@ -69,7 +69,8 @@ data class WidgetLesson(
     val userNote: String? = null,
     val examSummary: String? = null,
     val examTitle: String? = null,
-    val examType: String? = null
+    val examType: String? = null,
+    val isFreed: Boolean = false
 ) {
     val timeRange: String get() = "$timeFrom–$timeTo"
 }
@@ -125,7 +126,8 @@ sealed interface WidgetState {
          * zmianą co 5 min (pasek postępu i "Zostało X min" pozostają aktualne).
          */
         val refreshAt: LocalDateTime,
-        val readError: Boolean = false
+        val readError: Boolean = false,
+        val mergeBlocks: Boolean = true
     ) : WidgetState {
         val focus: WidgetLesson get() = lessons[focusIndex]
         val following: WidgetLesson? get() = lessons.getOrNull(focusIndex + 1)
@@ -276,7 +278,8 @@ object WidgetDataLoader {
             isToday = isToday,
             breakFrom = breakFrom,
             nextChangeAt = nextChangeAt,
-            refreshAt = refreshAt
+            refreshAt = refreshAt,
+            mergeBlocks = look.mergeConsecutiveLessons
         )
     }
 
@@ -354,7 +357,8 @@ object WidgetDataLoader {
                 timeFrom = l.timeFrom, timeTo = l.timeTo,
                 isSubstitution = true,
                 note = listOfNotNull(info.takeIf { hasSubstitute && !isRoom && it.isNotEmpty() }, SubstitutionDisplay.notes(sub))
-                    .joinToString(" · ").ifBlank { null }
+                    .joinToString(" · ").ifBlank { null },
+                isFreed = SubstitutionDisplay.freesLesson(sub)
             )
         }
         // Nazwa bez sufiksu grupy ("zaj.prakt-2/3" -> "zaj.prakt") albo własna z Ustawień.

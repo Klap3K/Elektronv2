@@ -67,7 +67,8 @@ class SettingsRepositoryImplTest {
                 pl.zse.bydgoszcz.elektron.domain.model.AccentColor.PURPLE,
                 0xFFAA33FF
             ),
-            tintedBackground = true
+            tintedBackground = true,
+            mergeConsecutiveLessons = false
         )
         repo.setWidgetLook(customWidgetLook)
         assertEquals(customWidgetLook, repo.widgetLook.first())
