@@ -239,11 +239,14 @@ class CalendarRepositoryImpl @Inject constructor(
         accountOperations.withLock {
             withContext(Dispatchers.IO) {
                 val active = vulcanAccount.first() ?: return@withContext
+                val cached = vulcanApiClient.latestCookiesFor(active)
+                // Spóźniony zapis po równoległym pobraniu nie może cofnąć świeższej rotacji z pamięci.
+                val source = if (cached.isNotBlank() && cached != active.cookiesHeader) cached else cookiesHeader
                 if (active.isEduVulcan &&
-                    EduVulcanSessionCookieStore.semanticSignature(cookiesHeader) !=
+                    EduVulcanSessionCookieStore.semanticSignature(source) !=
                     EduVulcanSessionCookieStore.semanticSignature(active.cookiesHeader)
                 ) {
-                    saveCookiesAndUpdateCacheLocked(active, cookiesHeader)
+                    saveCookiesAndUpdateCacheLocked(active, source)
                 }
             }
         }

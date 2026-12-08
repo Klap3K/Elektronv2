@@ -16,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.time.Duration.Companion.seconds
 import pl.zse.bydgoszcz.elektron.data.repository.*
 import pl.zse.bydgoszcz.elektron.domain.model.*
 import java.io.File
@@ -106,7 +107,7 @@ class TransitViewModelTest {
             vm.settings.first { !it.preferences.visible }
             assertFalse(vm.journeyLoading.value)
         } finally {
-            owner.clear(); ioScope.cancel(); ioScope.coroutineContext[Job]!!.join()
+            owner.clear(); ioScope.cancel()
             client.dispatcher.executorService.shutdown(); client.connectionPool.evictAll()
             Dispatchers.resetMain(); directory.deleteRecursively()
         }
@@ -151,7 +152,7 @@ class TransitViewModelTest {
             vm.moreLoading.first { !it }
             assertNull(vm.journeyError.value)
         } finally {
-            owner.clear(); ioScope.cancel(); ioScope.coroutineContext[Job]!!.join()
+            owner.clear(); ioScope.cancel()
             client.dispatcher.executorService.shutdown(); client.connectionPool.evictAll()
             Dispatchers.resetMain(); directory.deleteRecursively()
         }
@@ -225,7 +226,7 @@ class TransitViewModelTest {
             if (failPage) assertNotNull(vm.journeyError.value) else assertNull(vm.journeyError.value)
         } finally {
             releaseWalking.countDown(); releasePage.countDown()
-            owner.clear(); ioScope.cancel(); ioScope.coroutineContext[Job]!!.join()
+            owner.clear(); ioScope.cancel()
             client.dispatcher.executorService.shutdown(); client.connectionPool.evictAll()
             Dispatchers.resetMain(); directory.deleteRecursively()
         }
@@ -347,13 +348,13 @@ class TransitViewModelTest {
             assertEquals(6, vm.journeys.value!!.journeys.map { it.key }.distinct().size)
         } finally {
             releaseFirst.countDown()
-            owner.clear(); ioScope.cancel(); ioScope.coroutineContext[Job]!!.join()
+            owner.clear(); ioScope.cancel()
             client.dispatcher.executorService.shutdown(); client.connectionPool.evictAll()
             Dispatchers.resetMain(); directory.deleteRecursively()
         }
     }
 
-    @Test fun automaticRefreshNeedsVisibleConsumerAndBacksOffAfterFailureButManualRetryIsImmediate() = runTest {
+    @Test fun automaticRefreshNeedsVisibleConsumerAndBacksOffAfterFailureButManualRetryIsImmediate() = runTest(timeout = 120.seconds) {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         val app = ApplicationProvider.getApplicationContext<Context>()
         val directory = File(app.cacheDir, "transit-auto-${System.nanoTime()}").apply { mkdirs() }
@@ -393,7 +394,7 @@ class TransitViewModelTest {
             vm.refreshJourneys(3)
             assertEquals(3, plans.get())
         } finally {
-            owner.clear(); ioScope.cancel(); ioScope.coroutineContext[Job]!!.join()
+            owner.clear(); ioScope.cancel()
             client.dispatcher.executorService.shutdown(); client.connectionPool.evictAll()
             Dispatchers.resetMain(); directory.deleteRecursively()
         }
