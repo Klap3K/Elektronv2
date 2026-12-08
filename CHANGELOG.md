@@ -4,7 +4,16 @@ Wszystkie istotne zmiany w Elektron-Vulcan. Format oparty na
 [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numeracja wersji zgodna z
 [SemVer](https://semver.org/lang/pl/). W nawiasie `versionCode` z Androida.
 
-**Aktualna wersja stabilna: [2.2.4] (build 57)** • [Pobierz Elektron-Vulcan.apk (v2.2.4)](https://github.com/Klap3K/Elektronv2/releases/download/v2.2.4/Elektron-Vulcan.apk)
+**Aktualna wersja stabilna: [2.2.5] (build 58)** • [Pobierz Elektron-Vulcan.apk (v2.2.5)](https://github.com/Klap3K/Elektronv2/releases/download/v2.2.5/Elektron-Vulcan.apk)
+
+## [2.2.5] - 2026-12-08 (58)
+
+Szczegóły: [release-notes/2.2.5.md](release-notes/2.2.5.md).
+
+- **Widżet „Plan dnia” — bloki lekcji:** kolejne lekcje tego samego przedmiotu, nauczyciela i sali łączą się w jeden większy blok z numerami po kropce (np. `2.3`) i godzinami wszystkich lekcji.
+- **Zwolnienia w jednym pasku:** kolejne lekcje „Uczniowie zwolnieni do domu” tworzą jeden cienki pasek z numerami (np. `6.7.8`) i godziną zakończenia ostatniej odbywającej się lekcji tego dnia.
+- **Ustawienia → Widżety:** nowy przełącznik **„Łącz lekcje pod rząd”** (domyślnie włączony) z podglądem na żywo.
+- **Stabilniejsze połączenie z eduVULCAN:** podtrzymywanie sesji przy każdym przebiegu synchronizacji w tle oraz zachowanie prawdziwej przyczyny przy chwilowych błędach sieci zamiast fałszywego „sesja wygasła”.
 
 ## [2.2.4] - 2026-12-07 (57)
 

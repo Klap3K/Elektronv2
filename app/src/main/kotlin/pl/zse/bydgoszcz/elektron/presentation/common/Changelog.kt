@@ -5,6 +5,11 @@ object Changelog {
     data class Entry(val versionCode: Int, val versionName: String, val items: List<String>)
 
     val entries: List<Entry> = listOf(
+        Entry(58, "2.2.5", listOf(
+            "Widżet Plan dnia: kolejne lekcje tego samego przedmiotu łączą się w jeden większy blok z numerami po kropce (np. 2.3) i godzinami wszystkich lekcji",
+            "Uczniowie zwolnieni do domu trafiają do jednego cienkiego paska z numerami lekcji (np. 6.7.8) oraz godziną zakończenia ostatniej lekcji tego dnia",
+            "Ustawienia → Widżety: przełącznik „Łącz lekcje pod rząd” z podglądem na żywo; stabilniejsze podtrzymywanie sesji eduVULCAN i czytelniejsze komunikaty przy chwilowych błędach sieci"
+        )),
         Entry(57, "2.2.4", listOf(
             "Customizacja kolorystyczna aplikacji: wybór gotowej palety (Swiss domyślny, niebieski, fioletowy, różowy, czerwony, zielony), próbnik własnego koloru HSL oraz Kolory z tapety (Material You na Androidzie 12+)",
             "Customizacja kolorystyczna widżetów z podglądem na żywo: osobny wybór motywu (Jak w aplikacji / Auto / Jasny / Ciemny), niezależnego akcentu lub kolorów z tapety, barwionego tła oraz poprawiony kontrast paska postępu i wyróżnionej lekcji",
