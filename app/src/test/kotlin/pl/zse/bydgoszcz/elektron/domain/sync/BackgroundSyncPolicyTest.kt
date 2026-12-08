@@ -5,6 +5,16 @@ import org.junit.Test
 import pl.zse.bydgoszcz.elektron.domain.model.SyncOutcome
 
 class BackgroundSyncPolicyTest {
+    @Test fun keepAliveFitsInsideFifteenMinuteWorkerCycle() {
+        val now = 1_000_000L
+        assertTrue("brak wcześniejszego pingu", BackgroundSyncPolicy.isKeepAliveDue(null, now))
+        assertTrue("cofnięty zegar", BackgroundSyncPolicy.isKeepAliveDue(now + 60, now))
+        assertFalse(BackgroundSyncPolicy.isKeepAliveDue(now - BackgroundSyncPolicy.KEEPALIVE_INTERVAL + 1, now))
+        assertTrue(BackgroundSyncPolicy.isKeepAliveDue(now - BackgroundSyncPolicy.KEEPALIVE_INTERVAL, now))
+        // Kluczowe: kolejny przebieg WorkManagera (15 min) nie może wypaść między pingami.
+        assertTrue(BackgroundSyncPolicy.KEEPALIVE_INTERVAL < 15 * 60)
+    }
+
     @Test fun firstRunAndClockRollbackAlwaysFetch() {
         for (source in SyncRequest.ALL_SOURCES) {
             assertTrue(BackgroundSyncPolicy.isDue(source, null, 100))

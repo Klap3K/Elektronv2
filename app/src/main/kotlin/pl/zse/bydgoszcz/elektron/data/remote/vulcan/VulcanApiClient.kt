@@ -1177,6 +1177,9 @@ open class VulcanApiClient @Inject constructor(
             var contextOk = false
             var needsWebViewOidc = false
             var lastExpired: EduVulcanSessionExpiredException? = null
+            // Błąd przejściowy (timeout, 5xx, brak sieci) nie może udawać wygaśnięcia sesji -
+            // inaczej UI każe się logować ponownie po każdej chwilowej awarii serwera.
+            var lastTransientError: Exception? = null
             for (startUrl in entryUrls) {
                 try {
                     val res = executeEduVulcanGet(
@@ -1220,9 +1223,13 @@ open class VulcanApiClient @Inject constructor(
                     val vErr = verified.exceptionOrNull()
                     if (vErr is EduVulcanSessionExpiredException) {
                         lastExpired = vErr
+                    } else if (vErr is Exception) {
+                        lastTransientError = vErr
                     }
                 } catch (e: EduVulcanSessionExpiredException) {
                     lastExpired = e
+                } catch (e: Exception) {
+                    lastTransientError = e
                 }
             }
 
@@ -1231,7 +1238,11 @@ open class VulcanApiClient @Inject constructor(
             } else if (needsWebViewOidc) {
                 Result.failure(IOException(ERR_OIDC_WEBVIEW_NEEDED))
             } else {
-                Result.failure(lastExpired ?: EduVulcanSessionExpiredException("Sesja SSO eduVULCAN wymaga ponownego zalogowania."))
+                Result.failure(
+                    lastExpired
+                        ?: lastTransientError
+                        ?: EduVulcanSessionExpiredException("Sesja SSO eduVULCAN wymaga ponownego zalogowania.")
+                )
             }
         } catch (e: EduVulcanSessionExpiredException) {
             Result.failure(e)

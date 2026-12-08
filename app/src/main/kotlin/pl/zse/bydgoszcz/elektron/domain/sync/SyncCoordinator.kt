@@ -294,7 +294,7 @@ class SyncCoordinator @Inject constructor(
                     }
                 } else if (SyncOutcome.CALENDAR in request.sources && calendarRepo != null && !BackgroundSyncPolicy.isNight(time)) {
                     val lastKeepAlive = db.syncStateDao().get("source_calendar_keepalive")?.lastSyncEpochSeconds
-                    if (lastKeepAlive == null || now - lastKeepAlive >= 30 * 60L) {
+                    if (BackgroundSyncPolicy.isKeepAliveDue(lastKeepAlive, now)) {
                         launch {
                             // Między pełnymi synchronizacjami kalendarza (w dzień) lekkie pingowanie
                             // utrzymuje aktywność sesji i zapisuje przesuwane ciasteczka eduVULCAN.

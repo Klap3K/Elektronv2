@@ -6,6 +6,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -203,5 +204,49 @@ class EduVulcanSsoRefreshTest {
 
         val afterRecover = coldApi.fetchEduVulcanEvents(savedAccount.copy(cookiesHeader = refreshedCookies))
         assertTrue(afterRecover.isSuccess)
+    }
+
+    @Test
+    fun transientServerErrorDuringSsoRefreshIsNotReportedAsExpiredSession() {
+        val client = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                val req = chain.request()
+                val path = req.url.encodedPath
+                val htmlType = "text/html; charset=utf-8".toMediaType()
+                when {
+                    path == "/dostep-do-dziennika/" -> Response.Builder()
+                        .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                        .body("<html>Panel</html>".toResponseBody(htmlType))
+                        .build()
+                    path.endsWith("/api/Context") -> Response.Builder()
+                        .request(req).protocol(Protocol.HTTP_1_1).code(503).message("Service Unavailable")
+                        .body("".toResponseBody(htmlType))
+                        .build()
+                    else -> Response.Builder()
+                        .request(req).protocol(Protocol.HTTP_1_1).code(404).message("Not Found")
+                        .body("".toResponseBody(htmlType))
+                        .build()
+                }
+            })
+            .build()
+
+        val account = VulcanAccount(
+            pupilId = 42,
+            symbol = "bydgoszcz",
+            domain = "eduvulcan.pl",
+            studentKey = "k1",
+            pupilName = "Jan Kowalski",
+            schoolName = "ZSE",
+            restUrl = "https://uczen.eduvulcan.pl/bydgoszcz",
+            isEduVulcan = true,
+            cookiesHeader = "EfebSso=still_valid"
+        )
+
+        val res = VulcanApiClient(client).tryRefreshViaSso(account)
+        assertTrue(res.isFailure)
+        assertFalse(
+            "HTTP 503 nie może udawać wygaśnięcia sesji",
+            res.exceptionOrNull() is EduVulcanSessionExpiredException
+        )
     }
 }
