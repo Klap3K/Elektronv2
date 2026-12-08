@@ -5,6 +5,12 @@ object Changelog {
     data class Entry(val versionCode: Int, val versionName: String, val items: List<String>)
 
     val entries: List<Entry> = listOf(
+        Entry(59, "2.2.6", listOf(
+            "Widżet Plan dnia: kolejne lekcje tego samego przedmiotu łączą się w jeden blok z numerami (np. 2.3) i godzinami, a zwolnienia do domu w jeden cienki pasek z numerami (np. 6.7.8) i godziną końca lekcji",
+            "Niezawodna sesja eduVULCAN: nowa wartość ciasteczka z serwera zawsze wygrywa ze starą kopią, wylogowanie usuwa ciasteczko niezależnie od ścieżki, a równoległe synchronizacje nie unieważniają się nawzajem",
+            "Brak utraty sprawdzianów przy pustej lub uszkodzonej odpowiedzi serwera; HTTP 403 nie kieruje już do ponownego logowania, a brakujące pola ocen nie pokazują „null”",
+            "Delikatne odstępy między zapytaniami do eduVULCAN, aby ograniczyć ryzyko blokady HTTP 429"
+        )),
         Entry(58, "2.2.5", listOf(
             "Widżet Plan dnia: kolejne lekcje tego samego przedmiotu łączą się w jeden większy blok z numerami po kropce (np. 2.3) i godzinami wszystkich lekcji",
             "Uczniowie zwolnieni do domu trafiają do jednego cienkiego paska z numerami lekcji (np. 6.7.8) oraz godziną zakończenia ostatniej lekcji tego dnia",

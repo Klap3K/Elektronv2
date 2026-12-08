@@ -4,7 +4,18 @@ Wszystkie istotne zmiany w Elektron-Vulcan. Format oparty na
 [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numeracja wersji zgodna z
 [SemVer](https://semver.org/lang/pl/). W nawiasie `versionCode` z Androida.
 
-**Aktualna wersja stabilna: [2.2.5] (build 58)** • [Pobierz Elektron-Vulcan.apk (v2.2.5)](https://github.com/Klap3K/Elektronv2/releases/download/v2.2.5/Elektron-Vulcan.apk)
+**Aktualna wersja stabilna: [2.2.6] (build 59)** • [Pobierz Elektron-Vulcan.apk (v2.2.6)](https://github.com/Klap3K/Elektronv2/releases/download/v2.2.6/Elektron-Vulcan.apk)
+
+## [2.2.6] - 2026-12-08 (59)
+
+Szczegóły: [release-notes/2.2.6.md](release-notes/2.2.6.md).
+
+- **Niezawodna sesja eduVULCAN:** najnowsza wartość ciasteczka z `Set-Cookie` zawsze wygrywa ze starą kopią zapisaną pod węższą ścieżką; `Max-Age=0` usuwa ciasteczko niezależnie od ścieżki; równoległe pobieranie ocen, frekwencji i synchronizacja w tle są serializowane per konto, więc nie unieważniają swojej sesji.
+- **Brak utraty sprawdzianów:** puste lub uszkodzone ciało odpowiedzi 200 listy wydarzeń jest błędem, a nie pustym wynikiem — zapisane wydarzenia nie są już kasowane. Poprawna pusta lista `[]` nadal oznacza brak wydarzeń.
+- **Lepsza klasyfikacja błędów:** HTTP 403 jest traktowane jako brak dostępu (bez wymuszania ponownego logowania), a nieudane odświeżenie sesji nie jest już pokazywane jako „sesja wygasła”.
+- **Odporność na nietypowe dane:** `uczniowie: null` nie przechodzi walidacji kontekstu, a brak nazwy przedmiotu w ocenach pokazuje „Inne” zamiast `null`.
+- **Wydajność i limity:** delikatne odstępy między zapytaniami do eduVULCAN ograniczają ryzyko HTTP 429 przy większej liczbie sprawdzianów i przedmiotów.
+- **Widżet „Plan dnia”:** bloki kolejnych lekcji tego samego przedmiotu oraz jeden cienki pasek zwolnień do domu (funkcje przygotowane w 2.2.5).
 
 ## [2.2.5] - 2026-12-08 (58)
 
