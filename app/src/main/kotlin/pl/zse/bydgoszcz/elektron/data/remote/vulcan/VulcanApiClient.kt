@@ -529,6 +529,8 @@ open class VulcanApiClient @Inject constructor(
                 // Klucz istnieje, ale nie jest tablicą: uszkodzona odpowiedź, nie "zero wydarzeń".
                 if (knownKeys.any { obj.has(it) }) return null
                 if (obj.has("data") && obj.optJSONArray("data") == null) return null
+                if (obj.has("Envelope") && obj.optJSONObject("Envelope") == null && obj.optJSONArray("Envelope") == null) return null
+                if (obj.has("Data") && obj.optJSONArray("Data") == null) return null
                 if (!obj.has("data") && !obj.has("Envelope") && !obj.has("Data")) return null
                 return parseLegacyOrGroupedExamsJson(trimmed)
             }
@@ -674,6 +676,10 @@ open class VulcanApiClient @Inject constructor(
                 )
             )
         }
+
+        // Niepusta tablica, z której nie udało się odczytać ani jednego wpisu, to zmiana formatu
+        // albo uszkodzone dane - nie wolno tym wyczyścić zapisanych wydarzeń.
+        if (itemsArray.length() > 0 && events.isEmpty()) return null
 
         return events.distinctBy { it.id }
     }

@@ -308,7 +308,15 @@ class IndependentHttpAuditTest {
         for (payload in listOf("", "[]", """{"sprawdzianyZadaniaDomowe":[]}""", """{"data":[]}""")) {
             assertTrue("payload=$payload", client.parseEduVulcanEventsJson(payload)?.isEmpty() == true)
         }
-        for (payload in listOf("{}", "null", """{"sprawdzianyZadaniaDomowe":null}""", """{"sprawdziany":{}}""")) {
+        for (payload in listOf(
+            "{}", "null",
+            """{"sprawdzianyZadaniaDomowe":null}""",
+            """{"sprawdziany":{}}""",
+            """{"data":{}}""",
+            """{"Envelope":null}""",
+            """{"Data":"x"}""",
+            """[{"id":1,"data":null}]"""
+        )) {
             assertNull("payload=$payload", client.parseEduVulcanEventsJson(payload))
         }
     }

@@ -300,8 +300,9 @@ class CalendarRepositoryImpl @Inject constructor(
 
         val ssoErr = ssoRes.exceptionOrNull()
         val needsWebViewOidc = ssoErr?.message == VulcanApiClient.ERR_OIDC_WEBVIEW_NEEDED
-        // Jeśli serwer jawnie odesłał na /logowanie (SSO na eduvulcan.pl wygasło), nie otwieramy WebView w tle
-        if (!allowWebViewFallback || (ssoErr is EduVulcanSessionExpiredException && !needsWebViewOidc)) {
+        // WebView otwieramy wyłącznie dla formularza OIDC wymagającego JavaScriptu. Błąd sieci,
+        // HTTP 403 albo jawne przekierowanie na /logowanie nie uzasadniają uruchamiania WebView w tle.
+        if (!allowWebViewFallback || !needsWebViewOidc) {
             // Przejściowa awaria sieci/serwera nie jest wygaśnięciem sesji - zachowaj jej typ,
             // żeby UI nie kazało logować się ponownie bez powodu.
             return Result.failure(
