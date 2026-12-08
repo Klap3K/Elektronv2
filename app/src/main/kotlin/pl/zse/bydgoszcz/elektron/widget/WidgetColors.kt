@@ -34,6 +34,8 @@ data class WidgetPalette(
     val onAccentContainer: ColorProvider,
     val substitution: ColorProvider,
     val substitutionContainer: ColorProvider,
+    /** Subtelne tło scalonego bloku kilku kolejnych lekcji (np. 2.3). */
+    val blockContainer: ColorProvider = ColorProvider(Color(0x14FFFFFF)),
     /** Tło wiersza bez podświetlenia — jawnie przezroczyste (patrz DayPlanWidget.LessonRow). */
     val transparent: ColorProvider = ColorProvider(Color.Transparent)
 )
@@ -48,7 +50,8 @@ data class ResolvedWidgetColors(
     val accentContainer: Color,
     val onAccentContainer: Color,
     val substitution: Color,
-    val substitutionContainer: Color
+    val substitutionContainer: Color,
+    val blockContainer: Color = Color(0x14FFFFFF)
 )
 
 /** Paleta dostarczana do treści widżetu (provideContent -> CompositionLocalProvider). */
@@ -65,6 +68,7 @@ object WidgetColors {
     val onAccentContainer: ColorProvider @Composable get() = LocalWidgetPalette.current.onAccentContainer
     val substitution: ColorProvider @Composable get() = LocalWidgetPalette.current.substitution
     val substitutionContainer: ColorProvider @Composable get() = LocalWidgetPalette.current.substitutionContainer
+    val blockContainer: ColorProvider @Composable get() = LocalWidgetPalette.current.blockContainer
     val transparent: ColorProvider @Composable get() = LocalWidgetPalette.current.transparent
 }
 
@@ -126,7 +130,8 @@ object WidgetPalettes {
             accentContainer = dayTones?.container ?: Color(0xFFECECE9),
             onAccentContainer = dayTones?.onContainer ?: Color(0xFF0C0C0E),
             substitution = Color(0xFFE0391C),
-            substitutionContainer = Color(0x1FE0391C)
+            substitutionContainer = Color(0x1FE0391C),
+            blockContainer = Color(0x0D000000)
         )
         val night = ResolvedWidgetColors(
             background = nightBgBase.copy(alpha = bgAlpha),
@@ -137,7 +142,8 @@ object WidgetPalettes {
             accentContainer = nightTones?.container ?: Color(0xFF1A1A20),
             onAccentContainer = nightTones?.onContainer ?: Color(0xFFF5F5F7),
             substitution = Color(0xFFFF4D2E),
-            substitutionContainer = Color(0x29FF4D2E)
+            substitutionContainer = Color(0x29FF4D2E),
+            blockContainer = Color(0x14FFFFFF)
         )
         return day to night
     }
@@ -170,7 +176,8 @@ object WidgetPalettes {
             accentContainer = role { it.accentContainer },
             onAccentContainer = role { it.onAccentContainer },
             substitution = role { it.substitution },
-            substitutionContainer = role { it.substitutionContainer }
+            substitutionContainer = role { it.substitutionContainer },
+            blockContainer = role { it.blockContainer }
         )
     }
 }

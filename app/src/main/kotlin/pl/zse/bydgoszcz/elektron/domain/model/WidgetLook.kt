@@ -32,5 +32,6 @@ data class WidgetLook(
     val colorMode: WidgetColorMode = WidgetColorMode.FOLLOW_APP,
     val themeOverride: WidgetThemeOverride = WidgetThemeOverride.FOLLOW_APP,
     val accent: AccentSetting = AccentSetting(),
-    val tintedBackground: Boolean = false
+    val tintedBackground: Boolean = false,
+    val mergeConsecutiveLessons: Boolean = true
 )

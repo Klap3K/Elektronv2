@@ -4,6 +4,7 @@ import pl.zse.bydgoszcz.elektron.domain.util.AppClock
 
 import java.time.LocalTime
 import pl.zse.bydgoszcz.elektron.domain.model.LessonClock
+import androidx.compose.ui.unit.Dp
 import androidx.glance.unit.ColorProvider
 import androidx.compose.ui.graphics.Color
 import android.content.Context
@@ -129,8 +130,15 @@ class DayPlanWidget : GlanceAppWidget() {
             }
             Spacer(GlanceModifier.height(6.dp))
             val offset = state.lessons.size - visible.size
+            val entries = DayPlanGrouper.group(state, visible, AppClock.time(), state.mergeBlocks)
+            val maxNumLen = entries.maxOfOrNull { it.numberLabel.length } ?: 1
+            val numberColWidth = when {
+                maxNumLen >= 5 -> 48.dp
+                maxNumLen >= 3 -> 34.dp
+                else -> 22.dp
+            }
             LaunchedEffect(state.date, visible.map { it.number }) {
-                Log.i(TAG, "Rysuję ${visible.size} z ${state.lessons.size} lekcji: " +
+                Log.i(TAG, "Rysuję ${visible.size} z ${state.lessons.size} lekcji (${entries.size} pozycji): " +
                     visible.indices.joinToString { i -> WidgetTargets.lesson(state, offset + i)?.let { "${it.date}/${it.lessonNumber}" } ?: "-" })
             }
             // Identyfikator wiersza zależy od treści, dnia i kolorów, nie tylko od numeru lekcji:
@@ -142,85 +150,154 @@ class DayPlanWidget : GlanceAppWidget() {
             val night = LocalContext.current.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
             val now = AppClock.time().truncatedTo(java.time.temporal.ChronoUnit.MINUTES)   // także "zostało X min"
             LazyColumn(GlanceModifier.fillMaxWidth().defaultWeight()) {
-                items(visible, itemId = { lesson ->
-                    dayPlanRowId(lesson.number, java.util.Objects.hash(state.date, lesson, palette,
-                        lesson.number == state.focus.number, state.isToday && lesson.timeTo <= now,
-                        state.isToday && state.focusIsNow, now, night))
-                }) { lesson ->
-                    LessonRow(
-                        lesson = lesson,
-                        target = WidgetTargets.lesson(state, offset + visible.indexOf(lesson)),
-                        dayLabel = state.dayLabel,
-                        highlighted = lesson.number == state.focus.number,
-                        // Trwająca lekcja: "zostało X min" (jak w widżecie Następna lekcja i w planie).
-                        remaining = if (state.isToday && state.focusIsNow && lesson.number == state.focus.number)
-                            "zostało ${LessonClock.minutesCeil(AppClock.time(), lesson.timeTo)} min" else null,
-                        past = state.isToday && lesson.timeTo <= AppClock.time(),
-                        visibleLessonCount = visible.size
-                    )
+                items(entries, itemId = { entry ->
+                    dayPlanRowId(entry.primaryNumber, java.util.Objects.hash(state.date, entry, palette,
+                        entry.highlighted, entry.past, state.isToday && state.focusIsNow, now, night))
+                }) { entry ->
+                    if (entry.isFreed && state.mergeBlocks) {
+                        FreedBarRow(
+                            entry = entry,
+                            numberColWidth = numberColWidth
+                        )
+                    } else {
+                        LessonBlockRow(
+                            entry = entry,
+                            dayLabel = state.dayLabel,
+                            numberColWidth = numberColWidth,
+                            visibleLessonCount = entries.size
+                        )
+                    }
                 }
             }
         }
     }
 
     @Composable
-    private fun LessonRow(
-        lesson: WidgetLesson,
-        target: LessonTarget?,
+    private fun LessonBlockRow(
+        entry: DayPlanEntry,
         dayLabel: String,
-        highlighted: Boolean,
-        past: Boolean,
-        remaining: String? = null,
+        numberColWidth: Dp,
         visibleLessonCount: Int = 1
     ) {
+        val isMultiBlock = entry.lessonCount > 1
         val numberColor = when {
-            past -> WidgetColors.textFaded
-            lesson.isSubstitution -> WidgetColors.substitution
-            else -> lesson.color?.let { ColorProvider(Color(it)) } ?: WidgetColors.accent
+            entry.past -> WidgetColors.textFaded
+            entry.isSubstitution -> WidgetColors.substitution
+            else -> entry.color?.let { ColorProvider(Color(it)) } ?: WidgetColors.accent
         }
         val titleColor = when {
-            past -> WidgetColors.textFaded
-            lesson.isSubstitution -> WidgetColors.substitution
-            highlighted -> WidgetColors.onAccentContainer
+            entry.past -> WidgetColors.textFaded
+            entry.isSubstitution -> WidgetColors.substitution
+            entry.highlighted -> WidgetColors.onAccentContainer
             else -> WidgetColors.textPrimary
         }
         // Tło ZAWSZE ustawione (przezroczyste bez podświetlenia). Widżety z listą ponownie używają
         // widoków wierszy — tło ustawiane tylko warunkowo zostawało na innych lekcjach
         // ("losowe" niebieskie tła).
         val rowBg = when {
-            !highlighted -> WidgetColors.transparent
-            lesson.isSubstitution -> WidgetColors.substitutionContainer
-            else -> WidgetColors.accentContainer
+            entry.highlighted && entry.isSubstitution -> WidgetColors.substitutionContainer
+            entry.highlighted -> WidgetColors.accentContainer
+            isMultiBlock -> WidgetColors.blockContainer
+            else -> WidgetColors.transparent
         }
+        val verticalPad = if (isMultiBlock) 9.dp else 5.dp
         val rowModifier = GlanceModifier.fillMaxWidth().background(rowBg).cornerRadius(10.dp)
-            .padding(horizontal = 8.dp, vertical = 5.dp)
+            .padding(horizontal = 8.dp, vertical = verticalPad)
         // Dotknięcie lekcji: Plan na ten dzień i szczegóły tej lekcji.
-        val description = listOfNotNull("$dayLabel, lekcja ${lesson.number}", lesson.title, lesson.timeRange,
-            lesson.room?.let { "sala $it" }, lesson.note, lesson.examSummary?.let { "Sprawdzian: $it" }, lesson.userNote?.let { "Notatka: $it" }).joinToString(", ") + ". Otwórz szczegóły lekcji"
-        val action = target?.let { openLessonAction(LocalContext.current, it) } ?: openAppAction()
+        val description = listOfNotNull(
+            "$dayLabel, lekcja ${entry.numberLabel}",
+            entry.title,
+            entry.timeLabel,
+            entry.room?.let { "sala $it" },
+            entry.note,
+            entry.examSummary?.let { "Sprawdzian: $it" },
+            entry.userNote?.let { "Notatka: $it" }
+        ).joinToString(", ") + ". Otwórz szczegóły lekcji"
+        val action = entry.target?.let { openLessonAction(LocalContext.current, it) } ?: openAppAction()
+        Column(
+            GlanceModifier.fillMaxWidth().padding(bottom = if (isMultiBlock) 4.dp else 2.dp).clickable(action)
+                .semantics { contentDescription = description }
+        ) {
+            Row(rowModifier, verticalAlignment = Alignment.Vertical.CenterVertically) {
+                Text(
+                    entry.numberLabel,
+                    modifier = GlanceModifier.width(numberColWidth).padding(end = 6.dp),
+                    style = TextStyle(
+                        color = numberColor,
+                        fontSize = if (entry.numberLabel.length >= 5) 13.sp else 15.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    maxLines = 1
+                )
+                Column(GlanceModifier.defaultWeight()) {
+                    Text(
+                        entry.title,
+                        style = TextStyle(color = titleColor, fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                        maxLines = 1
+                    )
+                    val meta = listOfNotNull(entry.remaining ?: entry.timeLabel, entry.room?.let { "s. $it" }).joinToString(" · ")
+                    Text(
+                        meta,
+                        style = TextStyle(color = if (entry.past) WidgetColors.textFaded else WidgetColors.textSecondary, fontSize = 11.sp),
+                        maxLines = if (isMultiBlock) 2 else 1
+                    )
+                    entry.examSummary?.let {
+                        val icon = if (it.contains("Kartk", ignoreCase = true)) "📄 " else "📝 "
+                        Text("$icon$it", style = TextStyle(color = WidgetColors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                    }
+                    entry.note?.let {
+                        Text(it, style = TextStyle(color = WidgetColors.substitution, fontSize = 11.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                    }
+                    val scale = LocalContext.current.resources.configuration.fontScale
+                    val lines = WidgetNoteLayout.dayPlanLines(LocalSize.current.height.value, visibleLessonCount, entry.note != null || entry.examSummary != null, scale)
+                    if (lines > 0) entry.userNote?.let {
+                        Text("Notatka: $it", style = TextStyle(color = WidgetColors.textPrimary, fontSize = 11.sp), maxLines = lines)
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun FreedBarRow(
+        entry: DayPlanEntry,
+        numberColWidth: Dp
+    ) {
+        val accentColor = if (entry.past) WidgetColors.textFaded else WidgetColors.substitution
+        val subColor = if (entry.past) WidgetColors.textFaded else WidgetColors.textSecondary
+        val bg = if (entry.past) WidgetColors.transparent else WidgetColors.substitutionContainer
+        val description = "${entry.numberLabel}, ${entry.title}, ${entry.timeLabel}. Otwórz szczegóły"
+        val action = entry.target?.let { openLessonAction(LocalContext.current, it) } ?: openAppAction()
         Column(
             GlanceModifier.fillMaxWidth().padding(bottom = 2.dp).clickable(action)
                 .semantics { contentDescription = description }
         ) {
-            Row(rowModifier, verticalAlignment = Alignment.Vertical.CenterVertically) {
-                Text("${lesson.number}", modifier = GlanceModifier.width(22.dp),
-                    style = TextStyle(color = numberColor, fontSize = 15.sp, fontWeight = FontWeight.Bold))
+            Row(
+                GlanceModifier.fillMaxWidth().background(bg).cornerRadius(8.dp)
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.Vertical.CenterVertically
+            ) {
+                Text(
+                    entry.numberLabel,
+                    modifier = GlanceModifier.width(numberColWidth).padding(end = 6.dp),
+                    style = TextStyle(
+                        color = accentColor,
+                        fontSize = if (entry.numberLabel.length >= 5) 12.sp else 13.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    maxLines = 1
+                )
                 Column(GlanceModifier.defaultWeight()) {
-                    Text(lesson.title, style = TextStyle(color = titleColor, fontSize = 13.sp, fontWeight = FontWeight.Medium), maxLines = 1)
-                    val meta = listOfNotNull(remaining ?: lesson.timeRange, lesson.room?.let { "s. $it" }).joinToString(" · ")
-                    Text(meta, style = TextStyle(color = if (past) WidgetColors.textFaded else WidgetColors.textSecondary, fontSize = 11.sp), maxLines = 1)
-                    lesson.examSummary?.let {
-                        val icon = if (it.contains("Kartk", ignoreCase = true)) "📄 " else "📝 "
-                        Text("$icon$it", style = TextStyle(color = WidgetColors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1)
-                    }
-                    lesson.note?.let {
-                        Text(it, style = TextStyle(color = WidgetColors.substitution, fontSize = 11.sp, fontWeight = FontWeight.Medium), maxLines = 1)
-                    }
-                    val scale = LocalContext.current.resources.configuration.fontScale
-                    val lines = WidgetNoteLayout.dayPlanLines(LocalSize.current.height.value, visibleLessonCount, lesson.note != null || lesson.examSummary != null, scale)
-                    if (lines > 0) lesson.userNote?.let {
-                        Text("Notatka: $it", style = TextStyle(color = WidgetColors.textPrimary, fontSize = 11.sp), maxLines = lines)
-                    }
+                    Text(
+                        entry.title,
+                        style = TextStyle(color = accentColor, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                        maxLines = 1
+                    )
+                    Text(
+                        entry.timeLabel,
+                        style = TextStyle(color = subColor, fontSize = 11.sp),
+                        maxLines = 1
+                    )
                 }
             }
         }
