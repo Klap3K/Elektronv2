@@ -138,7 +138,7 @@ fun TransitScreen(viewModel: TransitViewModel, onClose: (() -> Unit)? = null) {
                         else "Szukam połączeń…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            if (error != null) item { Text(error!! + if (matching != null) " Wyświetlam zapisane wyniki; rozkład mógł się zmienić." else "",
+            if (error != null) item { Text(error + if (matching != null) " Wyświetlam zapisane wyniki; rozkład mógł się zmienić." else "",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             if (matching?.partialFailure == true) item {
                 Text("Nie udało się sprawdzić części stanowisk. Lista może być niepełna; odśwież wyniki, aby ponowić.",

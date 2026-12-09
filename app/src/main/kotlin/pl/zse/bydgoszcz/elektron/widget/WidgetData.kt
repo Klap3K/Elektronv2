@@ -384,7 +384,7 @@ object WidgetDataLoader {
 internal fun nextSubstitutionChange(now: LocalDateTime, targets: List<LessonTarget>, ends: Map<Int, LocalTime>): LocalDateTime =
     (targets.filter { it.date == now.toLocalDate() }.mapNotNull { target ->
         ends[target.lessonNumber]?.let { now.toLocalDate().atTime(it) }?.takeIf { it > now }
-    } + now.toLocalDate().plusDays(1).atStartOfDay()).minOrNull()!!
+    } + now.toLocalDate().plusDays(1).atStartOfDay()).minOrNull() ?: now.toLocalDate().plusDays(1).atStartOfDay()
 
 /** Zachowaj ostatni odczyt w otwartej sesji, ale nie przedstawiaj go jako świeżych danych. */
 /** Identyfikator wiersza listy Plan dnia: numer lekcji (8 bitów) i skrót treści - zawsze nieujemny. */

@@ -39,7 +39,7 @@ object BackgroundSyncPolicy {
         if (lastSuccess == null || now < lastSuccess) return true
         // Pierwszy przebieg po północy sprawdza zastępstwa raz: odczyt sprzed północy
         // widżet pokazuje jako "Sprawdzono: wczoraj …".
-        if (night && source == SyncOutcome.SUBSTITUTIONS && time!! < NIGHT_TO && now - lastSuccess > time.toSecondOfDay()) return true
+        if (night && source == SyncOutcome.SUBSTITUTIONS && time < NIGHT_TO && now - lastSuccess > time.toSecondOfDay()) return true
         return now - lastSuccess >= interval
     }
 }

@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import pl.zse.bydgoszcz.elektron.domain.model.SyncErrors
+import android.util.Log
 import pl.zse.bydgoszcz.elektron.domain.util.runCatchingCancellable
 import kotlinx.coroutines.launch
 import pl.zse.bydgoszcz.elektron.domain.model.Announcement
@@ -214,7 +215,10 @@ class AnnouncementsViewModel @Inject constructor(
                     }
                     .onFailure { if (repo.archiveGeneration.first() == requestedGeneration) loadMoreError.value = true }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (_: Exception) { loadMoreError.value = true }
+            catch (e: Exception) {
+                Log.w("AnnouncementsViewModel", "Błąd wczytaj więcej", e)
+                loadMoreError.value = true
+            }
             finally {
                 loadingMore.value = false
             }
