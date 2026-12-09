@@ -1,14 +1,17 @@
 package pl.zse.bydgoszcz.elektron.data.repository
 
 import android.content.Context
+import android.util.Log
 import android.webkit.CookieManager
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import pl.zse.bydgoszcz.elektron.data.local.CredentialCipher
 import pl.zse.bydgoszcz.elektron.data.local.CredentialMigration
 import pl.zse.bydgoszcz.elektron.data.local.KeystoreCredentialCipher
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -46,14 +49,40 @@ import pl.zse.bydgoszcz.elektron.domain.model.VulcanAccount
 import pl.zse.bydgoszcz.elektron.domain.model.VulcanRegistrationInput
 import pl.zse.bydgoszcz.elektron.domain.repository.CalendarRepository
 import pl.zse.bydgoszcz.elektron.work.NotificationSink
+import java.io.File
 import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private val Context.calendarPreferences: DataStore<Preferences> by preferencesDataStore(name = "calendar_prefs")
+// Uszkodzony plik (np. przerwany zapis) nie może wywalić każdego ekranu ani widżetu,
+// który czyta stan sesji — zaczynamy od pustego magazynu i logujemy przyczynę.
+private val Context.calendarPreferences: DataStore<Preferences> by preferencesDataStore(
+    name = "calendar_prefs",
+    corruptionHandler = ReplaceFileCorruptionHandler { e ->
+        Log.w("CalendarRepository", "Uszkodzony magazyn ustawień kalendarza – odtwarzam pusty", e)
+        emptyPreferences()
+    }
+)
+
+/**
+ * DataStore zmienił nazwę z `calendar_preferences` na `calendar_prefs` w 2.1.3 bez migracji pliku,
+ * więc aktualizacja gubiła zapisaną sesję eduVULCAN. Skopiuj stary plik raz, ale nigdy nie
+ * nadpisuj magazynu, który już zawiera dane (0 bajtów oznacza pusty magazyn).
+ */
+internal fun migrateLegacyCalendarPreferences(datastoreDir: File): Boolean {
+    val legacy = File(datastoreDir, "calendar_preferences.preferences_pb")
+    if (!legacy.exists()) return false
+    val current = File(datastoreDir, "calendar_prefs.preferences_pb")
+    if (current.exists() && current.length() > 0L) return false
+    return runCatching {
+        legacy.copyTo(current, overwrite = true)
+        true
+    }.getOrDefault(false)
+}
 
 @Singleton
 class CalendarRepositoryImpl @Inject constructor(
@@ -67,7 +96,13 @@ class CalendarRepositoryImpl @Inject constructor(
     private val notificationSink: NotificationSink
 ) : CalendarRepository {
 
-    private val store = context.calendarPreferences
+    private val store: DataStore<Preferences> = context.run {
+        val datastoreDir = File(filesDir, "datastore")
+        if (migrateLegacyCalendarPreferences(datastoreDir)) {
+            Log.i("CalendarRepository", "Zmigrowano ustawienia kalendarza (calendar_preferences → calendar_prefs)")
+        }
+        calendarPreferences
+    }
     private val accountOperations = Mutex()
     @Volatile
     private var cachedAccountFallback: VulcanAccount? = null
@@ -75,14 +110,25 @@ class CalendarRepositoryImpl @Inject constructor(
         .apply { interceptors().removeAll { it is okhttp3.logging.HttpLoggingInterceptor } }
         .cache(null).build()
     internal var credentialCipher: CredentialCipher = KeystoreCredentialCipher()
+    private val keystoreLossLogged = AtomicBoolean(false)
     private fun credential(prefs: Preferences, key: Preferences.Key<String>): String? =
         prefs[key]?.let { raw ->
-            runCatching { credentialCipher.decrypt(raw, key.name) }
+            val decrypted = runCatching { credentialCipher.decrypt(raw, key.name) }
                 .recoverCatching {
                     // Jednorazowe ponowienie w razie chwilowej blokady Android Keystore w tle
                     credentialCipher.decrypt(raw, key.name)
                 }
-                .getOrNull()
+            decrypted.getOrNull() ?: run {
+                // Bez logu utrata dostępu do Keystore wyglądała jak zwykłe wylogowanie.
+                if (keystoreLossLogged.compareAndSet(false, true)) {
+                    Log.w(
+                        "CalendarRepository",
+                        "Nie można odszyfrować zapisanych danych sesji – Android Keystore odmówił dostępu; konto może wymagać ponownego logowania",
+                        decrypted.exceptionOrNull()
+                    )
+                }
+                null
+            }
         }
     private fun encrypt(value: String, key: Preferences.Key<String>): String = credentialCipher.encrypt(value, key.name)
 
