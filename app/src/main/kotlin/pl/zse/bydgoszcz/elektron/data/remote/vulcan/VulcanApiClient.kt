@@ -26,6 +26,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.locks.ReentrantLock
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -344,7 +345,7 @@ open class VulcanApiClient @Inject constructor(
     // Jedno konto = jedna sesja: równoległe pobieranie ocen/frekwencji i sync w tle nie mogą
     // rotować ciasteczek nawzajem. Blokada jest per konto, więc różne konta się nie blokują.
     private val sessionLocks = ConcurrentHashMap<String, ReentrantLock>()
-    private var lastRequestAtMs = 0L
+    private val lastRequestAtMs = AtomicLong(0L)
 
     private fun <T> withSessionLock(account: VulcanAccount, block: () -> Result<T>): Result<T> {
         val lock = sessionLocks.computeIfAbsent(accountCookieKey(account)) { ReentrantLock() }
@@ -357,16 +358,25 @@ open class VulcanApiClient @Inject constructor(
     }
 
     private fun throttleRequest() {
-        val waitMs = REQUEST_MIN_GAP_MS - (System.currentTimeMillis() - lastRequestAtMs)
-        if (waitMs > 0L) {
-            try {
-                Thread.sleep(waitMs)
-            } catch (e: InterruptedException) {
-                Thread.currentThread().interrupt()
-                throw IOException("Przerwano oczekiwanie na serwer eduVULCAN.", e)
+        while (true) {
+            val old = lastRequestAtMs.get()
+            val now = System.currentTimeMillis()
+            val waitMs = REQUEST_MIN_GAP_MS - (now - old)
+            if (waitMs <= 0L) {
+                if (lastRequestAtMs.compareAndSet(old, now)) return
+            } else {
+                val targetTime = old + REQUEST_MIN_GAP_MS
+                if (lastRequestAtMs.compareAndSet(old, targetTime)) {
+                    try {
+                        Thread.sleep(waitMs)
+                    } catch (e: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        throw IOException("Przerwano oczekiwanie na serwer eduVULCAN.", e)
+                    }
+                    return
+                }
             }
         }
-        lastRequestAtMs = System.currentTimeMillis()
     }
 
     private fun accountCookieKey(account: VulcanAccount): String =
