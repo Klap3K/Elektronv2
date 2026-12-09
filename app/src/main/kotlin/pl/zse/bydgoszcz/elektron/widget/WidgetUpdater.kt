@@ -12,6 +12,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.google.common.util.concurrent.ListenableFuture
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -19,8 +20,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import java.time.Duration
 import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
@@ -52,7 +59,7 @@ class WidgetUpdater @Inject constructor(
         val request = OneTimeWorkRequestBuilder<WidgetRefreshWorker>()
             .setInitialDelay(1, TimeUnit.SECONDS).build()
         WorkManager.getInstance(context).enqueueUniqueWork(
-            "elektron_widget_refresh", ExistingWorkPolicy.REPLACE, request).result.get()
+            "elektron_widget_refresh", ExistingWorkPolicy.REPLACE, request).result.awaitCompletion()
         Unit
     }
 
@@ -76,7 +83,7 @@ class WidgetUpdater @Inject constructor(
                 val delay = Duration.between(now.atZone(zone), at.atZone(zone)).plusSeconds(5).coerceIn(Duration.ofMinutes(1), Duration.ofDays(1))
                 val planned = System.currentTimeMillis() + delay.toMillis()
                 val wm = WorkManager.getInstance(context)
-                val earlier = wm.getWorkInfosForUniqueWork(WORK_TICK).get().any { info ->
+                val earlier = wm.getWorkInfosForUniqueWork(WORK_TICK).awaitCompletion().any { info ->
                     info.state == androidx.work.WorkInfo.State.ENQUEUED && info.tags.any { tag ->
                         tag.removePrefix("tick-at:").toLongOrNull()?.let { it <= planned } == true
                     }
@@ -84,7 +91,7 @@ class WidgetUpdater @Inject constructor(
                 if (earlier) return@launch
                 val request = OneTimeWorkRequestBuilder<WidgetTickWorker>().addTag("tick-at:$planned")
                     .setInitialDelay(delay.toMillis(), TimeUnit.MILLISECONDS).build()
-                wm.enqueueUniqueWork(WORK_TICK, ExistingWorkPolicy.REPLACE, request).result.get()
+                wm.enqueueUniqueWork(WORK_TICK, ExistingWorkPolicy.REPLACE, request).result.awaitCompletion()
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 Log.w(TAG, "Nie udało się zaplanować odświeżenia widżetów", e)
@@ -134,6 +141,27 @@ class WidgetRefreshWorker @AssistedInject constructor(
     }
 }
 
+/**
+ * Nieblokujące oczekiwanie na [ListenableFuture] WorkManagera. Anulowanie korutyny
+ * anuluje też operację, a wątek nie jest zajęty przez `get()`.
+ */
+private suspend fun <T> ListenableFuture<T>.awaitCompletion(): T =
+    suspendCancellableCoroutine { cont ->
+        addListener({
+            try {
+                cont.resume(get())
+            } catch (e: java.util.concurrent.CancellationException) {
+                cont.cancel(e)
+            } catch (e: Throwable) {
+                cont.resumeWithException(e)
+            }
+        }, java.util.concurrent.Executor { it.run() })
+        cont.invokeOnCancellation { cancel(true) }
+    }
+
 /** One broken launcher widget must not prevent updating the remaining targets. */
 internal suspend fun refreshWidgetTargets(vararg targets: suspend () -> Unit): List<Result<Unit>> =
-    targets.map { target -> runCatchingCancellable { target() } }
+    coroutineScope {
+        // Cele są niezależne: równoległe odświeżenie skraca sumaryczny czas po każdym syncu.
+        targets.map { target -> async { runCatchingCancellable { target() } } }.awaitAll()
+    }

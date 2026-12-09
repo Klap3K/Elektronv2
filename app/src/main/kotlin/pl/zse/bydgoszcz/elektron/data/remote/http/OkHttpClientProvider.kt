@@ -2,6 +2,7 @@ package pl.zse.bydgoszcz.elektron.data.remote.http
 
 import okhttp3.Cache
 import okhttp3.CacheControl
+import okhttp3.Call
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Response
@@ -106,7 +107,7 @@ object OkHttpClientProvider {
                             response.header("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(1L, 10L)
                         } else null
                         response.close()
-                        backoff(attempt, retryAfterSeconds)
+                        backoff(chain.call(), attempt, retryAfterSeconds)
                         attempt++
                         continue
                     }
@@ -114,18 +115,29 @@ object OkHttpClientProvider {
                 } catch (e: IOException) {
                     lastError = e
                     if (attempt >= maxRetries - 1 || chain.call().isCanceled()) throw e
-                    backoff(attempt, null)
+                    backoff(chain.call(), attempt, null)
                     attempt++
                 }
             }
             throw lastError ?: IOException("RetryInterceptor: exhausted retries")
         }
 
-        private fun backoff(attempt: Int, retryAfterSeconds: Long?) {
+        /**
+         * Interceptor działa synchronicznie, więc odczekanie musi blokować wątek. Dzielimy je
+         * na krótkie odcinki, aby anulowane wywołanie (np. przerwany sync) nie czekało do 10 s
+         * z [retryAfterSeconds] i nie zajmowało wątku OkHttp bez potrzeby.
+         */
+        private fun backoff(call: Call, attempt: Int, retryAfterSeconds: Long?) {
             val delayMs = retryAfterSeconds?.let { it * 1_000L }
                 ?: (500L * (1L shl attempt)).coerceAtMost(4_000L)
+            val deadlineNanos = System.nanoTime() + delayMs * 1_000_000L
             try {
-                Thread.sleep(delayMs)
+                while (true) {
+                    if (call.isCanceled()) throw IOException("Canceled")
+                    val remainingMs = (deadlineNanos - System.nanoTime()) / 1_000_000L
+                    if (remainingMs <= 0L) return
+                    Thread.sleep(remainingMs.coerceAtMost(200L))
+                }
             } catch (e: InterruptedException) {
                 Thread.currentThread().interrupt()
                 throw IOException("Interrupted", e)

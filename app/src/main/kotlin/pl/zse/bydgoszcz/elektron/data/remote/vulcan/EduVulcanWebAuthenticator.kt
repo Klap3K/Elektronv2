@@ -17,6 +17,7 @@ import pl.zse.bydgoszcz.elektron.domain.model.EduVulcanSession
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.coroutineContext
 import kotlin.coroutines.resume
 
 /**
@@ -838,7 +839,12 @@ class EduVulcanWebAuthenticator @Inject constructor(
             try {
                 val sessionResult = withTimeoutOrNull(timeoutMs) {
                     suspendCancellableCoroutine<Result<EduVulcanSession>> { cont ->
-                        val wv = WebView(appContext)
+                        val wv = try {
+                            WebView(appContext)
+                        } catch (e: Exception) {
+                            cont.resume(Result.failure(IOException("Nie można utworzyć WebView do odnowienia sesji eduVULCAN.", e)))
+                            return@suspendCancellableCoroutine
+                        }
                         webView = wv
 
                         val cm = CookieManager.getInstance()
@@ -927,7 +933,9 @@ class EduVulcanWebAuthenticator @Inject constructor(
                             }
                         }
 
-                        pollingJob = kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch {
+                        // Zakres powiązany z bieżącą korutyną: anulowanie odświeżania (timeout,
+                        // zamknięcie ekranu) automatycznie zatrzymuje pollowanie JS.
+                        pollingJob = kotlinx.coroutines.CoroutineScope(coroutineContext).launch {
                             while (cont.isActive) {
                                 kotlinx.coroutines.delay(1000L)
                                 if (cont.isActive) {

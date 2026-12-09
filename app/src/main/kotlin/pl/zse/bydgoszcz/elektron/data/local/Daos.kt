@@ -89,6 +89,10 @@ interface LessonDao {
     @Query("DELETE FROM lessons WHERE classId = :classId")
     suspend fun deleteForClass(classId: String)
 
+    /** Reset przy zmianie klasy — usuwa plan wszystkich klas. */
+    @Query("DELETE FROM lessons")
+    suspend fun clearAll()
+
     @Query("SELECT COUNT(*) FROM lessons WHERE classId = :classId AND dateEpochDay BETWEEN :fromDay AND :toDay")
     suspend fun countForRange(classId: String, fromDay: Long, toDay: Long): Int
 
@@ -109,6 +113,10 @@ interface LessonGroupDao {
 
     @Query("DELETE FROM lesson_groups WHERE lessonId IN (:lessonIds)")
     suspend fun deleteForLessons(lessonIds: List<String>)
+
+    /** Reset przy zmianie klasy — usuwa przypisania grup wszystkich lekcji. */
+    @Query("DELETE FROM lesson_groups")
+    suspend fun clearAll()
 }
 
 @Dao
@@ -149,6 +157,10 @@ interface SubstitutionDao {
     @Query("DELETE FROM substitutions WHERE dateEpochDay >= :fromDay")
     suspend fun deleteFromDay(fromDay: Long)
 
+    /** Reset przy zmianie klasy — usuwa zastępstwa wszystkich dni. */
+    @Query("DELETE FROM substitutions")
+    suspend fun clearAll()
+
     @Query("SELECT * FROM substitutions WHERE dateEpochDay BETWEEN :fromDay AND :toDay ORDER BY dateEpochDay, lessonNumber")
     fun observeForRange(fromDay: Long, toDay: Long): Flow<List<SubstitutionEntity>>
 }
@@ -175,6 +187,10 @@ interface AnnouncementDao {
 
     @Query("UPDATE announcements SET isFavorite = 0 WHERE isFavorite = 1")
     suspend fun clearFavorites(): Int
+
+    /** Reset archiwum przy zmianie klasy — ulubione ogłoszenia użytkownika zostają. */
+    @Query("DELETE FROM announcements WHERE isFavorite = 0")
+    suspend fun clearNonFavorites()
 
     @Query("UPDATE announcements SET fullHtml = :html WHERE id = :id")
     suspend fun updateArticle(id: String, html: String)
@@ -221,6 +237,10 @@ interface NotificationDao {
 
     @Query("UPDATE notifications SET readAtEpochSeconds = :readAt WHERE readAtEpochSeconds IS NULL")
     suspend fun markAllRead(readAt: Long)
+
+    /** Reset przy zmianie klasy — powiadomienia dotyczą poprzedniej klasy. */
+    @Query("DELETE FROM notifications")
+    suspend fun clearAll()
 }
 
 @Dao
@@ -233,6 +253,10 @@ interface SyncStateDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(state: SyncStateEntity)
+
+    /** Reset przy zmianie klasy — metadane poprzedniej klasy. */
+    @Query("DELETE FROM sync_state")
+    suspend fun clearAll()
 }
 
 @Dao

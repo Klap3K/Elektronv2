@@ -1,5 +1,6 @@
 package pl.zse.bydgoszcz.elektron.data.remote.vulcan
 
+import android.util.Log
 import android.webkit.CookieManager
 import okhttp3.Cookie
 import okhttp3.HttpUrl
@@ -773,11 +774,8 @@ open class VulcanApiClient @Inject constructor(
                     .addQueryParameter("idPrzedmiot", subjId.toString())
                     .build()
 
-                // Delikatne opóźnienie między żądaniami dla przedmiotów, aby uniknąć limitów HTTP 429
-                if (i > 0) {
-                    runCatching { Thread.sleep(40L) }
-                }
-
+                // Odstęp między żądaniami egzekwuje throttleRequest() (REQUEST_MIN_GAP_MS),
+                // więc dodatkowe opóźnienie w pętli przedmiotów tylko blokowałoby wątek.
                 val statRes = try {
                     executeEduVulcanGet(
                         url = statUrl,
@@ -1538,7 +1536,8 @@ open class VulcanApiClient @Inject constructor(
             } else null
         } catch (expired: EduVulcanSessionExpiredException) {
             throw expired
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w("VulcanApiClient", "Nie udało się pobrać szczegółów $endpoint", e)
             null
         }
     }

@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -176,31 +177,77 @@ class DashboardViewModel @Inject constructor(
 
     private val subsFlow: Flow<List<Substitution>> = todayFlow.flatMapLatest { day -> substitutionsRepo.observeFrom(day) }
 
-    val state: StateFlow<State> = combine(
+    private val coreBase: Flow<Core> = combine(
         selected, classShortFlow, lessonsFlow, subsFlow, refreshing
     ) { cid: String?, classShort: String?, lessons: List<Lesson>, subs: List<Substitution>, refresh: Boolean ->
         Core(cid = cid, classShort = classShort, lessons = lessons, subs = subs, refresh = refresh)
     }
-        .combine(announcementsRepo.observeLatest(3)) { core, anns -> core.copy(anns = anns) }
-        .combine(notificationsRepo.observeLastSyncAt()) { core, at -> core.copy(lastSync = at) }
-        .combine(coordinator.isSyncing) { core, syncing -> core.copy(syncing = syncing) }
-        .combine(notificationsRepo.observeLastSyncError()) { core, err -> core.copy(error = err) }
-        .combine(notificationsRepo.observeLoadedResources()) { core, loaded -> core.copy(loaded = loaded) }
-        .combine(coordinator.initialSyncPending) { core, pending -> core.copy(initialSyncPending = pending) }
-        .combine(settings.showNextLesson) { core, v -> core.copy(showNextLesson = v) }
-        .combine(settings.showSubstitutions) { core, v -> core.copy(showSubstitutions = v) }
-        .combine(settings.showAnnouncements) { core, v -> core.copy(showAnnouncements = v) }
-        .combine(settings.activeGroupSelections) { core, sel -> core.copy(groups = sel) }
-        .combine(updateRepo.availableUpdate) { core, u -> core.copy(update = u) }
-        .combine(dutyRepo.observeDuty()) { core, d -> core.copy(duty = d) }
-        .combine(attendanceRepo.observeOverall()) { core, a -> core.copy(overallAttendance = a) }
-        .combine(settings.attendanceTargetPercent) { core, tp -> core.copy(attendanceTargetPercent = tp) }
-        .combine(todayFlow.flatMapLatest { activityRepo.observeForDate(it) }) { core, acts -> core.copy(todayActivities = acts) }
-        .combine(settings.countdownSettings) { core, cs -> core.copy(countdown = cs) }
-        .combine(settings.autoDndEnabled) { core, dnd -> core.copy(autoDnd = dnd) }
-        .combine(settings.dashboardCardsOrder) { core, order -> core.copy(cardOrderRaw = order) }
-        .combine(visibleMinuteTicker(visible)) { core, _ -> core }
+
+    // Grupowanie w kilka combine'ów (max 5 przepływów każdy) zamiast łańcucha 19 wywołań:
+    // mniej pośrednich kopii Core przy każdej emisji, bez utraty typów.
+    private val coreSynced: Flow<Core> = combine(
+        coreBase,
+        announcementsRepo.observeLatest(3),
+        notificationsRepo.observeLastSyncAt(),
+        coordinator.isSyncing,
+        notificationsRepo.observeLastSyncError()
+    ) { core, anns, lastSync, syncing, error ->
+        core.copy(anns = anns, lastSync = lastSync, syncing = syncing, error = error)
+    }
+
+    private val coreLoaded: Flow<Core> = combine(
+        coreSynced,
+        notificationsRepo.observeLoadedResources(),
+        coordinator.initialSyncPending,
+        settings.showNextLesson,
+        settings.showSubstitutions
+    ) { core, loaded, pending, showNext, showSubs ->
+        core.copy(
+            loaded = loaded,
+            initialSyncPending = pending,
+            showNextLesson = showNext,
+            showSubstitutions = showSubs
+        )
+    }
+
+    private val corePrefs: Flow<Core> = combine(
+        coreLoaded,
+        settings.showAnnouncements,
+        settings.activeGroupSelections,
+        settings.attendanceTargetPercent,
+        settings.countdownSettings
+    ) { core, showAnns, groups, target, countdown ->
+        core.copy(
+            showAnnouncements = showAnns,
+            groups = groups,
+            attendanceTargetPercent = target,
+            countdown = countdown
+        )
+    }
+
+    private val corePrefs2: Flow<Core> = combine(
+        corePrefs,
+        settings.autoDndEnabled,
+        settings.dashboardCardsOrder,
+        updateRepo.availableUpdate,
+        dutyRepo.observeDuty()
+    ) { core, autoDnd, order, update, duty ->
+        core.copy(autoDnd = autoDnd, cardOrderRaw = order, update = update, duty = duty)
+    }
+
+    private val coreData: Flow<Core> = combine(
+        corePrefs2,
+        attendanceRepo.observeOverall(),
+        todayFlow.flatMapLatest { activityRepo.observeForDate(it) },
+        visibleMinuteTicker(visible)
+    ) { core, overall, activities, _ ->
+        core.copy(overallAttendance = overall, todayActivities = activities)
+    }
+
+    val state: StateFlow<State> = coreData
         .map { core -> compute(core).copy(ready = true) }
+        // Te same dane wejściowe nie muszą przerenderowywać dashboardu.
+        .distinctUntilChanged()
         // Przeliczanie stanu (filtry grup, zastępstwa, odliczanie) poza wątkiem UI.
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), State())

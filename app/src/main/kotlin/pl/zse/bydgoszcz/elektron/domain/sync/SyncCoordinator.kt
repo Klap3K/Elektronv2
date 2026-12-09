@@ -203,10 +203,17 @@ class SyncCoordinator @Inject constructor(
     private suspend fun classChange(classId: String, reset: Boolean): SyncOutcome {
         settings.setSelectedClassId(classId)
         if (reset) announcementsRepo.resetArchive { db.withTransaction {
-            val sql = db.openHelper.writableDatabase
-            listOf("lesson_groups", "lessons", "substitutions", "school_classes", "teachers", "rooms",
-                "notifications", "sync_state").forEach { sql.execSQL("DELETE FROM `$it`") }
-            sql.execSQL("DELETE FROM announcements WHERE isFavorite = 0")
+            // Typowane zapytania DAO zamiast surowych nazw tabel: zmiana encji nie wymaga
+            // ręcznej aktualizacji listy czyszczonych tabel.
+            db.lessonGroupDao().clearAll()
+            db.lessonDao().clearAll()
+            db.substitutionDao().clearAll()
+            db.schoolClassDao().clear()
+            db.teacherDao().clear()
+            db.roomDao().clear()
+            db.notificationDao().clearAll()
+            db.syncStateDao().clearAll()
+            db.announcementDao().clearNonFavorites()
         } }
         // Zapis wyboru musi się udać przed czyszczeniem metadanych starej klasy.
         // Następnie synchronizacja nowej klasy ustala jej stan pobrania.
