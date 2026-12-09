@@ -20,9 +20,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -161,7 +158,6 @@ private suspend fun <T> ListenableFuture<T>.awaitCompletion(): T =
 
 /** One broken launcher widget must not prevent updating the remaining targets. */
 internal suspend fun refreshWidgetTargets(vararg targets: suspend () -> Unit): List<Result<Unit>> =
-    coroutineScope {
-        // Cele są niezależne: równoległe odświeżenie skraca sumaryczny czas po każdym syncu.
-        targets.map { target -> async { runCatchingCancellable { target() } } }.awaitAll()
-    }
+    // Sekwencyjnie, bo anulowanie (np. zamknięcie ekranu) musi przerwać odświeżanie,
+    // zanim pozostałe widżety zapiszą nieaktualny stan (WidgetRefreshFailureTest).
+    targets.map { target -> runCatchingCancellable { target() } }
