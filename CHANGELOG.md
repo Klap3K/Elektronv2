@@ -4,11 +4,11 @@ Wszystkie istotne zmiany w Elektron-Vulcan. Format oparty na
 [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numeracja wersji zgodna z
 [SemVer](https://semver.org/lang/pl/). W nawiasie `versionCode` z Androida.
 
-**Aktualna wersja stabilna: [2.2.7] (build 60)** • [Pobierz Elektron-Vulcan.apk (v2.2.7)](https://github.com/Klap3K/Elektronv2/releases/download/v2.2.7/Elektron-Vulcan.apk)
+**Aktualna wersja stabilna: [2.2.8] (build 61)** • [Pobierz Elektron-Vulcan.apk (v2.2.8)](https://github.com/Klap3K/Elektronv2/releases/download/v2.2.8/Elektron-Vulcan.apk)
 
-## [2.2.7] - 2026-12-09 (60)
+## [2.2.8] - 2026-12-09 (61)
 
-Szczegóły: [release-notes/2.2.7.md](release-notes/2.2.7.md).
+Szczegóły: [release-notes/2.2.8.md](release-notes/2.2.8.md).
 
 - **Zachowana sesja po aktualizacji z 2.1.2 i starszych:** nowe wydanie kopiuje jednorazowo stary magazyn ustawień kalendarza (`calendar_preferences` → `calendar_prefs`), więc zapisane konto eduVULCAN i hasło nie znikają po instalacji aktualizacji. Istniejące dane nie są nadpisywane.
 - **Brak fałszywej frekwencji:** usunięto automatyczne wstrzykiwanie siedmiu przykładowych przedmiotów, które bez zalogowania wyglądały jak prawdziwe dane i podbijały ostrzeżenia o frekwencji.
