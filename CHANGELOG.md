@@ -4,7 +4,18 @@ Wszystkie istotne zmiany w Elektron-Vulcan. Format oparty na
 [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numeracja wersji zgodna z
 [SemVer](https://semver.org/lang/pl/). W nawiasie `versionCode` z Androida.
 
-**Aktualna wersja stabilna: [2.2.6] (build 59)** • [Pobierz Elektron-Vulcan.apk (v2.2.6)](https://github.com/Klap3K/Elektronv2/releases/download/v2.2.6/Elektron-Vulcan.apk)
+**Aktualna wersja stabilna: [2.2.7] (build 60)** • [Pobierz Elektron-Vulcan.apk (v2.2.7)](https://github.com/Klap3K/Elektronv2/releases/download/v2.2.7/Elektron-Vulcan.apk)
+
+## [2.2.7] - 2026-12-09 (60)
+
+Szczegóły: [release-notes/2.2.7.md](release-notes/2.2.7.md).
+
+- **Zachowana sesja po aktualizacji z 2.1.2 i starszych:** nowe wydanie kopiuje jednorazowo stary magazyn ustawień kalendarza (`calendar_preferences` → `calendar_prefs`), więc zapisane konto eduVULCAN i hasło nie znikają po instalacji aktualizacji. Istniejące dane nie są nadpisywane.
+- **Brak fałszywej frekwencji:** usunięto automatyczne wstrzykiwanie siedmiu przykładowych przedmiotów, które bez zalogowania wyglądały jak prawdziwe dane i podbijały ostrzeżenia o frekwencji.
+- **Bezpieczniejszy limit zapytań eduVULCAN:** odstęp między żądaniami jest teraz odporny na równoległe pobieranie ocen, frekwencji i synchronizację w tle (wcześniej wyścig mógł go pominąć).
+- **Sprawniejsze widżety i synchronizacja:** widżety odświeżają się równolegle, a oczekiwanie na WorkManagera oraz ponawianie żądań HTTP nie blokują wątku i respektują anulowanie.
+- **Odporność na uszkodzone dane:** uszkodzony magazyn ustawień kalendarza jest odtwarzany zamiast wywalać ekran, a utrata dostępu do Android Keystore trafia do logu zamiast wyglądać jak ciche wylogowanie.
+- **Czytelniejsze błędy:** nieudane pobieranie szczegółów sprawdzianu jest logowane zamiast po cichu zwracać `null`.
 
 ## [2.2.6] - 2026-12-08 (59)
 
