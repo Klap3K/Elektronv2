@@ -63,18 +63,6 @@ class AttendanceViewModel @Inject constructor(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SimulationState())
 
-    init {
-        viewModelScope.launch {
-            // Inicjalizuj dane demonstracyjne tylko przy braku konta i pustej bazie — nie wywołuj
-            // zbędnych zapytań sieciowych do eduVULCAN przy każdym otwarciu zakładki Dziennik.
-            val account = runCatching { calendarRepo.vulcanAccount.first() }.getOrNull()
-            val overall = runCatching { repo.observeOverall().first() }.getOrNull()
-            if (account == null && (overall == null || overall.totalHours == 0)) {
-                repo.sync()
-            }
-        }
-    }
-
     fun setSimulatedMissed(hours: Int) {
         simulatedMissed.value = hours.coerceIn(0, 100)
     }

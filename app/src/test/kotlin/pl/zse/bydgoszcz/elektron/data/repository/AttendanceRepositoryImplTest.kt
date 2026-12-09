@@ -191,4 +191,25 @@ class AttendanceRepositoryImplTest {
         assertTrue(result.exceptionOrNull() is EduVulcanSessionExpiredException)
         assertEquals(0, dao.getAll().first().size)
     }
+
+    @Test
+    fun syncWithoutEduVulcanAccountDoesNotSeedDemoData() = runTest {
+        val dao = FakeAttendanceDao()
+        val calendarRepo = FakeCalendarRepo(
+            initialAccount = null,
+            refreshResult = Result.failure(EduVulcanSessionExpiredException("Brak konta"))
+        )
+        val repo = AttendanceRepositoryImpl(
+            dao = dao,
+            calendarRepository = calendarRepo,
+            vulcanApiClient = VulcanApiClient(OkHttpClient()),
+            settingsRepository = FakeSettings()
+        )
+
+        val result = repo.sync()
+
+        assertTrue(result.isSuccess)
+        assertEquals(0, result.getOrThrow())
+        assertEquals(0, dao.getAll().first().size)
+    }
 }

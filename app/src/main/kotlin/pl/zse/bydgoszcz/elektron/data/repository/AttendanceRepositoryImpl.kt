@@ -99,23 +99,7 @@ class AttendanceRepositoryImpl @Inject constructor(
             return@withContext Result.failure(res.exceptionOrNull() ?: Exception("Błąd pobierania frekwencji"))
         }
 
-        // 2. Jeśli brak podłączonego konta eduVULCAN i baza jest pusta, zainicjuj danymi demonstracyjnymi,
-        // aby kalkulator / symulator w Strażniku Frekwencji działał od razu przed zalogowaniem
         val current = dao.getAll().first()
-        if (account == null && current.isEmpty()) {
-            val nowSeconds = System.currentTimeMillis() / 1000
-            val initial = listOf(
-                SubjectAttendance("Język polski", presentHours = 24, absentHours = 4, excusedHours = 2, lateHours = 1, schoolObligationHours = 0, lastUpdatedEpochSeconds = nowSeconds),
-                SubjectAttendance("Język angielski", presentHours = 28, absentHours = 1, excusedHours = 1, lateHours = 0, schoolObligationHours = 0, lastUpdatedEpochSeconds = nowSeconds),
-                SubjectAttendance("Matematyka", presentHours = 30, absentHours = 6, excusedHours = 4, lateHours = 2, schoolObligationHours = 0, lastUpdatedEpochSeconds = nowSeconds),
-                SubjectAttendance("Informatyka", presentHours = 32, absentHours = 2, excusedHours = 0, lateHours = 1, schoolObligationHours = 0, lastUpdatedEpochSeconds = nowSeconds),
-                SubjectAttendance("Fizyka", presentHours = 14, absentHours = 8, excusedHours = 3, lateHours = 0, schoolObligationHours = 0, lastUpdatedEpochSeconds = nowSeconds),
-                SubjectAttendance("Wychowanie fizyczne", presentHours = 20, absentHours = 10, excusedHours = 5, lateHours = 0, schoolObligationHours = 0, lastUpdatedEpochSeconds = nowSeconds),
-                SubjectAttendance("Historia", presentHours = 16, absentHours = 2, excusedHours = 1, lateHours = 0, schoolObligationHours = 0, lastUpdatedEpochSeconds = nowSeconds)
-            )
-            dao.replaceAll(initial.map { it.toEntity() })
-            return@withContext Result.success(initial.size)
-        }
         Result.success(current.size)
     }
 
