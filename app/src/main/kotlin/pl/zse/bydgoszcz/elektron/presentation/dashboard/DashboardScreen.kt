@@ -70,6 +70,7 @@ import pl.zse.bydgoszcz.elektron.domain.model.Substitution
 import pl.zse.bydgoszcz.elektron.domain.model.SubstitutionDisplay
 import pl.zse.bydgoszcz.elektron.domain.util.AppClock
 import pl.zse.bydgoszcz.elektron.presentation.common.LocalScreenVisible
+import pl.zse.bydgoszcz.elektron.presentation.common.NumberFormatting
 import pl.zse.bydgoszcz.elektron.presentation.common.theme.LocalSwissColors
 import pl.zse.bydgoszcz.elektron.presentation.common.theme.SwissType
 import pl.zse.bydgoszcz.elektron.presentation.grades.GradesViewModel
@@ -130,7 +131,9 @@ fun DashboardScreen(
         )
     }
 
-    val today = remember { AppClock.today() }
+    // Bez remember: po północy nagłówek i cel kliknięcia w kafel klasy muszą wskazywać nowy
+    // dzień tak samo jak stan ViewModelu (currentDateFlow). Wcześniej zostawała wczorajsza data.
+    val today = AppClock.today()
     val dateLabel = remember(today) {
         val fmt = DateTimeFormatter.ofPattern("EEEE · dd MMMM", Locale("pl", "PL"))
         today.format(fmt).uppercase(Locale("pl", "PL"))
@@ -221,7 +224,7 @@ fun DashboardScreen(
                         SwissBentoTile(
                             modifier = Modifier.weight(1f),
                             kicker = "ŚREDNIA OCEN",
-                            stat = overallAvg?.let { String.format(Locale.US, "%.2f", it) } ?: "—",
+                            stat = overallAvg?.let { NumberFormatting.format("%.2f", it) } ?: "—",
                             statColor = swiss.inkPrimary,
                             subtitle = if (subjectSummaries.isNotEmpty()) {
                                 "${subjectSummaries.size} przedmiotów"
@@ -235,12 +238,13 @@ fun DashboardScreen(
                         val att = state.overallAttendance
                         val balance = att?.balance(state.attendanceTargetPercent)
                         val attStat = att?.takeIf { it.totalHours > 0 }?.let {
-                            "${String.format(Locale.US, "%.0f", it.percentage)}%"
+                            "${NumberFormatting.format("%.0f", it.percentage)}%"
                         } ?: "—"
                         val attSubtitle = when {
                             att == null || att.totalHours == 0 -> "Brak danych"
                             balance != null && balance.maxMissableToTarget > 0 -> "+${balance.maxMissableToTarget}h zapasu"
-                            balance != null -> "-${balance.recoveryNeededToTarget}h do ${state.attendanceTargetPercent}%"
+                            balance != null && balance.isBelowTarget -> "-${balance.recoveryNeededToTarget}h do ${state.attendanceTargetPercent}%"
+                            balance != null -> "na progu ${state.attendanceTargetPercent}%"
                             else -> ""
                         }
                         SwissBentoTile(

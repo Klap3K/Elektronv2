@@ -10,6 +10,11 @@ import androidx.compose.ui.graphics.Color
  * Swiss Signal OLED v2 Design Tokens (Nothing OS / Dieter Rams):
  * czysta czerń OLED (#000000) albo Grafit (#0B0B0D), ostra biel (#F5F5F7),
  * zdyscyplinowany koralowy sygnał (#FF4D2E) i stonowana zieleń zapasu (#34D399).
+ *
+ * Kontrast: [inkPrimary] i [inkSecondary] przekraczają 7:1, a [inkMuted] (mikro-etykiety
+ * 10.5 sp) oraz kolory semantyczne [signal]/[safe] używane jako tekst mają >= 4.5:1
+ * (WCAG AA dla zwykłego tekstu). Do celowo przygaszonych elementów (wyłączone opcje,
+ * dekoracyjne ikony) służy [inkDisabled] — nie używaj go do tekstu, który trzeba przeczytać.
  */
 @Immutable
 data class SwissColors(
@@ -19,6 +24,7 @@ data class SwissColors(
     val inkPrimary: Color,
     val inkSecondary: Color,
     val inkMuted: Color,
+    val inkDisabled: Color,
     val inkOnLight: Color,
     val heroBg: Color,
     val heroInk: Color,
@@ -44,7 +50,9 @@ val OledSwissColors = SwissColors(
     bgSurfaceElevated = Color(0xFF16161A),
     inkPrimary = Color(0xFFF5F5F7),
     inkSecondary = Color(0xFFA1A1AA),
-    inkMuted = Color(0xFF63636B),
+    // 6.1:1 na czerni, 5.3:1 na #16161A, 4.9:1 na #1E1E24 — mikro-etykiety 10.5 sp czytelne (WCAG AA).
+    inkMuted = Color(0xFF8A8A93),
+    inkDisabled = Color(0xFF63636B),
     inkOnLight = Color(0xFF000000),
     heroBg = Color(0xFFF5F5F7),
     heroInk = Color(0xFF000000),
@@ -75,15 +83,19 @@ val LightSwissColors = SwissColors(
     bgSurfaceElevated = Color(0xFFECECE9),
     inkPrimary = Color(0xFF0C0C0E),
     inkSecondary = Color(0xFF52525B),
-    inkMuted = Color(0xFF71717A),
+    // 5.1:1 na #F6F6F4, 4.7:1 na #ECECE9 — mikro-etykiety czytelne (WCAG AA).
+    inkMuted = Color(0xFF68686F),
+    inkDisabled = Color(0xFF71717A),
     inkOnLight = Color(0xFFFFFFFF),
     heroBg = Color(0xFF0C0C0E),
     heroInk = Color(0xFFF5F5F7),
     heroInkSecondary = Color(0xFFA1A1AA),
-    signal = Color(0xFFE0391C),
-    signalTint = Color(0x14E0391C),
-    signalBorder = Color(0x52E0391C),
-    safe = Color(0xFF059669),
+    // Ciemniejszy koral: 5.0:1 na tle strony, 5.4:1 na bieli (wcześniej 4.1:1 — poniżej AA).
+    signal = Color(0xFFC7300F),
+    signalTint = Color(0x14C7300F),
+    signalBorder = Color(0x52C7300F),
+    // Ciemniejsza zieleń: 5.1:1 na tle strony (wcześniej 3.5:1).
+    safe = Color(0xFF047857),
     borderSubtle = Color(0x17000000),
     borderActive = Color(0x45000000),
     dockGlass = Color(0xF0FFFFFF),
@@ -97,10 +109,10 @@ val LocalSwissColors = staticCompositionLocalOf { OledSwissColors }
 object ElektronColors {
     val Brand = Color(0xFFF5F5F7)
     val Signal = Color(0xFFFF4D2E)
-    val SubstitutionLight = Color(0xFFE0391C)
+    val SubstitutionLight = Color(0xFFC7300F)
     val SubstitutionDark = Color(0xFFFF4D2E)
     val SafeDark = Color(0xFF34D399)
-    val SafeLight = Color(0xFF059669)
+    val SafeLight = Color(0xFF047857)
 }
 
 val LightColors = lightColorScheme(
@@ -112,11 +124,11 @@ val LightColors = lightColorScheme(
     onSecondary = Color.White,
     secondaryContainer = Color(0xFFECECE9),
     onSecondaryContainer = Color(0xFF18181B),
-    tertiary = Color(0xFFE0391C),
+    tertiary = Color(0xFFC7300F),
     onTertiary = Color.White,
     tertiaryContainer = Color(0xFFFCE6E2),
     onTertiaryContainer = Color(0xFF5E1408),
-    error = Color(0xFFE0391C),
+    error = Color(0xFFC7300F),
     onError = Color.White,
     errorContainer = Color(0xFFFEE2E2),
     onErrorContainer = Color(0xFF640B0B),

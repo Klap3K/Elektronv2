@@ -78,9 +78,11 @@ import pl.zse.bydgoszcz.elektron.domain.model.SubjectAttendance
 import pl.zse.bydgoszcz.elektron.domain.model.SubjectGradesSummary
 import pl.zse.bydgoszcz.elektron.domain.model.VirtualGrade
 import pl.zse.bydgoszcz.elektron.domain.model.VulcanAccount
+import pl.zse.bydgoszcz.elektron.domain.util.AppClock
 import pl.zse.bydgoszcz.elektron.presentation.attendance.AttendanceViewModel
 import pl.zse.bydgoszcz.elektron.presentation.calendar.CalendarViewModel
 import pl.zse.bydgoszcz.elektron.presentation.calendar.EduVulcanLoginDialog
+import pl.zse.bydgoszcz.elektron.presentation.common.NumberFormatting
 import pl.zse.bydgoszcz.elektron.presentation.common.theme.LocalSwissColors
 import pl.zse.bydgoszcz.elektron.presentation.common.theme.SwissType
 import pl.zse.bydgoszcz.elektron.presentation.grades.GradesViewModel
@@ -329,13 +331,13 @@ private fun GradesTabContent(
                             Spacer(Modifier.height(4.dp))
                             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(
-                                    text = overallAvg?.let { String.format(Locale.US, "%.2f", it) } ?: "—",
+                                    text = overallAvg?.let { NumberFormatting.format("%.2f", it) } ?: "—",
                                     style = SwissType.bentoStat,
                                     color = swiss.inkPrimary
                                 )
                                 if (overallSimAvg != null) {
                                     Text(
-                                        text = "→ ${String.format(Locale.US, "%.2f", overallSimAvg)}",
+                                        text = "→ ${NumberFormatting.format("%.2f", overallSimAvg)}",
                                         style = SwissType.monoNumber.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
                                         color = swiss.safe,
                                         modifier = Modifier.padding(bottom = 3.dp)
@@ -440,7 +442,8 @@ private fun GradesTabContent(
                                 Text("Zaloguj", color = swiss.signal, fontWeight = FontWeight.Bold)
                             }
                         } else {
-                            IconButton(onClick = { viewModel.consumeStatusMessage() }, modifier = Modifier.size(28.dp)) {
+                            // Domyślny rozmiar IconButton: 40 dp wizualnie, 48 dp obszar dotyku (Material/WCAG).
+                            IconButton(onClick = { viewModel.consumeStatusMessage() }) {
                                 Icon(Icons.Filled.Close, contentDescription = "Zamknij", tint = swiss.inkMuted, modifier = Modifier.size(16.dp))
                             }
                         }
@@ -540,13 +543,13 @@ private fun SwissSubjectGradesCard(
                     Column(horizontalAlignment = Alignment.End) {
                         val displayAvg = simulatedAvg ?: summary.average
                         Text(
-                            text = displayAvg?.let { String.format(Locale.US, "%.2f", it) } ?: "—",
+                            text = displayAvg?.let { NumberFormatting.format("%.2f", it) } ?: "—",
                             style = SwissType.monoNumber.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
                             color = if (simulatedAvg != null) swiss.safe else swiss.inkPrimary
                         )
                         if (simulatedAvg != null && summary.average != null) {
                             Text(
-                                text = "było ${String.format(Locale.US, "%.2f", summary.average)}",
+                                text = "było ${NumberFormatting.format("%.2f", summary.average)}",
                                 style = SwissType.monoBadge,
                                 color = swiss.inkMuted
                             )
@@ -620,7 +623,7 @@ private fun SwissSubjectGradesCard(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${g.dateText ?: ""} · waga ${String.format(Locale.US, "%.1f", g.weight)}",
+                                    text = "${g.dateText ?: ""} · waga ${NumberFormatting.format("%.1f", g.weight)}",
                                     style = SwissType.monoBadge,
                                     color = swiss.inkMuted
                                 )
@@ -633,8 +636,7 @@ private fun SwissSubjectGradesCard(
                                 )
                                 if (g.id.startsWith("manual_")) {
                                     IconButton(
-                                        onClick = { onDeleteManualGrade(g.id) },
-                                        modifier = Modifier.size(28.dp)
+                                        onClick = { onDeleteManualGrade(g.id) }
                                     ) {
                                         Icon(
                                             Icons.Filled.Delete,
@@ -692,7 +694,7 @@ private fun SwissGradeChip(grade: StudentGrade) {
         if (grade.weight % 1.0 == 0.0) {
             "×${grade.weight.toInt()}"
         } else {
-            "×${String.format(Locale.US, "%.1f", grade.weight)}"
+            "×${NumberFormatting.format("%.1f", grade.weight)}"
         }
     }
 
@@ -767,7 +769,7 @@ private fun AttendanceTabContent(
                                 Text("FREKWENCJA OGÓLNA", style = SwissType.kicker, color = swiss.inkMuted)
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = "${String.format(Locale.US, "%.1f", simPct)}%",
+                                    text = "${NumberFormatting.format("%.1f", simPct)}%",
                                     style = SwissType.bentoStat,
                                     color = if (simPct < 50f) swiss.signal else swiss.inkPrimary
                                 )
@@ -778,22 +780,37 @@ private fun AttendanceTabContent(
                                 )
                             }
 
+                            // Trzy stany, nie dwa: dokładnie na progu zapas wynosi 0 godzin i nie
+                            // wolno wtedy pokazywać "-0H DO PROGU" ani czerwieni (błąd z 2.2.8).
+                            val atTarget = !balance.isBelowTarget && balance.maxMissableToTarget == 0
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = if (balance.maxMissableToTarget > 0) swiss.safe.copy(alpha = 0.14f) else swiss.signalTint,
+                                color = when {
+                                    balance.maxMissableToTarget > 0 -> swiss.safe.copy(alpha = 0.14f)
+                                    atTarget -> swiss.bgSurfaceElevated
+                                    else -> swiss.signalTint
+                                },
                                 border = BorderStroke(
                                     1.dp,
-                                    if (balance.maxMissableToTarget > 0) swiss.safe.copy(alpha = 0.40f) else swiss.signalBorder
+                                    when {
+                                        balance.maxMissableToTarget > 0 -> swiss.safe.copy(alpha = 0.40f)
+                                        atTarget -> swiss.borderSubtle
+                                        else -> swiss.signalBorder
+                                    }
                                 )
                             ) {
                                 Text(
-                                    text = if (balance.maxMissableToTarget > 0) {
-                                        "+${balance.maxMissableToTarget}H ZAPASU"
-                                    } else {
-                                        "-${balance.recoveryNeededToTarget}H DO PROGU"
+                                    text = when {
+                                        balance.maxMissableToTarget > 0 -> "+${balance.maxMissableToTarget}H ZAPASU"
+                                        atTarget -> "NA PROGU"
+                                        else -> "-${balance.recoveryNeededToTarget}H DO PROGU"
                                     },
                                     style = SwissType.monoBadge,
-                                    color = if (balance.maxMissableToTarget > 0) swiss.safe else swiss.signal,
+                                    color = when {
+                                        balance.maxMissableToTarget > 0 -> swiss.safe
+                                        atTarget -> swiss.inkSecondary
+                                        else -> swiss.signal
+                                    },
                                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
                                 )
                             }
@@ -952,14 +969,17 @@ private fun SwissSubjectAttendanceRow(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "${subj.presentCount}/${subj.totalHours}h · " +
-                        if (balance.maxMissableToTarget > 0) "+${balance.maxMissableToTarget}h zapasu" else "-${balance.recoveryNeededToTarget}h do $targetThreshold%",
+                    text = "${subj.presentCount}/${subj.totalHours}h · " + when {
+                        balance.maxMissableToTarget > 0 -> "+${balance.maxMissableToTarget}h zapasu"
+                        balance.isBelowTarget -> "-${balance.recoveryNeededToTarget}h do $targetThreshold%"
+                        else -> "na progu $targetThreshold%"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = swiss.inkSecondary
                 )
             }
             Text(
-                text = "${String.format(Locale.US, "%.0f", subj.percentage)}%",
+                text = "${NumberFormatting.format("%.0f", subj.percentage)}%",
                 style = SwissType.monoNumber.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
                 color = accent
             )
@@ -975,8 +995,10 @@ private fun ExamsTabContent(
 ) {
     val swiss = LocalSwissColors.current
     val upcomingEvents by viewModel.upcomingEvents.collectAsStateWithLifecycle()
-    val today = remember { LocalDate.now() }
-    val events = remember(upcomingEvents) {
+    // Zegar szkolny (AppClock), nie zegar systemowy: tryb dewelopera i przejście przez
+    // północ nie zostawiają listy wydarzeń z wczorajszą datą.
+    val today = AppClock.today()
+    val events = remember(upcomingEvents, today) {
         upcomingEvents.filter { !it.date.isBefore(today) }.sortedBy { it.date }
     }
     val dateFormatter = remember { DateTimeFormatter.ofPattern("dd.MM") }
@@ -1112,7 +1134,7 @@ private fun ExamDetailsSheet(
         event.timeFrom != null -> "od ${event.timeFrom.format(timeFormatter)}"
         else -> null
     }
-    val daysLeft = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), event.date)
+    val daysLeft = java.time.temporal.ChronoUnit.DAYS.between(AppClock.today(), event.date)
     val countdown = when {
         daysLeft == 0L -> "dziś"
         daysLeft == 1L -> "jutro"

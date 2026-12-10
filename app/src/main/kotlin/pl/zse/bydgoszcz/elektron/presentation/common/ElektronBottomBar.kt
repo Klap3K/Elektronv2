@@ -143,10 +143,12 @@ fun SplitFloatingDock(
                 animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
                 label = "dockPillOffset"
             )
-            // Płynnie przesuwająca się biała pigułka aktywnej zakładki
+            // Płynnie przesuwająca się biała pigułka aktywnej zakładki.
+            // Offset w wersji lambda: wartość animacji czytana jest dopiero w fazie układu,
+            // więc dock nie rekomponuje się w każdej klatce przesuwania pigułki.
             Box(
                 Modifier
-                    .offset(x = indicatorOffset)
+                    .offset { androidx.compose.ui.unit.IntOffset(indicatorOffset.roundToPx(), 0) }
                     .width(slotWidth)
                     .fillMaxHeight()
                     .clip(CircleShape)

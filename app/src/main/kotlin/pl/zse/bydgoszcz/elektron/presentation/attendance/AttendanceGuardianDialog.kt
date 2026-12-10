@@ -54,7 +54,7 @@ import pl.zse.bydgoszcz.elektron.domain.model.AttendanceThresholdCalculator
 import pl.zse.bydgoszcz.elektron.domain.model.OverallAttendance
 import pl.zse.bydgoszcz.elektron.domain.model.SubjectAttendance
 import pl.zse.bydgoszcz.elektron.presentation.calendar.EduVulcanLoginDialog
-import java.util.Locale
+import pl.zse.bydgoszcz.elektron.presentation.common.NumberFormatting
 
 @Composable
 fun AttendanceGuardianDialog(
@@ -281,7 +281,7 @@ private fun OverallCard(
                     color = if (isAnyCritical) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSecondaryContainer
                 )
                 Text(
-                    String.format(Locale.US, "%.1f%%", displayPct),
+                    NumberFormatting.format("%.1f%%", displayPct),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = color
@@ -350,7 +350,7 @@ private fun OverallCard(
                 Spacer(Modifier.height(6.dp))
                 val simSubjectText = if (simulation.simulatedSubject != null) " (dla przedmiotu: ${simulation.simulatedSubject})" else " (ogólna)"
                 Text(
-                    "Symulacja$simSubjectText: +${simulation.simulatedMissedHours} opuszczonych godzin (spadek o ${String.format(Locale.US, "%.1f%%", data.percentage - displayPct.toFloat())})",
+                    "Symulacja$simSubjectText: +${simulation.simulatedMissedHours} opuszczonych godzin (spadek o ${NumberFormatting.format("%.1f%%", data.percentage - displayPct.toFloat())})",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
@@ -461,7 +461,7 @@ private fun SubjectRow(
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = String.format(Locale.US, "%.1f%%", displayPct),
+                    text = NumberFormatting.format("%.1f%%", displayPct),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                     color = color

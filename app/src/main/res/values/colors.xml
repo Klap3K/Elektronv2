@@ -5,6 +5,6 @@
     <color name="widget_text2">#FF52525B</color>
     <color name="widget_accent">#FF0C0C0E</color>
     <color name="widget_accent_bg">#FFECECE9</color>
-    <color name="widget_sub">#FFE0391C</color>
+    <color name="widget_sub">#FFC7300F</color>
     <color name="widget_sub_bg">#FFFCE6E2</color>
 </resources>

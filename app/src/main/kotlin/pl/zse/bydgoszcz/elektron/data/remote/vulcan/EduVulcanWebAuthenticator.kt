@@ -858,7 +858,9 @@ class EduVulcanWebAuthenticator @Inject constructor(
                             mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                             javaScriptEnabled = true
                             domStorageEnabled = true
-                            javaScriptCanOpenWindowsAutomatically = true
+                            // Aplikacja nie otwiera wielu okien: window.open podmieniamy w JS na
+                            // nawigację w tym samym WebView, więc automatyczne popupy są zbędne.
+                            javaScriptCanOpenWindowsAutomatically = false
                             userAgentString = USER_AGENT
                         }
 

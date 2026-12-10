@@ -66,7 +66,7 @@ import pl.zse.bydgoszcz.elektron.domain.model.StudentGrade
 import pl.zse.bydgoszcz.elektron.domain.model.SubjectGradesSummary
 import pl.zse.bydgoszcz.elektron.domain.model.VirtualGrade
 import pl.zse.bydgoszcz.elektron.presentation.calendar.EduVulcanLoginDialog
-import java.util.Locale
+import pl.zse.bydgoszcz.elektron.presentation.common.NumberFormatting
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -196,7 +196,7 @@ fun GradesDialog(
                                 )
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = overallAvg?.let { String.format(Locale.US, "%.2f", it) } ?: "—",
+                                        text = overallAvg?.let { NumberFormatting.format("%.2f", it) } ?: "—",
                                         style = MaterialTheme.typography.headlineMedium,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = MaterialTheme.colorScheme.primary
@@ -210,7 +210,7 @@ fun GradesDialog(
                                         )
                                         Spacer(Modifier.width(6.dp))
                                         Text(
-                                            text = String.format(Locale.US, "%.2f", overallSimAvg),
+                                            text = NumberFormatting.format("%.2f", overallSimAvg),
                                             style = MaterialTheme.typography.headlineMedium,
                                             fontWeight = FontWeight.ExtraBold,
                                             color = MaterialTheme.colorScheme.tertiary
@@ -453,7 +453,7 @@ private fun SubjectGradesRow(
                             ) {
                                 if (simulatedAvg != null && summary.average != null && simulatedAvg != summary.average) {
                                     Text(
-                                        text = String.format(Locale.US, "%.2f", summary.average),
+                                        text = NumberFormatting.format("%.2f", summary.average),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         textDecoration = TextDecoration.LineThrough
@@ -466,14 +466,14 @@ private fun SubjectGradesRow(
                                     )
                                     Spacer(Modifier.width(4.dp))
                                     Text(
-                                        text = String.format(Locale.US, "%.2f", simulatedAvg),
+                                        text = NumberFormatting.format("%.2f", simulatedAvg),
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = avgColor
                                     )
                                 } else {
                                     Text(
-                                        text = String.format(Locale.US, "Śr: %.2f", displayAvg),
+                                        text = NumberFormatting.format("Śr: %.2f", displayAvg),
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = avgColor
@@ -644,8 +644,7 @@ private fun SubjectGradesRow(
                                     )
                                 }
                                 IconButton(
-                                    onClick = { onRemoveVirtualGrade(vg.id) },
-                                    modifier = Modifier.size(28.dp)
+                                    onClick = { onRemoveVirtualGrade(vg.id) }
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Delete,
@@ -694,8 +693,7 @@ private fun SubjectGradesRow(
                                 }
                                 if (g.id.startsWith("manual_")) {
                                     IconButton(
-                                        onClick = { onDeleteGrade(g.id) },
-                                        modifier = Modifier.size(28.dp)
+                                        onClick = { onDeleteGrade(g.id) }
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.Delete,

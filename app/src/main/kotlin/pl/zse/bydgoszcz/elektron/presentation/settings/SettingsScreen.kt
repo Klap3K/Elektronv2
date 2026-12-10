@@ -701,7 +701,7 @@ internal fun SwitchRow(label: String, checked: Boolean, enabled: Boolean = true,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         RowLabel(label, supporting,
-            if (enabled) swiss.inkPrimary else swiss.inkMuted,
+            if (enabled) swiss.inkPrimary else swiss.inkDisabled,
             Modifier.weight(1f).padding(end = 12.dp))
         Switch(
             checked = checked, onCheckedChange = null, enabled = enabled,
@@ -742,7 +742,7 @@ internal fun ActionRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         val color = when {
-            !enabled -> swiss.inkMuted
+            !enabled -> swiss.inkDisabled
             destructive -> swiss.signal
             trailingChevron || trailingIcon -> swiss.inkPrimary
             else -> colors.primary

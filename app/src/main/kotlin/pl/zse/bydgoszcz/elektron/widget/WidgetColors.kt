@@ -125,19 +125,21 @@ object WidgetPalettes {
             background = dayBgBase.copy(alpha = bgAlpha),
             textPrimary = Color(0xFF0C0C0E),
             textSecondary = Color(0xFF52525B),
-            textFaded = Color(0xFF71717A),
+            // 5.1:1 na białym/tle dnia (WCAG AA); ten sam odcień co inkMuted w aplikacji.
+            textFaded = Color(0xFF68686F),
             accent = dayTones?.primary ?: Color(0xFF0C0C0E),
             accentContainer = dayTones?.container ?: Color(0xFFECECE9),
             onAccentContainer = dayTones?.onContainer ?: Color(0xFF0C0C0E),
-            substitution = Color(0xFFE0391C),
-            substitutionContainer = Color(0x1FE0391C),
+            substitution = Color(0xFFC7300F),
+            substitutionContainer = Color(0x1FC7300F),
             blockContainer = Color(0x0D000000)
         )
         val night = ResolvedWidgetColors(
             background = nightBgBase.copy(alpha = bgAlpha),
             textPrimary = Color(0xFFF5F5F7),
             textSecondary = Color(0xFFA1A1AA),
-            textFaded = Color(0xFF63636B),
+            // 6.1:1 na czerni — jak inkMuted w motywie nocnym aplikacji.
+            textFaded = Color(0xFF8A8A93),
             accent = nightTones?.primary ?: Color(0xFFF5F5F7),
             accentContainer = nightTones?.container ?: Color(0xFF1A1A20),
             onAccentContainer = nightTones?.onContainer ?: Color(0xFFF5F5F7),

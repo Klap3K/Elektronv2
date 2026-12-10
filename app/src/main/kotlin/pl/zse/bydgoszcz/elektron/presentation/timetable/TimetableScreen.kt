@@ -696,7 +696,7 @@ private fun DayActivitiesSection(
                                 )
                             }
                         }
-                        IconButton(onClick = { onDelete(act.id) }, modifier = Modifier.size(32.dp)) {
+                        IconButton(onClick = { onDelete(act.id) }) {
                             Icon(
                                 Icons.Filled.Close,
                                 contentDescription = "Usuń zadanie",

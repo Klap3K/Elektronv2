@@ -77,7 +77,7 @@ fun NewUpdateDialog(
                 )
                 if (update.sizeBytes > 0) {
                     Spacer(Modifier.height(8.dp))
-                    val sizeMb = String.format(java.util.Locale.US, "%.1f", update.sizeBytes / (1024.0 * 1024.0))
+                    val sizeMb = NumberFormatting.format("%.1f", update.sizeBytes / (1024.0 * 1024.0))
                     Text(
                         text = "Rozmiar pobierania: ~$sizeMb MB",
                         style = MaterialTheme.typography.bodySmall,

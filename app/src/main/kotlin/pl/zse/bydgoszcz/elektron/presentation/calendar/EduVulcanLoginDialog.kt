@@ -423,7 +423,9 @@ fun EduVulcanLoginDialog(
                                         mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                         javaScriptEnabled = true
                                         domStorageEnabled = true
-                                        javaScriptCanOpenWindowsAutomatically = true
+                                        // window.open jest przechwytywany w JS i otwiera stronę
+                                        // w tym samym WebView — popupy nie są potrzebne.
+                                        javaScriptCanOpenWindowsAutomatically = false
                                         useWideViewPort = true
                                         loadWithOverviewMode = true
                                         builtInZoomControls = true
