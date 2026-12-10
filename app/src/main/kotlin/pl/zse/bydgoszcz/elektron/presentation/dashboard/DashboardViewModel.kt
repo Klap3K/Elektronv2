@@ -93,6 +93,8 @@ class DashboardViewModel @Inject constructor(
         val loadingAnns: Boolean = true,
         val nextLesson: Lesson? = null,
         val nextLessonDayLabel: String? = null,
+        /** Dzienny plan po filtrach grup - dialog dzwonków liczy z niego godziny. */
+        val lessons: List<Lesson> = emptyList(),
         val nextLessonStatus: LessonStatus = LessonStatus.None,
         val countdownMinutes: Long? = null,
         /** Trwająca lekcja: postęp 0..1 i pozostałe minuty (jak w widżecie). */
@@ -334,6 +336,7 @@ class DashboardViewModel @Inject constructor(
             loadingSubs = (stillLoadingBase || (c.syncing && !subsLoaded)) && upcoming.isEmpty(),
             loadingAnns = (stillLoadingBase || (c.syncing && !annsLoaded)) && c.anns.isEmpty(),
             nextLesson = lesson,
+            lessons = lessons,
             nextLessonDayLabel = dayLabel,
             nextLessonStatus = status,
             staleSince = c.lastSync?.takeIf { java.time.Duration.between(it, Instant.now()).toMinutes() >= 60 },

@@ -782,7 +782,10 @@ class CalendarRepositoryImpl @Inject constructor(
     private suspend fun fetchIcalEvents(rawUrl: String): Result<List<SchoolEvent>> = withContext(Dispatchers.IO) {
         val httpUrl = when {
             rawUrl.startsWith("webcal://", ignoreCase = true) -> "https://" + rawUrl.substring(9)
-            rawUrl.startsWith("http://", ignoreCase = true) || rawUrl.startsWith("https://", ignoreCase = true) -> rawUrl
+            // Cleartext jest zablokowany (network_security_config) - samo "http://" kończyło się
+            // błędem CLEARTEXT communication not permitted zamiast pobrania kalendarza.
+            rawUrl.startsWith("http://", ignoreCase = true) -> "https://" + rawUrl.substring(7)
+            rawUrl.startsWith("https://", ignoreCase = true) -> rawUrl
             else -> "https://$rawUrl"
         }
 

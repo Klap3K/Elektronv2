@@ -240,7 +240,7 @@ fun ElektronNavHost(
     }
 
     if (showBellsDialog) {
-        BellsDialog(lessons = emptyList(), onDismiss = { showBellsDialog = false })
+        BellsDialog(lessons = dashboardState.lessons, onDismiss = { showBellsDialog = false })
     }
     if (showDutyDialog) {
         DutyConfigDialog(
