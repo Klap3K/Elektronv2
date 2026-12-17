@@ -50,7 +50,7 @@ class ClassroomDutyTest {
 
     @Test
     fun mondayReturnsSevenDaysWhenDutyIsNextWeek() {
-        val monday = LocalDate.of(2026, 9, 7) // Poniedziałek
+        val monday = LocalDate.of(2026, 8, 31) // Poniedziałek tygodnia rozpoczynającego rok (1.09.2026)
         val current = ClassroomDuty.calculate(monday, studentNumber = 1, classSize = 30)
         assertTrue(current.isDutyToday)
         assertEquals(0, current.daysUntilDuty)
@@ -63,7 +63,7 @@ class ClassroomDutyTest {
 
     @Test
     fun oddClassSizeFindsExactDaysAcrossWrapAround() {
-        val start = LocalDate.of(2026, 9, 7)
+        val start = LocalDate.of(2026, 8, 31)
         val wrapMonday = start.plusWeeks(14)
         val atWrap = ClassroomDuty.calculate(wrapMonday, studentNumber = 2, classSize = 29)
         assertEquals(29, atWrap.currentDutyNumber1)

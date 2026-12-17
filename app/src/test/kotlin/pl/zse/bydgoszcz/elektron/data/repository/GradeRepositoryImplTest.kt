@@ -61,9 +61,11 @@ class GradeRepositoryImplTest {
     }
 
     private class FakeCalendarRepository(
-        var refreshResult: Result<VulcanAccount> = Result.failure(EduVulcanSessionExpiredException("Brak sesji"))
+        var refreshResult: Result<VulcanAccount> = Result.failure(EduVulcanSessionExpiredException("Brak sesji")),
+        initialAccount: VulcanAccount? = createTestAccount()
     ) : CalendarRepository {
         var refreshCalls = 0
+        val accountFlow = MutableStateFlow(initialAccount)
 
         override val calendarUrl: Flow<String?> = flowOf(null)
         override suspend fun setCalendarUrl(url: String?) {}
@@ -72,7 +74,7 @@ class GradeRepositoryImplTest {
         override fun observeEventsForDate(date: LocalDate): Flow<List<SchoolEvent>> = flowOf(emptyList())
         override fun observeEventsForRange(from: LocalDate, to: LocalDate): Flow<List<SchoolEvent>> = flowOf(emptyList())
         override fun observeUpcomingEvents(limit: Int): Flow<List<SchoolEvent>> = flowOf(emptyList())
-        override val vulcanAccount: Flow<VulcanAccount?> = flowOf(null)
+        override val vulcanAccount: Flow<VulcanAccount?> = accountFlow
         override suspend fun connectEduVulcan(session: EduVulcanSession): Result<VulcanAccount> = Result.success(createTestAccount())
         override suspend fun loginEduVulcanWithPassword(username: String, password: String): Result<VulcanAccount> = Result.success(createTestAccount())
 

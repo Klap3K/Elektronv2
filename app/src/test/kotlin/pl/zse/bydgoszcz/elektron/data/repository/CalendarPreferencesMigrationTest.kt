@@ -20,21 +20,25 @@ class CalendarPreferencesMigrationTest {
 
     @Test
     fun copiesLegacyStoreWhenNewStoreIsMissing() {
-        val legacy = File(dir, "calendar_preferences.preferences_pb").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val payload = byteArrayOf(1, 2, 3)
+        val legacy = File(dir, "calendar_preferences.preferences_pb").apply { writeBytes(payload) }
         val current = File(dir, "calendar_prefs.preferences_pb")
 
         assertTrue(migrateLegacyCalendarPreferences(dir))
         assertTrue(current.exists())
-        assertArrayEquals(legacy.readBytes(), current.readBytes())
+        assertArrayEquals(payload, current.readBytes())
+        assertFalse(legacy.exists())
     }
 
     @Test
     fun replacesEmptyStoreLeftByBrokenUpgrade() {
-        val legacy = File(dir, "calendar_preferences.preferences_pb").apply { writeBytes(byteArrayOf(4, 5)) }
+        val payload = byteArrayOf(4, 5)
+        val legacy = File(dir, "calendar_preferences.preferences_pb").apply { writeBytes(payload) }
         val current = File(dir, "calendar_prefs.preferences_pb").apply { writeBytes(ByteArray(0)) }
 
         assertTrue(migrateLegacyCalendarPreferences(dir))
-        assertArrayEquals(legacy.readBytes(), current.readBytes())
+        assertArrayEquals(payload, current.readBytes())
+        assertFalse(legacy.exists())
     }
 
     @Test
