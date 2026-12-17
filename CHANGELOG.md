@@ -4,11 +4,11 @@ Wszystkie istotne zmiany w Elektron-Vulcan. Format oparty na
 [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numeracja wersji zgodna z
 [SemVer](https://semver.org/lang/pl/). W nawiasie `versionCode` z Androida.
 
-**Aktualna wersja stabilna: [2.2.9] (build 62)** • [Pobierz Elektron-Vulcan.apk (v2.2.9)](https://github.com/Klap3K/Elektronv2/releases/download/v2.2.9/Elektron-Vulcan.apk)
+**Aktualna wersja stabilna: [2.3.0] (build 63)** • [Pobierz Elektron-Vulcan.apk (v2.3.0)](https://github.com/Klap3K/Elektronv2/releases/download/v2.3.0/Elektron-Vulcan.apk)
 
-## [2.2.9] - 2026-12-10 (62)
+## [2.3.0] - 2026-12-17 (63)
 
-Szczegóły: [release-notes/2.2.9.md](release-notes/2.2.9.md).
+Szczegóły: [release-notes/2.3.0.md](release-notes/2.3.0.md).
 
 - **Rozkład dzwonków z planu:** dialog liczy godziny z aktualnego planu dnia, a nie z domyślnych dzwonków ZSE.
 - **iCal z `http://`:** adres jest automatycznie podnoszony do `https://` zamiast kończyć się błędem blokady cleartext.
