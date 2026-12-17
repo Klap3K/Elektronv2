@@ -50,8 +50,11 @@ class FakeSettings(
     override suspend fun setAccent(value: AccentSetting) {}
     override val widgetLook: Flow<WidgetLook> = flowOf(WidgetLook())
     override suspend fun setWidgetLook(value: WidgetLook) {}
-    override val subjectStyles: Flow<Map<String, SubjectStyle>> = flowOf(emptyMap())
-    override suspend fun setSubjectStyle(subject: String, style: SubjectStyle) {}
+    val subjectStylesFlow = MutableStateFlow<Map<String, SubjectStyle>>(emptyMap())
+    override val subjectStyles: Flow<Map<String, SubjectStyle>> = subjectStylesFlow
+    override suspend fun setSubjectStyle(subject: String, style: SubjectStyle) {
+        subjectStylesFlow.value = if (style.isDefault) subjectStylesFlow.value - subject else subjectStylesFlow.value + (subject to style)
+    }
     override val timetableLook: Flow<TimetableLook> = flowOf(TimetableLook())
     override suspend fun setTimetableLook(look: TimetableLook) {}
     override val lastSeenVersionCode: Flow<Int> = flowOf(0)
