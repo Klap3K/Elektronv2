@@ -81,7 +81,9 @@ class SyncCoordinator @Inject constructor(
     private val widgetUpdater: WidgetUpdater,
     private val reminders: LessonReminderScheduler,
     private val db: AppDatabase,
-    private val calendarRepo: pl.zse.bydgoszcz.elektron.domain.repository.CalendarRepository? = null
+    private val calendarRepo: pl.zse.bydgoszcz.elektron.domain.repository.CalendarRepository? = null,
+    private val liveBellScheduler: pl.zse.bydgoszcz.elektron.service.LiveBellScheduler? = null,
+    private val autoDndScheduler: pl.zse.bydgoszcz.elektron.service.AutoDndScheduler? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val workMutex = Mutex()
@@ -293,7 +295,7 @@ class SyncCoordinator @Inject constructor(
                                         )
                                     }
                                 } else {
-                                    Log.w(TAG, "calendar: synchronizacja nieudana", err)
+                                    Log.w(TAG, "calendar: synchronizacja nieudana (${err::class.simpleName})")
                                     failed[SyncOutcome.CALENDAR] = err
                                 }
                             }
@@ -368,6 +370,10 @@ class SyncCoordinator @Inject constructor(
                 // Przypomnienia: czekamy na ustawienie alarmu (proces workera może zaraz zniknąć).
                 pl.zse.bydgoszcz.elektron.domain.util.runCatchingCancellable { reminders.reschedule() }
                     .onFailure { Log.w(TAG, "Nie udało się przeliczyć przypomnień", it) }
+                pl.zse.bydgoszcz.elektron.domain.util.runCatchingCancellable { liveBellScheduler?.evaluateAndSchedule() }
+                    .onFailure { Log.w(TAG, "Nie udało się odświeżyć Live Bell", it) }
+                pl.zse.bydgoszcz.elektron.domain.util.runCatchingCancellable { autoDndScheduler?.evaluateAndSchedule() }
+                    .onFailure { Log.w(TAG, "Nie udało się odświeżyć Auto DND", it) }
                 // Przebieg bez pobierania (nic nie było do sprawdzenia, np. w nocy) nie zmienia
                 // danych - widżety mają własny harmonogram, więc nie przerysowujemy ich co 15 min.
                 if (sources.isNotEmpty()) pl.zse.bydgoszcz.elektron.domain.util.runCatchingCancellable { widgetUpdater.updateNow() }

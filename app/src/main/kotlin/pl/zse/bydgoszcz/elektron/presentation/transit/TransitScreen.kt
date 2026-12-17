@@ -103,7 +103,8 @@ fun TransitScreen(viewModel: TransitViewModel, onClose: (() -> Unit)? = null) {
             val context = LocalContext.current
             Text("Trasy piesze: © OpenStreetMap · FOSSGIS", style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().pressable { SafeUrls.open(context, "https://www.openstreetmap.org/copyright") }
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding()
+                    .pressable { SafeUrls.open(context, "https://www.openstreetmap.org/copyright") }
                     .padding(vertical = 8.dp))
         },
         containerColor = MaterialTheme.colorScheme.background) { padding ->

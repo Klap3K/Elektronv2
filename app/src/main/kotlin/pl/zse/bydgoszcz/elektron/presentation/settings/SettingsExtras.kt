@@ -179,6 +179,20 @@ internal fun NotificationsSection(
     GroupedSection("Dzwonki i powiadomienia", icon = androidx.compose.material.icons.Icons.Outlined.Notifications) {
         SystemNotificationStatus()
         SwitchRow(
+            "Powiadomienia o zastępstwach",
+            substitutions,
+            supporting = "Nowe lub zmienione zastępstwa dla Twojej klasy i grup",
+            onChange = onSubs
+        )
+        RowDivider()
+        SwitchRow(
+            "Powiadomienia o ogłoszeniach",
+            announcements,
+            supporting = "Nowe ogłoszenia ze strony szkoły",
+            onChange = onAnnouncements
+        )
+        RowDivider()
+        SwitchRow(
             "Ciągłe powiadomienie (Kiedy dzwonek?)",
             liveBell,
             supporting = "Licznik na ekranie blokady, sala, lekcja i postęp bez zużycia baterii",

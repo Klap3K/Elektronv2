@@ -29,8 +29,11 @@ import kotlin.coroutines.resume
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import pl.zse.bydgoszcz.elektron.domain.util.runCatchingCancellable
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.net.InetAddress
 import pl.zse.bydgoszcz.elektron.data.local.AttendanceDao
 import pl.zse.bydgoszcz.elektron.data.local.AttendanceEntity
 import pl.zse.bydgoszcz.elektron.data.local.GradeDao
@@ -62,6 +65,7 @@ import javax.inject.Singleton
 // który czyta stan sesji — zaczynamy od pustego magazynu i logujemy przyczynę.
 private val Context.calendarPreferences: DataStore<Preferences> by preferencesDataStore(
     name = "calendar_prefs",
+    produceMigrations = { listOf(CredentialMigration(KeystoreCredentialCipher())) },
     corruptionHandler = ReplaceFileCorruptionHandler { e ->
         Log.w("CalendarRepository", "Uszkodzony magazyn ustawień kalendarza – odtwarzam pusty", e)
         emptyPreferences()
@@ -72,14 +76,19 @@ private val Context.calendarPreferences: DataStore<Preferences> by preferencesDa
  * DataStore zmienił nazwę z `calendar_preferences` na `calendar_prefs` w 2.1.3 bez migracji pliku,
  * więc aktualizacja gubiła zapisaną sesję eduVULCAN. Skopiuj stary plik raz, ale nigdy nie
  * nadpisuj magazynu, który już zawiera dane (0 bajtów oznacza pusty magazyn).
+ * Po migracji usuwa stary plik, aby nieszyfrowane poświadczenia nie trafiały do kopii zapasowej.
  */
 internal fun migrateLegacyCalendarPreferences(datastoreDir: File): Boolean {
     val legacy = File(datastoreDir, "calendar_preferences.preferences_pb")
     if (!legacy.exists()) return false
     val current = File(datastoreDir, "calendar_prefs.preferences_pb")
-    if (current.exists() && current.length() > 0L) return false
+    if (current.exists() && current.length() > 0L) {
+        runCatching { legacy.delete() }
+        return false
+    }
     return runCatching {
         legacy.copyTo(current, overwrite = true)
+        legacy.delete()
         true
     }.getOrDefault(false)
 }
@@ -108,6 +117,8 @@ class CalendarRepositoryImpl @Inject constructor(
     private var cachedAccountFallback: VulcanAccount? = null
     private val calendarHttp = okHttp.newBuilder()
         .apply { interceptors().removeAll { it is okhttp3.logging.HttpLoggingInterceptor } }
+        .followRedirects(false)
+        .followSslRedirects(false)
         .cache(null).build()
     internal var credentialCipher: CredentialCipher = KeystoreCredentialCipher()
     private val keystoreLossLogged = AtomicBoolean(false)
@@ -198,8 +209,12 @@ class CalendarRepositoryImpl @Inject constructor(
     }.distinctUntilChanged()
 
     override suspend fun setCalendarUrl(url: String?) {
+        val cleanUrl = url?.trim()?.takeIf { it.isNotBlank() }
+        if (cleanUrl != null) {
+            parseSafeIcalUrl(cleanUrl)
+                ?: throw IllegalArgumentException("Nieprawidłowy adres kalendarza iCal (wymagany publiczny adres HTTPS).")
+        }
         store.edit { prefs ->
-            val cleanUrl = url?.trim()?.takeIf { it.isNotBlank() }
             if (cleanUrl != null) {
                 prefs[Keys.CALENDAR_URL] = encrypt(cleanUrl, Keys.CALENDAR_URL)
             } else {
@@ -234,20 +249,12 @@ class CalendarRepositoryImpl @Inject constructor(
         accountOperations.withLock { runCatchingCancellable { loginEduVulcanLocked(username, password).getOrThrow() } }
 
     private suspend fun loginEduVulcanLocked(
-        username: String,
-        password: String
+        @Suppress("UNUSED_PARAMETER") username: String,
+        @Suppress("UNUSED_PARAMETER") password: String
     ): Result<VulcanAccount> = withContext(Dispatchers.IO) {
-        val authRes = eduVulcanAuthenticator.refreshSessionSilently(username.trim(), password)
-        authRes.fold(
-            onSuccess = { session ->
-                connectEduVulcanLocked(session)
-            },
-            onFailure = { err ->
-                val msg = err.localizedMessage ?: "Nie udało się zalogować do eduVULCAN"
-                saveSyncError(msg)
-                Result.failure(err)
-            }
-        )
+        val err = EduVulcanSessionExpiredException("Zaloguj się przez okno logowania eduVULCAN w aplikacji.")
+        saveSyncError(err.localizedMessage ?: "Wymagane logowanie w oknie eduVULCAN.")
+        Result.failure(err)
     }
 
     override suspend fun refreshEduVulcanSession(): Result<VulcanAccount> =
@@ -358,7 +365,6 @@ class CalendarRepositoryImpl @Inject constructor(
         // Poziom 2: WebView SSO na /dostep-do-dziennika/ (tylko gdy przekierowanie OIDC wymaga JS)
         val prefs = store.data.first()
         val savedUser = credential(prefs, Keys.EDU_LOGIN).orEmpty()
-        val savedPass = credential(prefs, Keys.VULCAN_SAVED_PASSWORD).orEmpty()
         val savedCookies = effectiveCookies
         val preferredSymbol = currentAccount.symbol
         val preferredDomain = currentAccount.domain.ifBlank { "eduvulcan.pl" }
@@ -366,7 +372,7 @@ class CalendarRepositoryImpl @Inject constructor(
 
         val refreshed = eduVulcanAuthenticator.refreshSessionSilently(
             username = savedUser,
-            password = savedPass,
+            password = "",
             savedCookiesHeader = savedCookies,
             preferredSymbol = preferredSymbol,
             preferredDomain = preferredDomain,
@@ -376,7 +382,7 @@ class CalendarRepositoryImpl @Inject constructor(
             onSuccess = { session ->
                 val effectiveSession = session.copy(
                     loginUsername = session.loginUsername.ifBlank { savedUser },
-                    loginPassword = session.loginPassword.ifBlank { savedPass },
+                    loginPassword = "",
                     profileUrl = session.profileUrl.ifBlank { currentAccount.profileUrl }
                 )
                 val newAccount = effectiveSession.toVulcanAccount()
@@ -399,11 +405,9 @@ class CalendarRepositoryImpl @Inject constructor(
         val sameAccount = existingSymbol.equals(account.symbol, ignoreCase = true) &&
             (existingKey.isBlank() || account.studentKey.isBlank() || existingKey == account.studentKey)
         val existingUser = if (sameAccount) credential(prefsSnapshot, Keys.EDU_LOGIN).orEmpty() else ""
-        val existingPass = if (sameAccount) credential(prefsSnapshot, Keys.VULCAN_SAVED_PASSWORD).orEmpty() else ""
         val existingProfileUrl = if (sameAccount) credential(prefsSnapshot, Keys.EDU_PROFILE_URL).orEmpty() else ""
 
         val effectiveUser = session.loginUsername.ifBlank { existingUser }
-        val effectivePass = session.loginPassword.ifBlank { existingPass }
         val effectiveProfileUrl = session.profileUrl.ifBlank { existingProfileUrl }
 
         store.edit { prefs ->
@@ -426,12 +430,8 @@ class CalendarRepositoryImpl @Inject constructor(
                 prefs.remove(Keys.EDU_PROFILE_URL)
             }
             prefs[Keys.VULCAN_IS_EDUVULCAN] = true
-            if (effectivePass.isNotBlank()) {
-                prefs[Keys.VULCAN_SAVED_PASSWORD] = encrypt(effectivePass, Keys.VULCAN_SAVED_PASSWORD)
-            } else if (!sameAccount) {
-                // Nigdy nie kasujemy zapisanego hasła przy ponownej autoryzacji tego samego konta
-                prefs.remove(Keys.VULCAN_SAVED_PASSWORD)
-            }
+            // Nigdy nie przechowujemy hasła użytkownika na dysku.
+            prefs.remove(Keys.VULCAN_SAVED_PASSWORD)
             prefs.remove(Keys.LAST_SYNC_ERROR)
         }
         cachedAccountFallback = account.copy(
@@ -452,6 +452,7 @@ class CalendarRepositoryImpl @Inject constructor(
                     prefs.remove(Keys.EDU_STUDENT_KEY)
                     prefs.remove(Keys.EDU_DOMAIN)
                     prefs.remove(Keys.EDU_LOGIN)
+                    prefs.remove(Keys.EDU_PROFILE_URL)
                     prefs.remove(Keys.EDU_COOKIES)
                     prefs.remove(Keys.VULCAN_SAVED_PASSWORD)
                     prefs[Keys.VULCAN_TOKEN] = encrypt(account.token, Keys.VULCAN_TOKEN)
@@ -540,7 +541,7 @@ class CalendarRepositoryImpl @Inject constructor(
     private suspend fun clearPrivateSchoolData() {
         schoolEventDao.clearVulcanEvents()
         attendanceDao.clear()
-        gradeDao.replaceAll(gradeDao.getAll().filter { it.id.startsWith("manual_") })
+        gradeDao.clearKeepingManual()
     }
 
     override val lastSyncError: Flow<String?> = store.data.map { it[Keys.LAST_SYNC_ERROR] }.distinctUntilChanged()
@@ -558,10 +559,13 @@ class CalendarRepositoryImpl @Inject constructor(
             .flowOn(Dispatchers.Default)
 
     override fun observeUpcomingEvents(limit: Int): Flow<List<SchoolEvent>> =
-        schoolEventDao.observeUpcoming(LocalDate.now().toEpochDay(), limit)
+        schoolEventDao.observeUpcoming(pl.zse.bydgoszcz.elektron.domain.util.AppClock.today().toEpochDay(), limit)
             .map { list -> list.map { it.toDomain() } }
             .distinctUntilChanged()
             .flowOn(Dispatchers.Default)
+
+    override suspend fun <T> withAccountLock(block: suspend () -> T): T =
+        accountOperations.withLock { block() }
 
     override suspend fun sync(): Result<Int> = accountOperations.withLock {
         runCatchingCancellable { syncLocked().getOrThrow() }
@@ -577,10 +581,12 @@ class CalendarRepositoryImpl @Inject constructor(
             return@withContext Result.failure(IllegalStateException(msg))
         }
 
-        val collectedEvents = mutableListOf<SchoolEvent>()
+        val vulcanEvents = mutableListOf<SchoolEvent>()
+        val icalEvents = mutableListOf<SchoolEvent>()
         var successAny = false
-        // Only a successful events/iCal fetch may replace the stored event list.
-        var eventsFetched = false
+        // Only a successful events/iCal fetch may replace that source's stored event list.
+        var vulcanEventsFetched = false
+        var icalEventsFetched = false
         var lastError: Exception? = null
         var eduVulcanError: Exception? = null
         var refreshAttempted = false
@@ -622,9 +628,9 @@ class CalendarRepositoryImpl @Inject constructor(
 
             vulcanRes.fold(
                 onSuccess = { events ->
-                    collectedEvents.addAll(events)
+                    vulcanEvents.addAll(events)
                     successAny = true
-                    eventsFetched = true
+                    vulcanEventsFetched = true
                 },
                 onFailure = { err ->
                     val ex = err as? Exception ?: IOException(err.message)
@@ -647,12 +653,7 @@ class CalendarRepositoryImpl @Inject constructor(
                     onSuccess = { stats ->
                         successAny = true
                         if (stats.isNotEmpty()) {
-                            val currentAtt = runCatching { attendanceDao.getAll().first() }.getOrDefault(emptyList())
-                            if (currentAtt.size > 3 && stats.size < 3) {
-                                attendanceDao.upsertAll(stats.map { it.toAttendanceEntity() })
-                            } else {
-                                attendanceDao.replaceAll(stats.map { it.toAttendanceEntity() })
-                            }
+                            attendanceDao.syncStats(stats.map { it.toAttendanceEntity() })
                         }
                     },
                     onFailure = { err ->
@@ -675,11 +676,7 @@ class CalendarRepositoryImpl @Inject constructor(
                         onSuccess = { remoteGrades ->
                             successAny = true
                             if (remoteGrades.isNotEmpty()) {
-                                val existingGrades = gradeDao.getAll()
-                                val existingIds = existingGrades.map { it.id }.toSet()
-                                val manualGrades = existingGrades.filter { it.id.startsWith("manual_") }
-                                val gradeEntities = (remoteGrades.map { it.toEntity() } + manualGrades).distinctBy { it.id }
-                                gradeDao.replaceAll(gradeEntities)
+                                val existingIds = gradeDao.replaceRemoteKeepingManual(remoteGrades.map { it.toEntity() })
 
                                 // Smart Diff: emituj powiadomienie tylko gdy baza nie była pusta (unikamy spamu przy 1. logowaniu)
                                 if (existingIds.isNotEmpty()) {
@@ -725,9 +722,9 @@ class CalendarRepositoryImpl @Inject constructor(
             val icalRes = fetchIcalEvents(rawUrl)
             icalRes.fold(
                 onSuccess = { events ->
-                    collectedEvents.addAll(events)
+                    icalEvents.addAll(events)
                     successAny = true
-                    eventsFetched = true
+                    icalEventsFetched = true
                 },
                 onFailure = { err ->
                     if (lastError == null) lastError = err as? Exception ?: IOException(err.message)
@@ -736,7 +733,8 @@ class CalendarRepositoryImpl @Inject constructor(
         }
 
         if (successAny) {
-            var written = collectedEvents.size
+            val eventsFetched = vulcanEventsFetched || icalEventsFetched
+            var written = vulcanEvents.size + icalEvents.size
             // Partial success must not hide that exams/school events/grades/attendance stayed stale.
             val partialError = when {
                 !eventsFetched && lastError != null -> "Nie udało się odświeżyć sprawdzianów z eduVULCAN."
@@ -744,20 +742,14 @@ class CalendarRepositoryImpl @Inject constructor(
                     "Częściowa synchronizacja z eduVULCAN: nie wszystkie dane udało się pobrać."
                 else -> null
             }
-            // A failed events call must not wipe the stored list (grades/attendance alone still count as success).
-            if (eventsFetched) {
-                // Zachowujemy również świeże wydarzenia przechwycone z powiadomień zainstalowanej aplikacji eduVULCAN
-                val existingNotifEvents = runCatching {
-                    val today = LocalDate.now().toEpochDay()
-                    schoolEventDao.getForRange(today, today + 60)
-                        .filter { it.id.startsWith("notif_eduvulcan_") }
-                }.getOrDefault(emptyList())
-
-                val entities = (collectedEvents.map { it.toEntity() } + existingNotifEvents)
-                    .distinctBy { it.id }
-
-                schoolEventDao.replaceAll(entities)
-                written = entities.size
+            // Aktualizujemy wyłącznie źródło, które pobrało się poprawnie, by błąd jednego nie kasował drugiego.
+            if (vulcanEventsFetched) {
+                val entities = vulcanEvents.map { it.toEntity() }.distinctBy { it.id }
+                schoolEventDao.replaceVulcanEvents(entities)
+            }
+            if (icalEventsFetched) {
+                val entities = icalEvents.map { it.toEntity() }.distinctBy { it.id }
+                schoolEventDao.replaceIcalEvents(entities)
             }
 
             store.edit { prefs ->
@@ -779,35 +771,96 @@ class CalendarRepositoryImpl @Inject constructor(
         }
     }
 
-    private suspend fun fetchIcalEvents(rawUrl: String): Result<List<SchoolEvent>> = withContext(Dispatchers.IO) {
-        val httpUrl = when {
+    private fun parseSafeIcalUrl(rawUrl: String): HttpUrl? {
+        val normalized = when {
             rawUrl.startsWith("webcal://", ignoreCase = true) -> "https://" + rawUrl.substring(9)
-            // Cleartext jest zablokowany (network_security_config) - samo "http://" kończyło się
-            // błędem CLEARTEXT communication not permitted zamiast pobrania kalendarza.
             rawUrl.startsWith("http://", ignoreCase = true) -> "https://" + rawUrl.substring(7)
             rawUrl.startsWith("https://", ignoreCase = true) -> rawUrl
             else -> "https://$rawUrl"
         }
+        val parsed = normalized.toHttpUrlOrNull() ?: return null
+        if (parsed.scheme != "https" || parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) return null
+        val host = parsed.host.lowercase()
+        if (host == "localhost" || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".localhost")) {
+            return null
+        }
+        return parsed
+    }
+
+    private fun isPublicRemoteHost(host: String): Boolean = runCatching {
+        val addrs = InetAddress.getAllByName(host)
+        addrs.isNotEmpty() && addrs.none { addr ->
+            addr.isAnyLocalAddress || addr.isLoopbackAddress || addr.isLinkLocalAddress ||
+                addr.isSiteLocalAddress || addr.isMulticastAddress
+        }
+    }.getOrDefault(false)
+
+    private suspend fun fetchIcalEvents(rawUrl: String): Result<List<SchoolEvent>> = withContext(Dispatchers.IO) {
+        var currentUrl = parseSafeIcalUrl(rawUrl)
+            ?: return@withContext Result.failure(IOException("Nieprawidłowy adres kalendarza iCal."))
 
         try {
-            val request = Request.Builder()
-                .url(httpUrl)
-                .header("User-Agent", "Elektron-Vulcan-CalendarSync")
-                .header("Accept", "text/calendar, text/plain, */*")
-                .build()
+            val maxRedirects = 4
+            val maxBytes = 4L * 1024 * 1024
+            var body = ""
+            for (step in 0..maxRedirects) {
+                if (!isPublicRemoteHost(currentUrl.host)) {
+                    return@withContext Result.failure(IOException("Adres kalendarza wskazuje na niedozwoloną sieć lokalną."))
+                }
+                val request = Request.Builder()
+                    .url(currentUrl)
+                    .header("User-Agent", "Elektron-Vulcan-CalendarSync")
+                    .header("Accept", "text/calendar, text/plain, */*")
+                    .build()
 
-            calendarHttp.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    return@withContext Result.failure(IOException("Błąd iCal: HTTP ${response.code}"))
+                var redirectTarget: HttpUrl? = null
+                calendarHttp.newCall(request).execute().use { response ->
+                    if (response.code in listOf(301, 302, 303, 307, 308)) {
+                        val location = response.header("Location")
+                        val resolved = location?.let { currentUrl.resolve(it) }
+                        if (resolved == null || parseSafeIcalUrl(resolved.toString()) == null) {
+                            return@withContext Result.failure(IOException("Niedozwolone przekierowanie kalendarza iCal."))
+                        }
+                        redirectTarget = resolved
+                        return@use
+                    }
+                    if (!response.isSuccessful) {
+                        return@withContext Result.failure(IOException("Błąd iCal: HTTP ${response.code}"))
+                    }
+                    val respBody = response.body ?: return@withContext Result.failure(IOException("Pobrany plik iCal jest pusty"))
+                    val declaredLen = respBody.contentLength()
+                    if (declaredLen > maxBytes) {
+                        return@withContext Result.failure(IOException("Plik kalendarza iCal przekracza dozwolony rozmiar."))
+                    }
+                    val source = respBody.source()
+                    val buffer = okio.Buffer()
+                    var total = 0L
+                    while (true) {
+                        val read = source.read(buffer, 8192L)
+                        if (read == -1L) break
+                        total += read
+                        if (total > maxBytes) {
+                            return@withContext Result.failure(IOException("Plik kalendarza iCal przekracza dozwolony rozmiar."))
+                        }
+                    }
+                    body = buffer.readUtf8()
                 }
-                val body = response.body?.string().orEmpty()
-                if (body.isBlank()) {
-                    return@withContext Result.failure(IOException("Pobrany plik iCal jest pusty"))
+                if (redirectTarget != null) {
+                    if (step == maxRedirects) {
+                        return@withContext Result.failure(IOException("Zbyt wiele przekierowań kalendarza iCal."))
+                    }
+                    currentUrl = redirectTarget!!
+                    continue
                 }
-                Result.success(IcalParser.parse(body))
+                break
             }
+            if (body.isBlank()) {
+                return@withContext Result.failure(IOException("Pobrany plik iCal jest pusty"))
+            }
+            Result.success(IcalParser.parse(body))
         } catch (e: Exception) {
-            Result.failure(e)
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            Result.failure(IOException("Nie udało się pobrać kalendarza iCal (${e::class.simpleName})."))
         }
     }
 

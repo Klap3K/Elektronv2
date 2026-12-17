@@ -13,6 +13,7 @@
         <exclude domain="database" path="." />
         <exclude domain="file" path="last_crash.txt" />
         <exclude domain="file" path="datastore/calendar_prefs.preferences_pb" />
+        <exclude domain="file" path="datastore/calendar_preferences.preferences_pb" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="root" path="app_webview/" />
@@ -20,5 +21,6 @@
         <exclude domain="database" path="." />
         <exclude domain="file" path="last_crash.txt" />
         <exclude domain="file" path="datastore/calendar_prefs.preferences_pb" />
+        <exclude domain="file" path="datastore/calendar_preferences.preferences_pb" />
     </device-transfer>
 </data-extraction-rules>

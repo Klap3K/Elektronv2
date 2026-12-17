@@ -42,8 +42,9 @@ class CredentialEncryptionTest {
         val migrated = migration.migrate(legacy)
         assertFalse(migration.shouldMigrate(migrated))
         assertNull(migrated[stringPreferencesKey("vulcan_saved_password")])
+        assertNull(migrated[stringPreferencesKey("encrypted_vulcan_saved_password")])
         assertNull(migrated[stringPreferencesKey("vulcan_token")])
-        val cookieKey = stringPreferencesKey("encrypted_vulcan_cookies_header")
+        val cookieKey = stringPreferencesKey("encrypted_edu_cookies")
         assertEquals("session-cookie", cipher.decrypt(migrated[cookieKey]!!, cookieKey.name))
         assertNull(migrated[stringPreferencesKey("encrypted_vulcan_private_key_pkcs8")])
 
@@ -70,13 +71,13 @@ class CredentialEncryptionTest {
     }
 
     @Test fun failureToEncryptDoesNotEraseLegacyValues() = runBlocking {
-        val original = mutablePreferencesOf(stringPreferencesKey("vulcan_saved_password") to "password")
+        val original = mutablePreferencesOf(stringPreferencesKey("vulcan_token") to "secret-token")
         val failing = object : CredentialCipher {
             override fun encrypt(value: String, purpose: String): String = error("Key unavailable")
             override fun decrypt(value: String, purpose: String): String = error("Key unavailable")
         }
         assertTrue(runCatching { CredentialMigration(failing).migrate(original) }.isFailure)
-        assertEquals("password", original[stringPreferencesKey("vulcan_saved_password")])
+        assertEquals("secret-token", original[stringPreferencesKey("vulcan_token")])
     }
 
     @Test fun hebeMigrationKeepsCertificateMeaning() = runBlocking {
@@ -88,6 +89,6 @@ class CredentialEncryptionTest {
         val target = stringPreferencesKey("encrypted_vulcan_private_key_pkcs8")
         assertEquals("private-key", cipher.decrypt(migrated[target]!!, target.name))
         assertNull(migrated[stringPreferencesKey("vulcan_private_key_pkcs8")])
-        assertNull(migrated[stringPreferencesKey("encrypted_vulcan_cookies_header")])
+        assertNull(migrated[stringPreferencesKey("encrypted_edu_cookies")])
     }
 }

@@ -58,6 +58,9 @@ interface CalendarRepository {
     /** Pobiera sprawdziany i frekwencję z połączonego konta eduVULCAN lub skonfigurowanego URL iCal, parsuje i zapisuje do bazy. */
     suspend fun sync(): Result<Int>
 
+    /** Wykonuje krótką operację pod wspólną blokadą konta (ochrona przed wyścigiem z wylogowaniem). */
+    suspend fun <T> withAccountLock(block: suspend () -> T): T = block()
+
     /** Czyści zapisane wydarzenia i resetuje konfigurację. */
     suspend fun clear()
 }

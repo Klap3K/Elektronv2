@@ -13,7 +13,10 @@ Szczegóły: [release-notes/2.2.9.md](release-notes/2.2.9.md).
 - **Rozkład dzwonków z planu:** dialog liczy godziny z aktualnego planu dnia, a nie z domyślnych dzwonków ZSE.
 - **iCal z `http://`:** adres jest automatycznie podnoszony do `https://` zamiast kończyć się błędem blokady cleartext.
 - **Audyt UX/dostępności:** kontrast AA tokenów w obu motywach, polski przecinek w liczbach, „NA PROGU” zamiast „-0H DO PROGU”, data z AppClock, obszary dotyku 48 dp, opisy widżetów dla TalkBacka.
-- **Bezpieczniejsze logowanie eduVULCAN:** WebView bez automatycznych popupów JavaScript.
+- **Bezpieczniejsze logowanie eduVULCAN:** WebView bez automatycznych popupów JavaScript, zachowane `HttpOnly` ciasteczek sesyjnych, czyszczenie `CookieManager`, brak wycieku `WebView` po „Wróć” oraz ograniczenie wstrzykiwania loginu wyłącznie do hostów logowania SSO.
+- **Powiadomienia i alarmy:** powiadomienie „Kiedy dzwonek?” pokazuje zastępstwa i własne nazwy przedmiotów, odświeża się po synchronizacji i zmianie grup, ma własne ID bez kolizji z przypomnieniami oraz pewny harmonogram w `SystemEventsReceiver`.
+- **Audyt bezpieczeństwa i stabilności:** włączona migracja szyfrowania `CredentialMigration` (bez zapisywania hasła na dysku i z usunięciem starego pliku DataStore z backupu), weryfikacja podpisu certyfikatu APK i przekierowań GitHuba, utwardzona walidacja `SafeUrls` i iCal, atomowa aktualizacja ocen/frekwencji, rozdział zapisu wydarzeń per źródło, porcjowanie zapytań `IN (...)` w Room oraz redakcja wrażliwych URL-i w logach.
+- **Poprawki UI i domeny:** przełączniki powiadomień w Ustawieniach, obsługa ekranu startowego „Zastępstwa”/„Odjazdy”, układ kart Bento i wydarzeń na pulpicie, `deepLink = "grades"` oraz dokładne liczenie `daysUntilDuty`.
 
 ## [2.2.8] - 2026-12-09 (61)
 

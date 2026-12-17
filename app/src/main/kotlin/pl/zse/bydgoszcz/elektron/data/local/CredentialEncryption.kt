@@ -103,7 +103,8 @@ class AesGcmCredentialCipher(private val keyProvider: () -> SecretKey) : Credent
 /** DataStore commits this migration atomically before exposing preferences to readers. */
 class CredentialMigration(private val cipher: CredentialCipher) : DataMigration<Preferences> {
     override suspend fun shouldMigrate(currentData: Preferences): Boolean =
-        names.any { currentData[stringPreferencesKey(it)] != null }
+        names.any { currentData[stringPreferencesKey(it)] != null } ||
+            currentData[stringPreferencesKey("encrypted_vulcan_saved_password")] != null
 
     override suspend fun migrate(currentData: Preferences): Preferences {
         val migrated = currentData.toMutablePreferences()
@@ -112,11 +113,16 @@ class CredentialMigration(private val cipher: CredentialCipher) : DataMigration<
         for (name in names) {
             val oldKey = stringPreferencesKey(name)
             val value = migrated[oldKey] ?: continue
+            if (name == "vulcan_saved_password") {
+                // Hasło nie jest już trwale przechowywane - sesja opiera się na tokenach/ciasteczkach.
+                migrated.remove(oldKey)
+                continue
+            }
             val target = if (edu) when (name) {
-                "vulcan_token" -> "vulcan_student_key"
-                "vulcan_cert_pem" -> "vulcan_domain"
-                "vulcan_thumbprint" -> "vulcan_login_username"
-                "vulcan_private_key_pkcs8" -> "vulcan_cookies_header"
+                "vulcan_token" -> "edu_student_key"
+                "vulcan_cert_pem" -> "edu_domain"
+                "vulcan_thumbprint" -> "edu_login"
+                "vulcan_private_key_pkcs8" -> "edu_cookies"
                 else -> name
             } else name
             val newKey = stringPreferencesKey("encrypted_$target")
@@ -124,6 +130,7 @@ class CredentialMigration(private val cipher: CredentialCipher) : DataMigration<
             migrated[newKey] = cipher.encrypt(value, newKey.name)
             migrated.remove(oldKey)
         }
+        migrated.remove(stringPreferencesKey("encrypted_vulcan_saved_password"))
         return migrated
     }
 

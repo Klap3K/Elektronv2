@@ -55,7 +55,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalContext
+import pl.zse.bydgoszcz.elektron.domain.model.DashboardCardId
+import pl.zse.bydgoszcz.elektron.presentation.common.SafeUrls
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,6 +75,7 @@ import pl.zse.bydgoszcz.elektron.presentation.common.LocalScreenVisible
 import pl.zse.bydgoszcz.elektron.presentation.common.NumberFormatting
 import pl.zse.bydgoszcz.elektron.presentation.common.theme.LocalSwissColors
 import pl.zse.bydgoszcz.elektron.presentation.common.theme.SwissType
+import pl.zse.bydgoszcz.elektron.presentation.calendar.CalendarViewModel
 import pl.zse.bydgoszcz.elektron.presentation.grades.GradesViewModel
 import pl.zse.bydgoszcz.elektron.presentation.journal.JournalTab
 import pl.zse.bydgoszcz.elektron.presentation.transit.TransitViewModel
@@ -90,6 +93,7 @@ fun DashboardScreen(
     onOpenJournal: (JournalTab) -> Unit = {},
     viewModel: DashboardViewModel = hiltViewModel(),
     gradesViewModel: GradesViewModel = hiltViewModel(),
+    calendarViewModel: CalendarViewModel = hiltViewModel(),
     transitViewModel: TransitViewModel? = null
 ) {
     val visible = LocalScreenVisible.current
@@ -101,8 +105,9 @@ fun DashboardScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val overallAvg by gradesViewModel.overallAverage.collectAsStateWithLifecycle()
     val subjectSummaries by gradesViewModel.subjectSummaries.collectAsStateWithLifecycle()
+    val upcomingEvents by calendarViewModel.upcomingEvents.collectAsStateWithLifecycle()
     val swiss = LocalSwissColors.current
-    val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
 
     var showDutyConfigDialog by rememberSaveable { mutableStateOf(false) }
     var showCountdownDialog by rememberSaveable { mutableStateOf(false) }
@@ -138,6 +143,9 @@ fun DashboardScreen(
         val fmt = DateTimeFormatter.ofPattern("EEEE · dd MMMM", Locale("pl", "PL"))
         today.format(fmt).uppercase(Locale("pl", "PL"))
     }
+    val visibleCards = remember(state.cardOrder) {
+        state.cardOrder.filter { it.isVisible }.map { it.id }
+    }
 
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
@@ -172,7 +180,7 @@ fun DashboardScreen(
             state.availableUpdate?.let { update ->
                 item {
                     Surface(
-                        onClick = { uriHandler.openUri(update.pageUrl) },
+                        onClick = { SafeUrls.open(context, update.pageUrl) },
                         shape = RoundedCornerShape(16.dp),
                         color = swiss.signalTint,
                         border = BorderStroke(1.dp, swiss.signalBorder)
@@ -213,146 +221,108 @@ fun DashboardScreen(
                 }
             }
 
-            // 3. 2x2 Bento Grid
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        // Średnia ocen
-                        SwissBentoTile(
-                            modifier = Modifier.weight(1f),
-                            kicker = "ŚREDNIA OCEN",
-                            stat = overallAvg?.let { NumberFormatting.format("%.2f", it) } ?: "—",
-                            statColor = swiss.inkPrimary,
-                            subtitle = if (subjectSummaries.isNotEmpty()) {
-                                "${subjectSummaries.size} przedmiotów"
-                            } else {
-                                "Połącz eduVULCAN"
-                            },
-                            onClick = { onOpenJournal(JournalTab.GRADES) }
-                        )
-
-                        // Frekwencja
-                        val att = state.overallAttendance
-                        val balance = att?.balance(state.attendanceTargetPercent)
-                        val attStat = att?.takeIf { it.totalHours > 0 }?.let {
-                            "${NumberFormatting.format("%.0f", it.percentage)}%"
-                        } ?: "—"
-                        val attSubtitle = when {
-                            att == null || att.totalHours == 0 -> "Brak danych"
-                            balance != null && balance.maxMissableToTarget > 0 -> "+${balance.maxMissableToTarget}h zapasu"
-                            balance != null && balance.isBelowTarget -> "-${balance.recoveryNeededToTarget}h do ${state.attendanceTargetPercent}%"
-                            balance != null -> "na progu ${state.attendanceTargetPercent}%"
-                            else -> ""
-                        }
-                        SwissBentoTile(
-                            modifier = Modifier.weight(1f),
-                            kicker = "FREKWENCJA",
-                            stat = attStat,
-                            statColor = when {
-                                att != null && att.totalHours > 0 && att.percentage < 50f -> swiss.signal
-                                att != null && att.totalHours > 0 -> swiss.safe
-                                else -> swiss.inkPrimary
-                            },
-                            subtitle = attSubtitle,
-                            progress = att?.takeIf { it.totalHours > 0 }?.let { (it.percentage / 100f).coerceIn(0f, 1f) },
-                            progressColor = if (att != null && att.percentage < 50f) swiss.signal else swiss.safe,
-                            onClick = { onOpenJournal(JournalTab.ATTENDANCE) }
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        // Dyżurny
-                        val duty = state.duty
-                        val dutyStat = duty?.let {
-                            "${it.currentDutyNumber1.toString().padStart(2, '0')} / ${it.currentDutyNumber2.toString().padStart(2, '0')}"
-                        } ?: "Ustaw"
-                        val dutySub = when {
-                            duty == null -> "Kliknij, aby ustawić"
-                            duty.isDutyToday -> "Twój dyżur dziś!"
-                            else -> "Nr w klasie: ${duty.studentNumber ?: "—"}"
-                        }
-                        SwissBentoTile(
-                            modifier = Modifier.weight(1f),
-                            kicker = "DYŻURNY",
-                            stat = dutyStat,
-                            statColor = if (duty?.isDutyToday == true) swiss.signal else swiss.inkPrimary,
-                            subtitle = dutySub,
-                            highlightBorder = duty?.isDutyToday == true,
-                            onClick = { showDutyConfigDialog = true }
-                        )
-
-                        // Odliczanie
-                        val cd = state.countdown
-                        val daysLeft = cd.daysRemaining
-                        val cdStat = when {
-                            !cd.enabled -> "Wył."
-                            daysLeft > 0 -> "${daysLeft}d"
-                            else -> "Dziś!"
-                        }
-                        SwissBentoTile(
-                            modifier = Modifier.weight(1f),
-                            kicker = "ODLICZANIE",
-                            stat = cdStat,
-                            statColor = if (cd.enabled && daysLeft <= 7) swiss.signal else swiss.inkPrimary,
-                            subtitle = if (cd.enabled) cd.title else "Dotknij, aby włączyć",
-                            onClick = { showCountdownDialog = true }
-                        )
-                    }
-                }
-            }
-
-            // 4. Flat hairline Zastępstwa section
-            if (state.showSubstitutions) {
-                item {
-                    SwissSubstitutionsSection(
-                        substitutions = state.upcomingSubstitutions,
-                        onOpenAll = onOpenSubstitutions
-                    )
-                }
-            }
-
-            // 5. Today's user activities (if any)
-            if (state.todayActivities.isNotEmpty()) {
-                item {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        color = swiss.bgSurface,
-                        border = BorderStroke(1.dp, swiss.borderSubtle)
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text("ZADANIA NA DZIŚ", style = SwissType.kicker, color = swiss.inkMuted)
-                            Spacer(Modifier.height(8.dp))
-                            state.todayActivities.forEachIndexed { idx, act ->
-                                if (idx > 0) HorizontalDivider(color = swiss.borderSubtle, modifier = Modifier.padding(vertical = 4.dp))
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { viewModel.toggleActivity(act.id, !act.isCompleted) }
-                                        .padding(vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (act.isCompleted) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                                        contentDescription = null,
-                                        tint = if (act.isCompleted) swiss.safe else swiss.inkMuted,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Text(
-                                        text = act.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = if (act.isCompleted) swiss.inkMuted else swiss.inkPrimary,
-                                        modifier = Modifier.weight(1f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+            // 3. Bento Grid (respektuje widoczność i kolejność z Ustawień)
+            val bentoSet = setOf(
+                DashboardCardId.GRADES,
+                DashboardCardId.ATTENDANCE,
+                DashboardCardId.DUTY,
+                DashboardCardId.COUNTDOWN
+            )
+            val bentoIds = visibleCards.filter { it in bentoSet }
+            if (bentoIds.isNotEmpty()) {
+                item(key = "bento_grid") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        bentoIds.chunked(2).forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                pair.forEach { bentoId ->
+                                    when (bentoId) {
+                                        DashboardCardId.GRADES -> {
+                                            SwissBentoTile(
+                                                modifier = Modifier.weight(1f),
+                                                kicker = "ŚREDNIA OCEN",
+                                                stat = overallAvg?.let { NumberFormatting.format("%.2f", it) } ?: "—",
+                                                statColor = swiss.inkPrimary,
+                                                subtitle = if (subjectSummaries.isNotEmpty()) {
+                                                    "${subjectSummaries.size} przedmiotów"
+                                                } else {
+                                                    "Połącz eduVULCAN"
+                                                },
+                                                onClick = { onOpenJournal(JournalTab.GRADES) }
+                                            )
+                                        }
+                                        DashboardCardId.ATTENDANCE -> {
+                                            val att = state.overallAttendance
+                                            val balance = att?.balance(state.attendanceTargetPercent)
+                                            val attStat = att?.takeIf { it.totalHours > 0 }?.let {
+                                                "${NumberFormatting.format("%.0f", it.percentage)}%"
+                                            } ?: "—"
+                                            val attSubtitle = when {
+                                                att == null || att.totalHours == 0 -> "Brak danych"
+                                                balance != null && balance.maxMissableToTarget > 0 -> "+${balance.maxMissableToTarget}h zapasu"
+                                                balance != null && balance.isBelowTarget -> "-${balance.recoveryNeededToTarget}h do ${state.attendanceTargetPercent}%"
+                                                balance != null -> "na progu ${state.attendanceTargetPercent}%"
+                                                else -> ""
+                                            }
+                                            SwissBentoTile(
+                                                modifier = Modifier.weight(1f),
+                                                kicker = "FREKWENCJA",
+                                                stat = attStat,
+                                                statColor = when {
+                                                    att != null && att.totalHours > 0 && att.percentage < 50f -> swiss.signal
+                                                    att != null && att.totalHours > 0 -> swiss.safe
+                                                    else -> swiss.inkPrimary
+                                                },
+                                                subtitle = attSubtitle,
+                                                progress = att?.takeIf { it.totalHours > 0 }?.let { (it.percentage / 100f).coerceIn(0f, 1f) },
+                                                progressColor = if (att != null && att.percentage < 50f) swiss.signal else swiss.safe,
+                                                onClick = { onOpenJournal(JournalTab.ATTENDANCE) }
+                                            )
+                                        }
+                                        DashboardCardId.DUTY -> {
+                                            val duty = state.duty
+                                            val dutyStat = duty?.let {
+                                                "${it.currentDutyNumber1.toString().padStart(2, '0')} / ${it.currentDutyNumber2.toString().padStart(2, '0')}"
+                                            } ?: "Ustaw"
+                                            val dutySub = when {
+                                                duty == null -> "Kliknij, aby ustawić"
+                                                duty.isDutyToday -> "Twój dyżur dziś!"
+                                                else -> "Nr w klasie: ${duty.studentNumber ?: "—"}"
+                                            }
+                                            SwissBentoTile(
+                                                modifier = Modifier.weight(1f),
+                                                kicker = "DYŻURNY",
+                                                stat = dutyStat,
+                                                statColor = if (duty?.isDutyToday == true) swiss.signal else swiss.inkPrimary,
+                                                subtitle = dutySub,
+                                                highlightBorder = duty?.isDutyToday == true,
+                                                onClick = { showDutyConfigDialog = true }
+                                            )
+                                        }
+                                        DashboardCardId.COUNTDOWN -> {
+                                            val cd = state.countdown
+                                            val daysLeft = cd.daysRemaining
+                                            val cdStat = when {
+                                                !cd.enabled -> "Wył."
+                                                daysLeft > 0 -> "${daysLeft}d"
+                                                else -> "Dziś!"
+                                            }
+                                            SwissBentoTile(
+                                                modifier = Modifier.weight(1f),
+                                                kicker = "ODLICZANIE",
+                                                stat = cdStat,
+                                                statColor = if (cd.enabled && daysLeft <= 7) swiss.signal else swiss.inkPrimary,
+                                                subtitle = if (cd.enabled) cd.title else "Dotknij, aby włączyć",
+                                                onClick = { showCountdownDialog = true }
+                                            )
+                                        }
+                                        else -> Unit
+                                    }
+                                }
+                                if (pair.size == 1) {
+                                    Spacer(Modifier.weight(1f))
                                 }
                             }
                         }
@@ -360,24 +330,125 @@ fun DashboardScreen(
                 }
             }
 
-            // 6. Transit Departure (if configured)
-            if (transitViewModel != null) {
-                item {
-                    DashboardDeparture(
-                        viewModel = transitViewModel,
-                        eligible = state.showDeparture,
-                        onOpen = onOpenTransit
-                    )
-                }
-            }
-
-            // 7. Flat hairline Ogłoszenia
-            if (state.showAnnouncements && state.latestAnnouncements.isNotEmpty()) {
-                item {
-                    SwissAnnouncementsSection(
-                        announcements = state.latestAnnouncements,
-                        onOpenAnnouncement = onOpenAnnouncement
-                    )
+            // 4-7. Sekcje w kolejności i widoczności wybranej w Ustawieniach -> Układ pulpitu
+            visibleCards.forEach { cardId ->
+                when (cardId) {
+                    DashboardCardId.SUBS -> if (state.showSubstitutions) {
+                        item(key = "card_subs") {
+                            SwissSubstitutionsSection(
+                                substitutions = state.upcomingSubstitutions,
+                                onOpenAll = onOpenSubstitutions
+                            )
+                        }
+                    }
+                    DashboardCardId.ACTIVITIES -> if (state.todayActivities.isNotEmpty()) {
+                        item(key = "card_activities") {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(20.dp),
+                                color = swiss.bgSurface,
+                                border = BorderStroke(1.dp, swiss.borderSubtle)
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    Text("ZADANIA NA DZIŚ", style = SwissType.kicker, color = swiss.inkMuted)
+                                    Spacer(Modifier.height(8.dp))
+                                    state.todayActivities.forEachIndexed { idx, act ->
+                                        if (idx > 0) HorizontalDivider(color = swiss.borderSubtle, modifier = Modifier.padding(vertical = 4.dp))
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { viewModel.toggleActivity(act.id, !act.isCompleted) }
+                                                .padding(vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (act.isCompleted) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                                                contentDescription = null,
+                                                tint = if (act.isCompleted) swiss.safe else swiss.inkMuted,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Text(
+                                                text = act.title,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = if (act.isCompleted) swiss.inkMuted else swiss.inkPrimary,
+                                                modifier = Modifier.weight(1f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    DashboardCardId.DEPARTURE -> if (transitViewModel != null) {
+                        item(key = "card_departure") {
+                            DashboardDeparture(
+                                viewModel = transitViewModel,
+                                eligible = state.showDeparture,
+                                onOpen = onOpenTransit
+                            )
+                        }
+                    }
+                    DashboardCardId.EVENTS -> {
+                        val upcoming = upcomingEvents.filter { !it.date.isBefore(today) }.take(3)
+                        if (upcoming.isNotEmpty()) {
+                            item(key = "card_events") {
+                                Surface(
+                                    onClick = { onOpenJournal(JournalTab.EXAMS) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = swiss.bgSurface,
+                                    border = BorderStroke(1.dp, swiss.borderSubtle)
+                                ) {
+                                    Column(modifier = Modifier.padding(16.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("SPRAWDZIANY I WYDARZENIA", style = SwissType.kicker, color = swiss.inkMuted)
+                                            Text("Wszystkie", style = MaterialTheme.typography.labelMedium, color = swiss.signal)
+                                        }
+                                        Spacer(Modifier.height(8.dp))
+                                        upcoming.forEachIndexed { idx, ev ->
+                                            if (idx > 0) HorizontalDivider(color = swiss.borderSubtle, modifier = Modifier.padding(vertical = 6.dp))
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = ev.subject?.takeIf { it.isNotBlank() }?.let { "$it · ${ev.title}" } ?: ev.title,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = swiss.inkPrimary,
+                                                    modifier = Modifier.weight(1f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Spacer(Modifier.width(8.dp))
+                                                Text(
+                                                    text = ev.date.format(DateTimeFormatter.ofPattern("dd.MM")),
+                                                    style = SwissType.monoBadge,
+                                                    color = if (ev.type.isAssessment) swiss.signal else swiss.inkMuted
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    DashboardCardId.ANNOUNCEMENTS -> if (state.showAnnouncements && state.latestAnnouncements.isNotEmpty()) {
+                        item(key = "card_announcements") {
+                            SwissAnnouncementsSection(
+                                announcements = state.latestAnnouncements,
+                                onOpenAnnouncement = onOpenAnnouncement
+                            )
+                        }
+                    }
+                    else -> Unit
                 }
             }
         }

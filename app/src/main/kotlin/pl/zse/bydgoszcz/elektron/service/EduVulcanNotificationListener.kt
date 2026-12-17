@@ -15,7 +15,10 @@ import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import pl.zse.bydgoszcz.elektron.data.local.SchoolEventDao
 import pl.zse.bydgoszcz.elektron.data.local.SchoolEventEntity
 import pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType
@@ -112,6 +115,12 @@ class EduVulcanNotificationListener : NotificationListenerService() {
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val syncMutex = Mutex()
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
 
     override fun onListenerConnected() {
         super.onListenerConnected()
@@ -202,10 +211,13 @@ class EduVulcanNotificationListener : NotificationListenerService() {
                 }
             }
 
-            if (isExamOrQuiz || isGrade || lower.contains("frekwencj") || lower.contains("nieobecno") || lower.contains("spóźnien")) {
-                val syncRes = runCatching { entryPoint.calendarRepository().sync() }.getOrNull()
-                if (syncRes == null || syncRes.isFailure) {
-                    runCatching { entryPoint.attendanceRepository().sync() }
+            val isAttendance = lower.contains("frekwencj") || lower.contains("nieobecno") || lower.contains("spóźnien")
+            if (isExamOrQuiz || isGrade || isAttendance) {
+                syncMutex.withLock {
+                    runCatching { entryPoint.calendarRepository().sync() }
+                    if (isAttendance) {
+                        runCatching { entryPoint.attendanceRepository().sync() }
+                    }
                 }
             }
         }
@@ -213,14 +225,15 @@ class EduVulcanNotificationListener : NotificationListenerService() {
 
     private fun extractGradeFromNotification(title: String, body: String): pl.zse.bydgoszcz.elektron.data.local.GradeEntity? {
         val combined = "$title $body"
-        val gradeMatch = Regex("""(?:ocena|stopień)[:\s]+([1-6][+-]?|\d{1,3}%)""", RegexOption.IGNORE_CASE).find(combined)
-            ?: Regex("""\b([1-6][+-]?)\b""").find(body)
-            ?: return null
+        val gradeMatch = Regex(
+            """(?:ocena|stopie[nń]|otrzymał[a]?\s+ocen[eę]|nowa\s+ocena)\s*[:\-]?\s*([1-6][+-]?|\d{1,3}%)""",
+            RegexOption.IGNORE_CASE
+        ).find(combined) ?: return null
         val gradeValue = gradeMatch.groupValues[1].trim()
         val subject = extractSubjectFromText(title, body) ?: "Przedmiot szkolny"
         val todayStr = LocalDate.now().format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
         return pl.zse.bydgoszcz.elektron.data.local.GradeEntity(
-            id = "manual_notif_${(subject + gradeValue + todayStr + body).hashCode()}",
+            id = "notif_grade_${(subject + gradeValue + todayStr + body).hashCode()}",
             subject = subject,
             value = gradeValue,
             weight = 1.0,

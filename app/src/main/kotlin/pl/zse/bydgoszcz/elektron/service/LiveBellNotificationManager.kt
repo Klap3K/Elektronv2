@@ -1,15 +1,18 @@
 package pl.zse.bydgoszcz.elektron.service
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationChannelGroup
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
 import pl.zse.bydgoszcz.elektron.ElektronActivity
@@ -17,6 +20,8 @@ import pl.zse.bydgoszcz.elektron.R
 import pl.zse.bydgoszcz.elektron.domain.model.Lesson
 import pl.zse.bydgoszcz.elektron.domain.model.LessonClock
 import pl.zse.bydgoszcz.elektron.domain.model.LessonGroups
+import pl.zse.bydgoszcz.elektron.domain.model.SubjectStyle
+import pl.zse.bydgoszcz.elektron.domain.model.SubjectStyles
 import pl.zse.bydgoszcz.elektron.domain.model.SubstitutionDisplay
 import pl.zse.bydgoszcz.elektron.domain.repository.CalendarRepository
 import pl.zse.bydgoszcz.elektron.domain.repository.DutyRepository
@@ -24,7 +29,6 @@ import pl.zse.bydgoszcz.elektron.domain.repository.SettingsRepository
 import pl.zse.bydgoszcz.elektron.domain.repository.TimetableRepository
 import pl.zse.bydgoszcz.elektron.domain.util.runCatchingCancellable
 import pl.zse.bydgoszcz.elektron.work.LocalNotificationSink
-import java.time.Duration
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
@@ -42,7 +46,7 @@ class LiveBellNotificationManager @Inject constructor(
     companion object {
         const val CHANNEL_ID = "elektron_live_bell"
         const val CHANNEL_NAME = "Status lekcji na żywo („Kiedy dzwonek?”)"
-        const val NOTIFICATION_ID = 0x7E000005
+        const val NOTIFICATION_ID = 0x7F000005
         private const val TAG = "LiveBellNotification"
     }
 
@@ -113,25 +117,26 @@ class LiveBellNotificationManager @Inject constructor(
         val clockStatus = LessonClock.status(heldLessons, now)
         val events = runCatchingCancellable { calendarRepo.observeEventsForDate(today).first() }.getOrDefault(emptyList())
         val duty = runCatchingCancellable { dutyRepo.observeDuty(today).first() }.getOrNull()
+        val styles = runCatchingCancellable { settings.subjectStyles.first() }.getOrDefault(emptyMap())
 
         when (clockStatus) {
             is LessonClock.During -> {
                 val lesson = clockStatus.lesson
                 val exam = events.firstOrNull { it.matchesLesson(lesson) && it.type.isAssessment }
                 val nextLesson = heldLessons.firstOrNull { it.timeFrom >= lesson.timeTo }
-                postDuring(now, lesson, nextLesson, exam?.badgeLabel(), duty?.isDutyToday ?: false)
+                postDuring(now, lesson, nextLesson, exam?.badgeLabel(), duty?.isDutyToday ?: false, styles)
             }
             is LessonClock.Break -> {
                 val nextLesson = clockStatus.next
                 val exam = events.firstOrNull { it.matchesLesson(nextLesson) && it.type.isAssessment }
-                postBreak(now, clockStatus.from, nextLesson, exam?.badgeLabel(), duty?.isDutyToday ?: false)
+                postBreak(now, clockStatus.from, nextLesson, exam?.badgeLabel(), duty?.isDutyToday ?: false, styles)
             }
             is LessonClock.Before -> {
                 val nextLesson = clockStatus.next
                 val minutesUntil = clockStatus.minutesUntil
-                if (minutesUntil != null && minutesUntil <= 45) {
+                if (minutesUntil != null && minutesUntil <= LessonClock.COUNTDOWN_MINUTES) {
                     val exam = events.firstOrNull { it.matchesLesson(nextLesson) && it.type.isAssessment }
-                    postBefore(now, nextLesson, exam?.badgeLabel(), duty?.isDutyToday ?: false)
+                    postBefore(now, nextLesson, exam?.badgeLabel(), duty?.isDutyToday ?: false, styles)
                 } else {
                     cancelNotification()
                 }
@@ -142,36 +147,53 @@ class LiveBellNotificationManager @Inject constructor(
         }
     }
 
+    /**
+     * Etykieta lekcji do powiadomienia: (nazwa/zastępstwo, sala/miejsce).
+     * Przy zastępstwie pokazuje zastępcę albo informację ze szkoły zamiast oryginalnego przedmiotu.
+     */
+    private fun lessonLabel(lesson: Lesson, styles: Map<String, SubjectStyle>): Pair<String, String?> {
+        val sub = lesson.substitution
+        if (sub != null) {
+            return "Zastępstwo: ${SubstitutionDisplay.headline(sub)}" to SubstitutionDisplay.place(sub)
+        }
+        val subject = lesson.groups
+            .mapNotNull { SubjectStyles.displayName(it.subject, styles) }
+            .distinct()
+            .joinToString(" / ")
+            .ifBlank { lesson.note ?: "Lekcja" }
+        val room = lesson.groups
+            .mapNotNull { it.room?.trim()?.takeIf(String::isNotEmpty) }
+            .distinct()
+            .joinToString(", ")
+            .ifBlank { null }
+        return subject to room?.let { "s. $it" }
+    }
+
     private fun postDuring(
         now: LocalDateTime,
         lesson: Lesson,
         nextLesson: Lesson?,
         examBadge: String?,
-        isDutyToday: Boolean
+        isDutyToday: Boolean,
+        styles: Map<String, SubjectStyle>
     ) {
         val today = now.toLocalDate()
-        val subject = lesson.groups.firstOrNull()?.subject ?: "Lekcja"
-        val room = lesson.groups.firstOrNull()?.room
+        val (subject, place) = lessonLabel(lesson, styles)
 
         val title = buildString {
             append("🔔 ${lesson.number}. $subject")
-            if (!room.isNullOrBlank()) append(" • s. $room")
+            if (!place.isNullOrBlank()) append(" • $place")
             if (!examBadge.isNullOrBlank()) append(" [📝 $examBadge]")
         }
 
-        val totalMinutes = Duration.between(lesson.timeFrom, lesson.timeTo).toMinutes().toInt().coerceAtLeast(1)
-        val elapsedMinutes = Duration.between(lesson.timeFrom, now.toLocalTime()).toMinutes().toInt().coerceIn(0, totalMinutes)
-        val minutesLeft = Duration.between(now.toLocalTime(), lesson.timeTo).toMinutes().toInt().coerceAtLeast(0)
-
         val nextInfo = if (nextLesson != null) {
-            val nextSubj = nextLesson.groups.firstOrNull()?.subject ?: "kolejne zajęcia"
-            val nextRoom = nextLesson.groups.firstOrNull()?.room
-            "Następna: $nextSubj${if (!nextRoom.isNullOrBlank()) " (s. $nextRoom)" else ""}"
+            val (nextSubj, nextPlace) = lessonLabel(nextLesson, styles)
+            "Następna: $nextSubj${if (!nextPlace.isNullOrBlank()) " ($nextPlace)" else ""}"
         } else {
             "Ostatnia lekcja dzisiaj"
         }
 
-        val text = "$elapsedMinutes/$totalMinutes min • Do dzwonka: $minutesLeft min • $nextInfo"
+        val text = "${lesson.timeFrom}–${lesson.timeTo} • $nextInfo"
 
         val targetEpochMs = today.atTime(lesson.timeTo).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
@@ -179,7 +201,6 @@ class LiveBellNotificationManager @Inject constructor(
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setProgress(totalMinutes, elapsedMinutes, false)
             .setWhen(targetEpochMs)
             .setShowWhen(true)
             .setUsesChronometer(true)
@@ -194,33 +215,29 @@ class LiveBellNotificationManager @Inject constructor(
 
     private fun postBreak(
         now: LocalDateTime,
-        breakStart: LocalTime,
+        @Suppress("UNUSED_PARAMETER") breakStart: LocalTime,
         nextLesson: Lesson,
         examBadge: String?,
-        isDutyToday: Boolean
+        isDutyToday: Boolean,
+        styles: Map<String, SubjectStyle>
     ) {
         val today = now.toLocalDate()
-        val nextSubj = nextLesson.groups.firstOrNull()?.subject ?: "Lekcja"
-        val nextRoom = nextLesson.groups.firstOrNull()?.room
+        val (nextSubj, nextPlace) = lessonLabel(nextLesson, styles)
 
         val title = "☕ Przerwa międzylekcyjna"
-        val minutesUntil = Duration.between(now.toLocalTime(), nextLesson.timeFrom).toMinutes().toInt().coerceAtLeast(0)
 
         val text = buildString {
-            append("Do dzwonka: $minutesUntil min • Następna: ${nextLesson.number}. $nextSubj")
-            if (!nextRoom.isNullOrBlank()) append(" (s. $nextRoom)")
+            append("Do ${nextLesson.timeFrom} • Następna: ${nextLesson.number}. $nextSubj")
+            if (!nextPlace.isNullOrBlank()) append(" ($nextPlace)")
             if (!examBadge.isNullOrBlank()) append(" [📝 $examBadge!]")
         }
 
-        val totalBreakMin = Duration.between(breakStart, nextLesson.timeFrom).toMinutes().toInt().coerceAtLeast(1)
-        val elapsedBreakMin = Duration.between(breakStart, now.toLocalTime()).toMinutes().toInt().coerceIn(0, totalBreakMin)
         val targetEpochMs = today.atTime(nextLesson.timeFrom).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
         val builder = baseBuilder()
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setProgress(totalBreakMin, elapsedBreakMin, false)
             .setWhen(targetEpochMs)
             .setShowWhen(true)
             .setUsesChronometer(true)
@@ -237,17 +254,16 @@ class LiveBellNotificationManager @Inject constructor(
         now: LocalDateTime,
         firstLesson: Lesson,
         examBadge: String?,
-        isDutyToday: Boolean
+        isDutyToday: Boolean,
+        styles: Map<String, SubjectStyle>
     ) {
         val today = now.toLocalDate()
-        val subj = firstLesson.groups.firstOrNull()?.subject ?: "Lekcja"
-        val room = firstLesson.groups.firstOrNull()?.room
-        val minutesUntil = Duration.between(now.toLocalTime(), firstLesson.timeFrom).toMinutes().toInt().coerceAtLeast(0)
+        val (subj, place) = lessonLabel(firstLesson, styles)
 
-        val title = "🔔 Za $minutesUntil min początek zajęć"
+        val title = "🔔 Początek zajęć o ${firstLesson.timeFrom}"
         val text = buildString {
-            append("1. lekcja: $subj (${firstLesson.timeFrom})")
-            if (!room.isNullOrBlank()) append(" • sala $room")
+            append("${firstLesson.number}. lekcja: $subj")
+            if (!place.isNullOrBlank()) append(" • $place")
             if (!examBadge.isNullOrBlank()) append(" [📝 $examBadge]")
         }
 
@@ -257,7 +273,6 @@ class LiveBellNotificationManager @Inject constructor(
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setProgress(45, (45 - minutesUntil).coerceIn(0, 45), false)
             .setWhen(targetEpochMs)
             .setShowWhen(true)
             .setUsesChronometer(true)
@@ -290,7 +305,6 @@ class LiveBellNotificationManager @Inject constructor(
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setSilent(true)
-            .setGroup(LocalNotificationSink.GROUP_ELEKTRON)
             .setPriority(NotificationCompat.PRIORITY_LOW)
     }
 
@@ -314,6 +328,11 @@ class LiveBellNotificationManager @Inject constructor(
 
     private fun canNotify(): Boolean {
         if (!notificationManager.areNotificationsEnabled()) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = notificationManager.getNotificationChannel(CHANNEL_ID)
             if (channel != null && channel.importance == NotificationManager.IMPORTANCE_NONE) {

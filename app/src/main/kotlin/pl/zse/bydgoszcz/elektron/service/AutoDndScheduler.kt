@@ -128,6 +128,13 @@ class AutoDndScheduler @Inject constructor(
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atEpochMs, pi)
             }
             Log.d(TAG, "Zaplanowano kolejne przełączenie Auto DND na $atDateTime (exact=$canExact)")
+        } catch (e: SecurityException) {
+            try {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atEpochMs, pi)
+                Log.d(TAG, "Zaplanowano kolejne przełączenie Auto DND (fallback inexact) na $atDateTime")
+            } catch (fallbackError: Exception) {
+                Log.w(TAG, "Nie udało się zaplanować alarmu Auto DND", fallbackError)
+            }
         } catch (e: Exception) {
             Log.w(TAG, "Nie udało się zaplanować alarmu Auto DND", e)
         }

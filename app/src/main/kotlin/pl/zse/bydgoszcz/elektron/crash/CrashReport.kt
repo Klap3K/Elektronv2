@@ -65,14 +65,23 @@ object CrashReport {
      * InsetsController (w pierwszym raporcie z 1.0.0-rc1 było ich ~90%). Najwyżej [maxLines]
      * ostatnich linii.
      */
+    private val SENSITIVE_URL_PARAM = Regex("""([?&](?:key|token|password|passwd|auth|secret|session)=)[^&\s]+""", RegexOption.IGNORE_CASE)
+    private val SENSITIVE_ICS_URL = Regex("""https?://[^\s]*\.ics(?:\?[^\s]*)?""", RegexOption.IGNORE_CASE)
+
+    private fun redactSensitive(line: String): String = line
+        .replace(SENSITIVE_ICS_URL, "https://[redacted-ical]")
+        .replace(SENSITIVE_URL_PARAM, "$1***")
+
     fun filterLogs(raw: String, appTags: Set<String>, maxLines: Int = 150): String =
         raw.lineSequence()
             .filter { line ->
                 val m = LOG_LINE.find(line) ?: return@filter false
                 val level = m.groupValues[1]
                 val tag = m.groupValues[2].trim()
+                if (tag.startsWith("Transit")) return@filter false
                 level in setOf("W", "E", "F", "A") || tag in appTags || tag in USEFUL_SYSTEM_TAGS
             }
+            .map(::redactSensitive)
             .toList()
             .takeLast(maxLines)
             .joinToString("\n")

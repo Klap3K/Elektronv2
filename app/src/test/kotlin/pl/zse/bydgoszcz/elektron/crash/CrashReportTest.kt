@@ -88,4 +88,20 @@ class CrashReportTest {
         assertEquals("Elektron-Vulcan 1.0.0-rc1 (20, gms)", r.lines()[0])
         assertEquals("Android 17 (API 37), Google Pixel 9a", r.lines()[1])
     }
+
+    @Test fun transitLogsAreExcludedAndSensitiveUrlsAreRedacted() {
+        val raw = """
+            10-03 12:29:29.048 W/TransitJourneys(20620): Cel podrozy Przystanek X
+            10-03 12:29:29.059 W/SyncCoordinator(20620): Blad pobierania https://example.com/private/token123.ics?key=secret123
+            10-03 12:29:29.060 E/VulcanApiClient(20620): Blad ?key=abc999&token=xyz
+        """.trimIndent()
+        val f = CrashReport.filterLogs(raw, setOf("SyncCoordinator", "VulcanApiClient"))
+        assertTrue(!f.contains("TransitJourneys"))
+        assertTrue(!f.contains("token123.ics"))
+        assertTrue(!f.contains("secret123"))
+        assertTrue(!f.contains("abc999"))
+        assertTrue(!f.contains("xyz"))
+        assertTrue(f.contains("https://[redacted-ical]"))
+        assertTrue(f.contains("key=***"))
+    }
 }

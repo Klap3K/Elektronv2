@@ -33,6 +33,9 @@ class ZseRssAnnouncementsSource @Inject constructor(
         fetchFeed(SchoolEndpoints.School.RSS_LATEST, RssItemDto.Source.RSS_LATEST)
 
     override suspend fun fetchArticleHtml(url: String): String? = withContext(Dispatchers.IO) {
+        if (!pl.zse.bydgoszcz.elektron.presentation.common.SafeUrls.isSchoolUrl(url)) {
+            throw java.io.IOException("Niedozwolony adres ogłoszenia.")
+        }
         val req = Request.Builder().url(url).get().build()
         client.newCall(req).readCancellable { resp ->
             if (!resp.isSuccessful) throw java.io.IOException("Ogłoszenie: HTTP ${resp.code}")
@@ -51,6 +54,7 @@ class ZseRssAnnouncementsSource @Inject constructor(
     }
 
     override suspend fun fetchArticleDate(url: String): Instant? = withContext(Dispatchers.IO) {
+        if (!pl.zse.bydgoszcz.elektron.presentation.common.SafeUrls.isSchoolUrl(url)) return@withContext null
         client.newCall(Request.Builder().url(url).get().build()).readCancellable { resp ->
             if (!resp.isSuccessful) return@readCancellable null
             NewsArchiveParser.parseArticleDate(EncodingAwareBody.asDocument(resp))

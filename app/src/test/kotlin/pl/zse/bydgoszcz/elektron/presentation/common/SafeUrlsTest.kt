@@ -31,5 +31,9 @@ class SafeUrlsTest {
         assertFalse(SafeUrls.isSchoolUrl("https://zse.bydgoszcz.pl.evil.example/"))
         assertFalse(SafeUrls.isSchoolUrl("https://evilzse.bydgoszcz.pl/"))
         assertFalse(SafeUrls.isSchoolUrl("https://example.com/?next=zse.bydgoszcz.pl"))
+        assertFalse(SafeUrls.isSchoolUrl("https://evil.example\\@zse.bydgoszcz.pl/"))
+        assertFalse(SafeUrls.isSchoolUrl("https://user:pass@zse.bydgoszcz.pl/"))
+        assertFalse(SafeUrls.isSchoolUrl("http://zse.bydgoszcz.pl/"))
+        assertFalse(SafeUrls.isSchoolUrl("https://zse.bydgoszcz.pl:8443/"))
     }
 }

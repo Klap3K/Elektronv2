@@ -44,7 +44,12 @@ object RssParser {
             }
             val rawTitle = item.selectFirst("title")?.text()?.trim().orEmpty()
             val title = HtmlSanitizer.unescape(rawTitle).orEmpty()
-            val link = item.selectFirst("link")?.text()?.trim().orEmpty()
+            val rawLink = item.selectFirst("link")?.text()?.trim().orEmpty()
+            val link = if (rawLink.isEmpty() || pl.zse.bydgoszcz.elektron.presentation.common.SafeUrls.isSchoolUrl(rawLink)) rawLink else {
+                Log.w(TAG, "Odrzucono link spoza domeny szkoły w RSS (source=$source)")
+                warnings++
+                ""
+            }
             val pubDate = item.selectFirst("pubDate")?.text()?.trim().orEmpty()
             val description = item.selectFirst("description")?.let { el ->
                 el.data().ifBlank { el.html() }.ifBlank { el.text() }

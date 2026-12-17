@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AccountCircle
@@ -97,16 +98,26 @@ fun EduVulcanLoginDialog(
 
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
+    val currentUsername by rememberUpdatedState(username)
+    val currentPassword by rememberUpdatedState(password)
+
+    fun isLoginPageUrl(url: String?): Boolean {
+        val lower = url?.lowercase().orEmpty()
+        if (lower.isBlank()) return true
+        return !lower.contains("://uczen.") && !lower.contains("://wiadomosci.")
+    }
+
     // Automatyczne odpytywanie skryptu JS co 1.2s podczas trwającego logowania
-    LaunchedEffect(isLoggingIn, username, password) {
+    LaunchedEffect(isLoggingIn) {
         if (isLoggingIn) {
             var secondsElapsed = 0
             while (isLoggingIn) {
                 delay(1200L)
                 secondsElapsed++
+                val sendCreds = isLoginPageUrl(webViewRef?.url)
                 val js = EduVulcanWebAuthenticator.buildAutomationJs(
-                    username = username.trim(),
-                    password = password,
+                    username = if (sendCreds) currentUsername.trim() else "",
+                    password = if (sendCreds) currentPassword else "",
                     autoSelectSingleProfile = true
                 )
                 EduVulcanWebSecurity.evaluate(webViewRef, js)
@@ -414,12 +425,18 @@ fun EduVulcanLoginDialog(
                                     }
 
                                     val cm = CookieManager.getInstance()
+                                    cm.removeAllCookies(null)
+                                    runCatching { cm.flush() }
                                     cm.setAcceptCookie(true)
                                     cm.setAcceptThirdPartyCookies(this, true)
 
                                     settings.apply {
                                         allowFileAccess = false
                                         allowContentAccess = false
+                                        @Suppress("DEPRECATION")
+                                        allowFileAccessFromFileURLs = false
+                                        @Suppress("DEPRECATION")
+                                        allowUniversalAccessFromFileURLs = false
                                         mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                         javaScriptEnabled = true
                                         domStorageEnabled = true
@@ -509,9 +526,10 @@ fun EduVulcanLoginDialog(
                                     webViewClient = object : EduVulcanWebViewClient() {
                                         override fun onPageFinished(view: WebView?, url: String?) {
                                             super.onPageFinished(view, url)
+                                            val sendCreds = isLoginPageUrl(url)
                                             val js = EduVulcanWebAuthenticator.buildAutomationJs(
-                                                username = username.trim(),
-                                                password = password,
+                                                username = if (sendCreds) currentUsername.trim() else "",
+                                                password = if (sendCreds) currentPassword else "",
                                                 autoSelectSingleProfile = true
                                             )
                                             EduVulcanWebSecurity.evaluate(view, js)
@@ -523,6 +541,13 @@ fun EduVulcanLoginDialog(
                                     webViewRef = this
                                     loadUrl(EduVulcanWebAuthenticator.LOGIN_URL)
                                 }
+                            },
+                            onRelease = { webView ->
+                                runCatching {
+                                    webView.stopLoading()
+                                    webView.destroy()
+                                }
+                                if (webViewRef === webView) webViewRef = null
                             }
                         )
                     }
@@ -543,7 +568,11 @@ fun EduVulcanLoginDialog(
                                 showWebViewPreview = false
                                 forceShowInputs = false
                                 detectedProfiles = emptyList()
-                                runCatching { webViewRef?.stopLoading() }
+                                runCatching {
+                                    webViewRef?.stopLoading()
+                                    webViewRef?.destroy()
+                                }
+                                webViewRef = null
                             } else {
                                 onDismiss()
                             }

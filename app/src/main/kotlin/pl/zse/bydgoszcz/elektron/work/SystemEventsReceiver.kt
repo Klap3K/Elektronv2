@@ -48,9 +48,9 @@ class SystemEventsReceiver : BroadcastReceiver() {
                         .onFailure { android.util.Log.w("SystemEvents", "Błąd przypomnień notatek", it) }
                     pl.zse.bydgoszcz.elektron.domain.util.runCatchingCancellable { ep.scheduler().reschedule() }
                         .onFailure { android.util.Log.w("SystemEvents", "Błąd przypomnień lekcji", it) }
-                    pl.zse.bydgoszcz.elektron.domain.util.runCatchingCancellable { ep.dndScheduler().requestReschedule() }
+                    pl.zse.bydgoszcz.elektron.domain.util.runCatchingCancellable { ep.dndScheduler().evaluateAndSchedule() }
                         .onFailure { android.util.Log.w("SystemEvents", "Błąd harmonogramu Auto DND", it) }
-                    pl.zse.bydgoszcz.elektron.domain.util.runCatchingCancellable { ep.liveBellScheduler().requestReschedule() }
+                    pl.zse.bydgoszcz.elektron.domain.util.runCatchingCancellable { ep.liveBellScheduler().evaluateAndSchedule() }
                         .onFailure { android.util.Log.w("SystemEvents", "Błąd harmonogramu Live Bell", it) }
                     // updateNow (czekamy), nie requestUpdate: tamto tylko startuje korutynę
                     // i od razu wraca, więc po finish() proces mógł zostać zamknięty, zanim

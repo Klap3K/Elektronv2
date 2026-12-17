@@ -299,6 +299,17 @@ class EduVulcanWebAuthenticator @Inject constructor(
             return null
         }
 
+        private fun isKnownSessionCookie(name: String): Boolean {
+            val lower = name.trim().lowercase(java.util.Locale.ROOT)
+            return lower == "efebsso" ||
+                lower == "asp.net_sessionid" ||
+                lower.startsWith(".aspnetcore.") ||
+                lower.startsWith("idsrv") ||
+                lower.startsWith("arraffinity") ||
+                lower.startsWith("__host-") ||
+                lower.startsWith("__secure-")
+        }
+
         fun seedCookies(domain: String, symbol: String, cookiesHeader: String) {
             if (cookiesHeader.isBlank()) return
             if (!EduVulcanWebSecurity.isTrustedDiaryDomain(domain) ||
@@ -308,13 +319,18 @@ class EduVulcanWebAuthenticator @Inject constructor(
             cm.setAcceptCookie(true)
             val scopedPairs = EduVulcanSessionCookieStore.parseScopedPairs(cookiesHeader)
             if (scopedPairs.isNotEmpty()) {
-                for ((cookieDomain, cookiePath, pairWithHostOnly) in scopedPairs) {
-                    val (pair, hostOnly) = pairWithHostOnly
-                    val cleanDomain = cookieDomain.trimStart('.')
+                for (seed in scopedPairs) {
+                    val cleanDomain = seed.domain.trimStart('.')
                     if (!EduVulcanWebSecurity.isTrustedUrl("https://$cleanDomain")) continue
-                    val targetUrl = "https://$cleanDomain$cookiePath"
-                    val attr = if (hostOnly) "Path=$cookiePath; Secure" else "Domain=$cleanDomain; Path=$cookiePath; Secure"
-                    runCatching { cm.setCookie(targetUrl, "$pair; $attr") }
+                    val targetUrl = "https://$cleanDomain${seed.path}"
+                    val cookieName = seed.pair.substringBefore('=')
+                    val httpOnlyAttr = if (seed.httpOnly || isKnownSessionCookie(cookieName)) "; HttpOnly" else ""
+                    val attr = if (seed.hostOnly) {
+                        "Path=${seed.path}; Secure$httpOnlyAttr"
+                    } else {
+                        "Domain=$cleanDomain; Path=${seed.path}; Secure$httpOnlyAttr"
+                    }
+                    runCatching { cm.setCookie(targetUrl, "${seed.pair}; $attr") }
                 }
             } else {
                 val targets = listOf(
@@ -328,8 +344,9 @@ class EduVulcanWebAuthenticator @Inject constructor(
                         val name = trimmed.substring(0, eq).trim()
                         val value = trimmed.substring(eq + 1).trim()
                         if (name.isNotBlank()) {
+                            val httpOnlyAttr = if (isKnownSessionCookie(name)) "; HttpOnly" else ""
                             targets.forEach { targetUrl ->
-                                runCatching { cm.setCookie(targetUrl, "$name=$value; Path=/; Secure") }
+                                runCatching { cm.setCookie(targetUrl, "$name=$value; Path=/; Secure$httpOnlyAttr") }
                             }
                         }
                     }
@@ -348,6 +365,11 @@ class EduVulcanWebAuthenticator @Inject constructor(
          * - automatyczne lub ręczne przejście do dziennika ucznia bez cofania przekierowań SSO,
          * - pobranie /api/Context z uczen.{domain}/{city}/api/Context.
          */
+        private fun quoteJsString(value: String): String =
+            JSONObject.quote(value)
+                .replace("\u2028", "\\u2028")
+                .replace("\u2029", "\\u2029")
+
         fun buildAutomationJs(
             username: String,
             password: String,
@@ -356,11 +378,11 @@ class EduVulcanWebAuthenticator @Inject constructor(
             preferredPupilName: String = "",
             failIfLoginFormWithoutCredentials: Boolean = false
         ): String {
-            val safeUser = JSONObject.quote(username)
-            val safePass = JSONObject.quote(password)
+            val safeUser = quoteJsString(username)
+            val safePass = quoteJsString(password)
             val autoSelectFlag = if (autoSelectSingleProfile) "true" else "false"
-            val safePrefSymbol = JSONObject.quote(preferredSymbol.trim().lowercase())
-            val safePrefPupil = JSONObject.quote(preferredPupilName.substringBefore(" (").trim().lowercase())
+            val safePrefSymbol = quoteJsString(preferredSymbol.trim().lowercase())
+            val safePrefPupil = quoteJsString(preferredPupilName.substringBefore(" (").trim().lowercase())
             val failNoCredsFlag = if (failIfLoginFormWithoutCredentials) "true" else "false"
 
             return """
@@ -705,9 +727,20 @@ class EduVulcanWebAuthenticator @Inject constructor(
                             return;
                         }
 
-                        // 5. Formularz logowania na eduvulcan.pl
-                        var passField = document.getElementById('Password') || document.querySelector('input[name="Password"]');
-                        var userField = document.getElementById('UserName') || document.querySelector('input[name="UserName"]');
+                        // 5. Formularz logowania wyłącznie na jawnie dozwolonych hostach logowania SSO
+                        var isLoginHost = host === 'eduvulcan.pl' ||
+                            host === 'www.eduvulcan.pl' ||
+                            host === 'logowanie.eduvulcan.pl' ||
+                            host === 'konto.eduvulcan.pl' ||
+                            host === 'konto.vulcan.net.pl' ||
+                            host === 'login.vulcan.net.pl' ||
+                            host.indexOf('logowanie.') === 0 ||
+                            host.indexOf('konto.') === 0 ||
+                            path.toLowerCase().indexOf('/logowanie') !== -1 ||
+                            path.toLowerCase().indexOf('/account/login') !== -1;
+
+                        var passField = isLoginHost ? (document.getElementById('Password') || document.querySelector('input[name="Password"]')) : null;
+                        var userField = isLoginHost ? (document.getElementById('UserName') || document.querySelector('input[name="UserName"]')) : null;
 
                         if (failNoCreds && (path.toLowerCase().indexOf('/logowanie') !== -1 || (passField && passField.offsetParent !== null) || (userField && userField.offsetParent !== null))) {
                             if (!window.__evNoCredsReported) {
@@ -855,6 +888,10 @@ class EduVulcanWebAuthenticator @Inject constructor(
                         wv.settings.apply {
                             allowFileAccess = false
                             allowContentAccess = false
+                            @Suppress("DEPRECATION")
+                            allowFileAccessFromFileURLs = false
+                            @Suppress("DEPRECATION")
+                            allowUniversalAccessFromFileURLs = false
                             mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                             javaScriptEnabled = true
                             domStorageEnabled = true

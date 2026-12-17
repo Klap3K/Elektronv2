@@ -215,11 +215,12 @@ class LocalNotificationSink @Inject constructor(
     }
 
     private fun canNotify(): Boolean {
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             return ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
                 PackageManager.PERMISSION_GRANTED
         }
-        return NotificationManagerCompat.from(context).areNotificationsEnabled()
+        return true
     }
 
     companion object {

@@ -3,12 +3,15 @@ package pl.zse.bydgoszcz.elektron.presentation.calendar
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import pl.zse.bydgoszcz.elektron.presentation.common.currentDateFlow
 import pl.zse.bydgoszcz.elektron.domain.model.EduVulcanSession
 import pl.zse.bydgoszcz.elektron.domain.model.SchoolEvent
 import pl.zse.bydgoszcz.elektron.domain.model.VulcanAccount
@@ -43,13 +46,20 @@ class CalendarViewModel @Inject constructor(
     val lastSyncError: StateFlow<String?> = repository.lastSyncError
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    val upcomingEvents: StateFlow<List<SchoolEvent>> = repository.observeUpcomingEvents(limit = 30)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val upcomingEvents: StateFlow<List<SchoolEvent>> = currentDateFlow()
+        .flatMapLatest { repository.observeUpcomingEvents(limit = 30) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val semesterEvents: StateFlow<List<SchoolEvent>> = repository.observeEventsForRange(
-        from = LocalDate.now().minusDays(60),
-        to = LocalDate.now().plusDays(150)
-    ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val semesterEvents: StateFlow<List<SchoolEvent>> = currentDateFlow()
+        .flatMapLatest { today ->
+            repository.observeEventsForRange(
+                from = today.minusDays(60),
+                to = today.plusDays(150)
+            )
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun eventsForDate(date: LocalDate): Flow<List<SchoolEvent>> =
         repository.observeEventsForDate(date)

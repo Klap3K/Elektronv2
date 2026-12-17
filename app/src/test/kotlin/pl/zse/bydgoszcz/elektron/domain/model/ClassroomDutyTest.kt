@@ -3,6 +3,7 @@ package pl.zse.bydgoszcz.elektron.domain.model
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -45,5 +46,36 @@ class ClassroomDutyTest {
         assertFalse(duty.isDutyToday)
         assertFalse(duty.isDutyThisWeek)
         assertEquals(null, duty.daysUntilDuty)
+    }
+
+    @Test
+    fun mondayReturnsSevenDaysWhenDutyIsNextWeek() {
+        val monday = LocalDate.of(2026, 9, 7) // Poniedziałek
+        val current = ClassroomDuty.calculate(monday, studentNumber = 1, classSize = 30)
+        assertTrue(current.isDutyToday)
+        assertEquals(0, current.daysUntilDuty)
+
+        val nextWeekStudent = current.currentDutyNumber2 % 30 + 1
+        val next = ClassroomDuty.calculate(monday, studentNumber = nextWeekStudent, classSize = 30)
+        assertFalse(next.isDutyThisWeek)
+        assertEquals(7, next.daysUntilDuty)
+    }
+
+    @Test
+    fun oddClassSizeFindsExactDaysAcrossWrapAround() {
+        val start = LocalDate.of(2026, 9, 7)
+        val wrapMonday = start.plusWeeks(14)
+        val atWrap = ClassroomDuty.calculate(wrapMonday, studentNumber = 2, classSize = 29)
+        assertEquals(29, atWrap.currentDutyNumber1)
+        assertEquals(1, atWrap.currentDutyNumber2)
+        assertFalse(atWrap.isDutyThisWeek)
+        assertEquals(7, atWrap.daysUntilDuty)
+    }
+
+    @Test
+    fun outOfRangeStudentNumberReturnsNullDays() {
+        val monday = LocalDate.of(2026, 9, 7)
+        val res = ClassroomDuty.calculate(monday, studentNumber = 35, classSize = 30)
+        assertNull(res.daysUntilDuty)
     }
 }

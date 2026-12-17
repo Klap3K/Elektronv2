@@ -3,6 +3,7 @@ package pl.zse.bydgoszcz.elektron.data.repository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -57,9 +58,14 @@ class GradeRepositoryImpl @Inject constructor(
         }
 
         res.map { remoteGrades ->
-            val manualGrades = dao.getAll().filter { it.id.startsWith("manual_") }
-            val entities = (remoteGrades.map { it.toEntity() } + manualGrades).distinctBy { it.id }
-            dao.replaceAll(entities)
+            val calRepo = calendarRepositoryProvider.get()
+            val saved = calRepo.withAccountLock {
+                val stillConnected = runCatching { calRepo.vulcanAccount.first() }.getOrNull() != null
+                if (!stillConnected) return@withAccountLock false
+                dao.replaceRemoteKeepingManual(remoteGrades.map { it.toEntity() })
+                true
+            }
+            if (!saved) throw EduVulcanSessionExpiredException("Konto zostało wylogowane.")
             remoteGrades.count { it.value.isNotBlank() }
         }
     }

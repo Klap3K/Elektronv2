@@ -213,7 +213,7 @@ class GradesViewModel @Inject constructor(
         val period = _selectedPeriod.value
             ?: allGrades.value.firstOrNull { it.isActivePeriod }?.periodNumber
             ?: 1
-        val todayStr = LocalDate.now().format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
+        val todayStr = pl.zse.bydgoszcz.elektron.domain.util.AppClock.today().format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
 
         viewModelScope.launch {
             gradeRepository.upsertGrade(

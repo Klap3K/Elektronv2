@@ -65,7 +65,15 @@ class CalendarRepositoryImplSessionTest {
             flow.value = emptyList()
         }
         override suspend fun clearVulcanEvents() {
-            items.removeAll { it.id.startsWith("vulcan_") || it.id.startsWith("notif_eduvulcan_") }
+            items.removeAll { it.id.startsWith("vulcan_") || it.id.startsWith("eduvulcan_") || it.id.startsWith("notif_eduvulcan_") }
+            flow.value = items.toList()
+        }
+        override suspend fun clearApiEvents() {
+            items.removeAll { it.id.startsWith("vulcan_") || it.id.startsWith("eduvulcan_") }
+            flow.value = items.toList()
+        }
+        override suspend fun clearIcalEvents() {
+            items.removeAll { !it.id.startsWith("vulcan_") && !it.id.startsWith("eduvulcan_") && !it.id.startsWith("notif_eduvulcan_") }
             flow.value = items.toList()
         }
         override suspend fun deleteOlderThan(beforeDay: Long) {

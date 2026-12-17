@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
 @Dao
 interface SchoolClassDao {
@@ -35,7 +36,10 @@ interface TeacherDao {
     fun observeAll(): Flow<List<TeacherEntity>>
 
     @Query("SELECT * FROM teachers WHERE code IN (:codes)")
-    suspend fun getByCodes(codes: List<String>): List<TeacherEntity>
+    suspend fun getByCodesRaw(codes: List<String>): List<TeacherEntity>
+
+    suspend fun getByCodes(codes: List<String>): List<TeacherEntity> =
+        if (codes.size <= 900) getByCodesRaw(codes) else codes.chunked(900).flatMap { getByCodesRaw(it) }
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(items: List<TeacherEntity>)
@@ -106,13 +110,23 @@ interface LessonGroupDao {
     fun observeForLessons(lessonIds: List<String>): Flow<List<LessonGroupEntity>>
 
     @Query("SELECT * FROM lesson_groups WHERE lessonId IN (:lessonIds) ORDER BY lessonId, sortOrder")
-    suspend fun getForLessons(lessonIds: List<String>): List<LessonGroupEntity>
+    suspend fun getForLessonsRaw(lessonIds: List<String>): List<LessonGroupEntity>
+
+    suspend fun getForLessons(lessonIds: List<String>): List<LessonGroupEntity> =
+        if (lessonIds.size <= 900) getForLessonsRaw(lessonIds)
+        else lessonIds.chunked(900).flatMap { getForLessonsRaw(it) }
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(items: List<LessonGroupEntity>)
 
     @Query("DELETE FROM lesson_groups WHERE lessonId IN (:lessonIds)")
-    suspend fun deleteForLessons(lessonIds: List<String>)
+    suspend fun deleteForLessonsRaw(lessonIds: List<String>)
+
+    @Transaction
+    suspend fun deleteForLessons(lessonIds: List<String>) {
+        if (lessonIds.size <= 900) deleteForLessonsRaw(lessonIds)
+        else lessonIds.chunked(900).forEach { deleteForLessonsRaw(it) }
+    }
 
     /** Reset przy zmianie klasy — usuwa przypisania grup wszystkich lekcji. */
     @Query("DELETE FROM lesson_groups")
@@ -196,10 +210,16 @@ interface AnnouncementDao {
     suspend fun updateArticle(id: String, html: String)
 
     @Query("SELECT * FROM announcements WHERE id IN (:ids)")
-    suspend fun getByIds(ids: List<String>): List<AnnouncementEntity>
+    suspend fun getByIdsRaw(ids: List<String>): List<AnnouncementEntity>
+
+    suspend fun getByIds(ids: List<String>): List<AnnouncementEntity> =
+        if (ids.size <= 900) getByIdsRaw(ids) else ids.chunked(900).flatMap { getByIdsRaw(it) }
 
     @Query("SELECT url FROM announcements WHERE url IN (:urls)")
-    suspend fun existingUrls(urls: List<String>): List<String>
+    suspend fun existingUrlsRaw(urls: List<String>): List<String>
+
+    suspend fun existingUrls(urls: List<String>): List<String> =
+        if (urls.size <= 900) existingUrlsRaw(urls) else urls.chunked(900).flatMap { existingUrlsRaw(it) }
 
     @Query("SELECT COUNT(*) FROM announcements")
     suspend fun count(): Int
@@ -279,8 +299,26 @@ interface SchoolEventDao {
     @Query("DELETE FROM school_events")
     suspend fun clear()
 
-    @Query("DELETE FROM school_events WHERE id GLOB 'vulcan_*' OR id GLOB 'notif_eduvulcan_*'")
+    @Query("DELETE FROM school_events WHERE id GLOB 'vulcan_*' OR id GLOB 'eduvulcan_*' OR id GLOB 'notif_eduvulcan_*'")
     suspend fun clearVulcanEvents()
+
+    @Query("DELETE FROM school_events WHERE id GLOB 'vulcan_*' OR id GLOB 'eduvulcan_*'")
+    suspend fun clearApiEvents()
+
+    @Query("DELETE FROM school_events WHERE id NOT GLOB 'vulcan_*' AND id NOT GLOB 'eduvulcan_*' AND id NOT GLOB 'notif_eduvulcan_*'")
+    suspend fun clearIcalEvents()
+
+    @Transaction
+    suspend fun replaceVulcanEvents(items: List<SchoolEventEntity>) {
+        clearApiEvents()
+        upsertAll(items)
+    }
+
+    @Transaction
+    suspend fun replaceIcalEvents(items: List<SchoolEventEntity>) {
+        clearIcalEvents()
+        upsertAll(items)
+    }
 
     @Transaction
     suspend fun replaceAll(items: List<SchoolEventEntity>) {
@@ -329,6 +367,16 @@ interface AttendanceDao {
         clear()
         upsertAll(stats)
     }
+
+    @Transaction
+    suspend fun syncStats(stats: List<AttendanceEntity>) {
+        val current = getAll().first()
+        if (current.size > 3 && stats.size < 3) {
+            upsertAll(stats)
+        } else {
+            replaceAll(stats)
+        }
+    }
 }
 
 @Dao
@@ -355,6 +403,21 @@ interface GradeDao {
     suspend fun replaceAll(grades: List<GradeEntity>) {
         clear()
         upsertAll(grades)
+    }
+
+    @Transaction
+    suspend fun replaceRemoteKeepingManual(remote: List<GradeEntity>): Set<String> {
+        val existing = getAll()
+        val existingIds = existing.map { it.id }.toSet()
+        val manual = existing.filter { it.id.startsWith("manual_") }
+        replaceAll((remote + manual).distinctBy { it.id })
+        return existingIds
+    }
+
+    @Transaction
+    suspend fun clearKeepingManual() {
+        val manual = getAll().filter { it.id.startsWith("manual_") }
+        replaceAll(manual)
     }
 }
 

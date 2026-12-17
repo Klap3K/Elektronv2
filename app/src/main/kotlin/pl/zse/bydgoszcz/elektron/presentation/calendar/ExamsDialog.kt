@@ -83,7 +83,7 @@ fun ExamsDialog(
     var showPastEvents by rememberSaveable { mutableStateOf(false) }
     var showLoginDialog by rememberSaveable { mutableStateOf(false) }
 
-    val today = LocalDate.now()
+    val today = pl.zse.bydgoszcz.elektron.domain.util.AppClock.today()
 
     val timeFilteredEvents = remember(semesterEvents, showPastEvents, today) {
         if (showPastEvents) {

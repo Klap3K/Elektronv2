@@ -50,6 +50,7 @@ import pl.zse.bydgoszcz.elektron.presentation.calendar.CalendarViewModel
 import pl.zse.bydgoszcz.elektron.presentation.common.ElektronAppViewModel
 import pl.zse.bydgoszcz.elektron.presentation.common.LocalScreenVisible
 import pl.zse.bydgoszcz.elektron.presentation.common.SplitFloatingDock
+import pl.zse.bydgoszcz.elektron.presentation.common.currentDateFlow
 import pl.zse.bydgoszcz.elektron.presentation.dashboard.CountdownConfigDialog
 import pl.zse.bydgoszcz.elektron.presentation.dashboard.DashboardScreen
 import pl.zse.bydgoszcz.elektron.presentation.dashboard.DashboardViewModel
@@ -117,8 +118,18 @@ fun ElektronNavHost(
     val upcomingEvents by calendarViewModel.upcomingEvents.collectAsStateWithLifecycle()
 
     var savedActiveRoute by rememberSaveable { mutableStateOf<String?>(null) }
-    var activeOverlay by rememberSaveable { mutableStateOf<OverlayScreen?>(null) }
+    val initialOverlay = remember(deepLink, startRoute) {
+        if (deepLink == null && savedActiveRoute == null) {
+            when (startRoute) {
+                ElektronRoutes.SUBSTITUTIONS -> OverlayScreen.SUBSTITUTIONS
+                ElektronRoutes.TRANSIT -> OverlayScreen.TRANSIT
+                else -> null
+            }
+        } else null
+    }
+    var activeOverlay by rememberSaveable { mutableStateOf<OverlayScreen?>(initialOverlay) }
     var journalInitialTab by rememberSaveable { mutableStateOf(JournalTab.GRADES) }
+    var journalTabRequest by rememberSaveable { mutableStateOf(0) }
     var menuOpen by rememberSaveable { mutableStateOf(false) }
 
     var showGroups by rememberSaveable { mutableStateOf(false) }
@@ -192,7 +203,14 @@ fun ElektronNavHost(
                     openLesson(lesson)
                 } else {
                     when (route) {
-                        ElektronRoutes.DASHBOARD, ElektronRoutes.TIMETABLE, ElektronRoutes.JOURNAL -> goToPrimary(route)
+                        ElektronRoutes.DASHBOARD, ElektronRoutes.TIMETABLE -> goToPrimary(route)
+                        ElektronRoutes.JOURNAL -> {
+                            if (link == "grades") {
+                                journalInitialTab = JournalTab.GRADES
+                                journalTabRequest++
+                            }
+                            goToPrimary(route)
+                        }
                         ElektronRoutes.SUBSTITUTIONS -> activeOverlay = OverlayScreen.SUBSTITUTIONS
                         ElektronRoutes.ANNOUNCEMENTS -> activeOverlay = OverlayScreen.ANNOUNCEMENTS
                         ElektronRoutes.TRANSIT -> activeOverlay = OverlayScreen.TRANSIT
@@ -230,7 +248,7 @@ fun ElektronNavHost(
         }
     }
 
-    val today = remember { AppClock.today() }
+    val today by currentDateFlow().collectAsStateWithLifecycle(AppClock.today())
     val upcomingExamsCount = remember(upcomingEvents, today) {
         upcomingEvents.count { !it.date.isBefore(today) && it.type.isAssessment }
     }
@@ -301,6 +319,7 @@ fun ElektronNavHost(
                             },
                             onOpenJournal = { tab ->
                                 journalInitialTab = tab
+                                journalTabRequest++
                                 goToPrimary(ElektronRoutes.JOURNAL)
                             },
                             transitViewModel = transitViewModel
@@ -310,6 +329,7 @@ fun ElektronNavHost(
                         )
                         ElektronRoutes.JOURNAL -> JournalScreen(
                             initialTab = journalInitialTab,
+                            tabRequestKey = journalTabRequest,
                             onOpenEventDate = { date ->
                                 timetableViewModel.openDay(date)
                                 goToPrimary(ElektronRoutes.TIMETABLE)
@@ -413,6 +433,7 @@ fun ElektronNavHost(
             onOpenMessages = {
                 menuOpen = false
                 journalInitialTab = JournalTab.MESSAGES
+                journalTabRequest++
                 goToPrimary(ElektronRoutes.JOURNAL)
             },
             onOpenAnnouncements = {
@@ -422,6 +443,7 @@ fun ElektronNavHost(
             onOpenExams = {
                 menuOpen = false
                 journalInitialTab = JournalTab.EXAMS
+                journalTabRequest++
                 goToPrimary(ElektronRoutes.JOURNAL)
             },
             onOpenTransit = {
@@ -473,7 +495,7 @@ private fun routeForDeepLink(link: String?): String? = when {
 private fun sectionRoute(link: String?): String? = when (link) {
     "dashboard" -> ElektronRoutes.DASHBOARD
     "timetable" -> ElektronRoutes.TIMETABLE
-    "journal" -> ElektronRoutes.JOURNAL
+    "journal", "grades" -> ElektronRoutes.JOURNAL
     "substitutions" -> ElektronRoutes.SUBSTITUTIONS
     "announcements" -> ElektronRoutes.ANNOUNCEMENTS
     "transit" -> ElektronRoutes.TRANSIT

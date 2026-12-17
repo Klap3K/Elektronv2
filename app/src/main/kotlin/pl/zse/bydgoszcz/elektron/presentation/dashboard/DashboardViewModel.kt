@@ -232,7 +232,7 @@ class DashboardViewModel @Inject constructor(
         settings.autoDndEnabled,
         settings.dashboardCardsOrder,
         updateRepo.availableUpdate,
-        dutyRepo.observeDuty()
+        todayFlow.flatMapLatest { dutyRepo.observeDuty(it) }
     ) { core, autoDnd, order, update, duty ->
         core.copy(autoDnd = autoDnd, cardOrderRaw = order, update = update, duty = duty)
     }

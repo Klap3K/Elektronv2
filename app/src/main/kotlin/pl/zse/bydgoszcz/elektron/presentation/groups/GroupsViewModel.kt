@@ -38,7 +38,10 @@ class GroupsViewModel @Inject constructor(
     notificationsRepo: NotificationsRepository,
     private val coordinator: SyncCoordinator,
     private val widgetUpdater: WidgetUpdater,
-    private val savedState: androidx.lifecycle.SavedStateHandle = androidx.lifecycle.SavedStateHandle()
+    private val savedState: androidx.lifecycle.SavedStateHandle = androidx.lifecycle.SavedStateHandle(),
+    private val reminders: pl.zse.bydgoszcz.elektron.work.LessonReminderScheduler? = null,
+    private val liveBellScheduler: pl.zse.bydgoszcz.elektron.service.LiveBellScheduler? = null,
+    private val autoDndScheduler: pl.zse.bydgoszcz.elektron.service.AutoDndScheduler? = null
 ) : ViewModel() {
 
     enum class Status { LOADING, READY, NO_GROUPS, FAILED }
@@ -149,6 +152,9 @@ class GroupsViewModel @Inject constructor(
         settings.saveGroupChoices(cid, changes)
         setDraft(emptyMap()); savedState.remove<String>("group_editor_class")
         widgetUpdater.requestUpdate()
+        reminders?.requestReschedule()
+        liveBellScheduler?.requestReschedule()
+        autoDndScheduler?.requestReschedule()
     }
 
     /** Anuluj: odrzuca niezapisane zmiany. */

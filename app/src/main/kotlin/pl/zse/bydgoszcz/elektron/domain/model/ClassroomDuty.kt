@@ -46,26 +46,22 @@ data class ClassroomDuty(
             val isDutyThisWeek = studentNumber != null && (studentNumber == duty1 || studentNumber == duty2)
             val isDutyToday = isDutyThisWeek && isSchoolDay
 
-            val daysUntilDuty = if (studentNumber == null) {
+            val daysUntilDuty = if (studentNumber == null || studentNumber !in 1..safeClassSize) {
                 null
             } else if (isDutyToday) {
                 0
             } else if (isDutyThisWeek) {
                 if (date.dayOfWeek == DayOfWeek.SATURDAY) 2 else 1
             } else {
-                // Oblicz ile tygodni do kolejki ucznia
-                // Pozycja ucznia w cyklu par:
-                val studentIndexInCycle = (studentNumber - 1).coerceAtLeast(0)
-                val targetCycleWeek = studentIndexInCycle / 2
-                val currentCycleWeek = (weekIndex % ((safeClassSize + 1) / 2)).toInt()
-                val weeksDiff = if (targetCycleWeek >= currentCycleWeek) {
-                    targetCycleWeek - currentCycleWeek
-                } else {
-                    ((safeClassSize + 1) / 2) - currentCycleWeek + targetCycleWeek
+                val weeksDiff = (1..safeClassSize).firstOrNull { w ->
+                    val idx = weekIndex + w
+                    val d1 = ((idx * 2) % safeClassSize).toInt() + 1
+                    val d2 = ((idx * 2 + 1) % safeClassSize).toInt() + 1
+                    studentNumber == d1 || studentNumber == d2
                 }
-                val daysToNextMonday = (DayOfWeek.MONDAY.value - date.dayOfWeek.value + 7) % 7
-                val totalDays = daysToNextMonday + (weeksDiff - 1).coerceAtLeast(0) * 7
-                totalDays.coerceAtLeast(1)
+                weeksDiff?.let { w ->
+                    ChronoUnit.DAYS.between(date, currentMonday.plusWeeks(w.toLong())).toInt().coerceAtLeast(1)
+                }
             }
 
             return ClassroomDuty(

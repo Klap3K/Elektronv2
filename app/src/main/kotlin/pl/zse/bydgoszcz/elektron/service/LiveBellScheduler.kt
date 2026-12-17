@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import pl.zse.bydgoszcz.elektron.domain.model.LessonClock
 import pl.zse.bydgoszcz.elektron.domain.model.LessonGroups
 import pl.zse.bydgoszcz.elektron.domain.model.SubstitutionDisplay
 import pl.zse.bydgoszcz.elektron.domain.repository.SettingsRepository
@@ -73,7 +74,7 @@ class LiveBellScheduler @Inject constructor(
         val todayTransitions = mutableListOf<LocalTime>()
         val firstLesson = heldLessons.firstOrNull()
         if (firstLesson != null) {
-            val preBellTime = firstLesson.timeFrom.minusMinutes(45)
+            val preBellTime = firstLesson.timeFrom.minusMinutes(LessonClock.COUNTDOWN_MINUTES)
             if (preBellTime.isBefore(firstLesson.timeFrom)) {
                 todayTransitions.add(preBellTime)
             }
@@ -92,8 +93,8 @@ class LiveBellScheduler @Inject constructor(
             val futureLessons = timetableRepo.getLessonsOnce(classId, today.plusDays(1), today.plusDays(7))
             val filteredFuture = LessonGroups.filter(futureLessons, groups).filter(SubstitutionDisplay::takesPlace)
             filteredFuture.minWithOrNull(compareBy({ it.date }, { it.timeFrom }))?.let { nextLesson ->
-                // Obudź 45 min przed pierwszą lekcją, żeby pokazać powiadomienie przedlekcyjne
-                LocalDateTime.of(nextLesson.date, nextLesson.timeFrom).minusMinutes(45)
+                // Obudź zgodnie z progiem LessonClock przed pierwszą lekcją, żeby pokazać powiadomienie przedlekcyjne
+                LocalDateTime.of(nextLesson.date, nextLesson.timeFrom).minusMinutes(LessonClock.COUNTDOWN_MINUTES)
             }
         }
 
@@ -130,6 +131,13 @@ class LiveBellScheduler @Inject constructor(
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atEpochMs, pi)
             }
             Log.d(TAG, "Zaplanowano kolejne przełączenie Live Bell na $atDateTime (exact=$canExact)")
+        } catch (e: SecurityException) {
+            try {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atEpochMs, pi)
+                Log.d(TAG, "Zaplanowano kolejne przełączenie Live Bell (fallback inexact) na $atDateTime")
+            } catch (fallbackError: Exception) {
+                Log.w(TAG, "Nie udało się zaplanować alarmu Live Bell", fallbackError)
+            }
         } catch (e: Exception) {
             Log.w(TAG, "Nie udało się zaplanować alarmu Live Bell", e)
         }

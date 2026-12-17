@@ -64,6 +64,8 @@ object OkHttpClientProvider {
                 chain.proceed(chain.request().newBuilder().header("User-Agent", userAgent).build())
             }
             .cache(null)
+            .followRedirects(false)
+            .followSslRedirects(false)
             .callTimeout(0, TimeUnit.MILLISECONDS)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)

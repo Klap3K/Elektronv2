@@ -50,7 +50,8 @@ internal class EduVulcanSessionCookieStore(
         val rawSetCookie: String? = null,
         val expiresAtMillis: Long? = null,
         // Kolejność otrzymania wartości; najnowsza wygrywa przy tej samej nazwie ciasteczka.
-        val seq: Long = 0L
+        val seq: Long = 0L,
+        val httpOnly: Boolean = false
     ) {
         fun key(): String = "${domain.lowercase(Locale.ROOT)}|$path|${if (hostOnly) 1 else 0}|$name"
 
@@ -115,10 +116,11 @@ internal class EduVulcanSessionCookieStore(
                 val persistedSeq = metaParts.getOrNull(4)?.trim()?.toLongOrNull() ?: 0L
                 val seq = if (persistedSeq > 0L) persistedSeq else ++nextSeq
                 if (seq > nextSeq) nextSeq = seq
-                val entry = ScopedCookieEntry(domain, path, hostOnly, name, value, expiresAtMillis = expiresAtMillis, seq = seq)
+                val httpOnly = metaParts.getOrNull(5)?.trim() == "1"
+                val entry = ScopedCookieEntry(domain, path, hostOnly, name, value, expiresAtMillis = expiresAtMillis, seq = seq, httpOnly = httpOnly)
                 val k = entry.key()
                 val prev = scopedCookies[k]
-                if (prev == null || prev.value != value) {
+                if (prev == null || prev.value != value || prev.httpOnly != httpOnly) {
                     scopedCookies[k] = entry
                     if (markChanged) changed = true
                 }
@@ -192,6 +194,8 @@ internal class EduVulcanSessionCookieStore(
                 val expiresAtMillis = if (okCookie != null && okCookie.persistent && okCookie.expiresAt < MAX_COOKIE_EXPIRES_AT) {
                     okCookie.expiresAt
                 } else null
+                val isHttpOnly = okCookie?.httpOnly
+                    ?: segments.drop(1).any { it.trim().equals("httponly", ignoreCase = true) }
                 val entry = ScopedCookieEntry(
                     domain = effectiveDomain,
                     path = effectivePath,
@@ -200,11 +204,12 @@ internal class EduVulcanSessionCookieStore(
                     value = value,
                     rawSetCookie = rawCookie,
                     expiresAtMillis = expiresAtMillis,
-                    seq = ++nextSeq
+                    seq = ++nextSeq,
+                    httpOnly = isHttpOnly
                 )
                 val k = entry.key()
                 val prev = scopedCookies[k]
-                if (prev == null || prev.value != value || prev.expiresAtMillis != expiresAtMillis) {
+                if (prev == null || prev.value != value || prev.expiresAtMillis != expiresAtMillis || prev.httpOnly != isHttpOnly) {
                     scopedCookies[k] = entry
                     changed = true
                 }
@@ -261,8 +266,9 @@ internal class EduVulcanSessionCookieStore(
         }
         liveScoped.forEach { entry ->
             val expires = entry.expiresAtMillis?.toString().orEmpty()
+            val httpOnlySuffix = if (entry.httpOnly) "|1" else ""
             lines.add(
-                "$SCOPE_PREFIX${entry.domain}|${entry.path}|${if (entry.hostOnly) 1 else 0}|$expires|${entry.seq}; " +
+                "$SCOPE_PREFIX${entry.domain}|${entry.path}|${if (entry.hostOnly) 1 else 0}|$expires|${entry.seq}$httpOnlySuffix; " +
                     "${entry.name}=${entry.value}"
             )
         }
@@ -279,9 +285,17 @@ internal class EduVulcanSessionCookieStore(
             return store.serialize()
         }
 
-        fun parseScopedPairs(raw: String): List<Triple<String, String, Pair<String, Boolean>>> {
+        data class ScopedSeed(
+            val domain: String,
+            val path: String,
+            val pair: String,
+            val hostOnly: Boolean,
+            val httpOnly: Boolean
+        )
+
+        fun parseScopedPairs(raw: String): List<ScopedSeed> {
             if (raw.isBlank()) return emptyList()
-            val out = mutableListOf<Triple<String, String, Pair<String, Boolean>>>()
+            val out = mutableListOf<ScopedSeed>()
             for (line in raw.lines()) {
                 val t = line.trim()
                 if (!t.startsWith(SCOPE_PREFIX)) continue
@@ -291,9 +305,10 @@ internal class EduVulcanSessionCookieStore(
                 val domain = meta.getOrNull(0)?.trim().orEmpty()
                 val path = meta.getOrNull(1)?.trim().orEmpty().ifBlank { "/" }
                 val hostOnly = meta.getOrNull(2)?.trim() == "1"
+                val httpOnly = meta.getOrNull(5)?.trim() == "1"
                 val pair = t.substring(semiIdx + 1).trim()
                 if (domain.isNotBlank() && pair.contains('=')) {
-                    out.add(Triple(domain, path, pair to hostOnly))
+                    out.add(ScopedSeed(domain, path, pair, hostOnly, httpOnly))
                 }
             }
             return out
@@ -1537,7 +1552,7 @@ open class VulcanApiClient @Inject constructor(
         } catch (expired: EduVulcanSessionExpiredException) {
             throw expired
         } catch (e: Exception) {
-            Log.w("VulcanApiClient", "Nie udało się pobrać szczegółów $endpoint", e)
+            Log.w("VulcanApiClient", "Nie udało się pobrać szczegółów $endpoint (${e::class.simpleName})")
             null
         }
     }
@@ -1646,7 +1661,7 @@ open class VulcanApiClient @Inject constructor(
                             lastError = IOException(message)
                         }
                     } else if (code == 400 || code == 401 || code == 403) {
-                        val message = runCatching { JSONObject(bodyStr).optString("Message") }.getOrNull()
+                        val message = runCatching { JSONObject(bodyStr).optString("Message").takeIf { it.isNotBlank() } }.getOrNull()
                             ?: "Błędny token, symbol lub PIN (HTTP $code)"
                         lastError = IOException(message)
                     }
