@@ -105,6 +105,21 @@ class GradeRepositoryImplTest {
     }
 
     @Test
+    fun switchingPupilDuringImportDoesNotWritePreviousPupilsGrades() = runTest {
+        val dao = FakeGradeDao()
+        val calendar = FakeCalendarRepository()
+        val api = object : VulcanApiClient(OkHttpClient()) {
+            override fun fetchEduVulcanGrades(account: VulcanAccount): Result<List<StudentGrade>> {
+                calendar.accountFlow.value = account.copy(studentKey = "another-pupil")
+                return Result.success(listOf(StudentGrade("id", "Matematyka", "5")))
+            }
+        }
+        val repository = GradeRepositoryImpl(dao, api, Provider { calendar })
+        assertTrue(repository.syncFromEduVulcan(createTestAccount()).isFailure)
+        assertTrue(dao.getAll().isEmpty())
+    }
+
+    @Test
     fun syncFromEduVulcanRefreshesSessionOnExpiredSessionAndRetries() = runTest {
         val dao = FakeGradeDao()
         val accountInitial = createTestAccount("old_token")

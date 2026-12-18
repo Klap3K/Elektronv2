@@ -988,7 +988,7 @@ class EduVulcanWebAuthenticator @Inject constructor(
                 }
 
                 sessionResult ?: Result.failure(
-                    EduVulcanSessionExpiredException("Przekroczono czas odnowienia sesji SSO eduVULCAN – zaloguj się ponownie.")
+                    java.net.SocketTimeoutException("Przekroczono czas oczekiwania na eduVULCAN. Spróbuj ponownie później.")
                 )
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e

@@ -4,7 +4,15 @@ Wszystkie istotne zmiany w Elektron-Vulcan. Format oparty na
 [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numeracja wersji zgodna z
 [SemVer](https://semver.org/lang/pl/). W nawiasie `versionCode` z Androida.
 
-**Aktualna wersja stabilna: [2.3.0] (build 63)** • [Pobierz Elektron-Vulcan.apk (v2.3.0)](https://github.com/Klap3K/Elektronv2/releases/download/v2.3.0/Elektron-Vulcan.apk)
+**Aktualna wersja stabilna: [2.3.1] (build 64)** • [Pobierz Elektron-Vulcan.apk (v2.3.1)](https://github.com/Klap3K/Elektronv2/releases/download/v2.3.1/Elektron-Vulcan.apk)
+
+## [2.3.1] - 2026-12-18 (64)
+
+Szczegóły w [opisie wydania](release-notes/2.3.1.md).
+
+- Poprawiono odnawianie sesji eduVULCAN, obsługę ciasteczek i rozpoznawanie chwilowych awarii serwera.
+- Naprawiono puste okno logowania na urządzeniach bez certyfikatu głównego Certum używanego przez eduVULCAN.
+- Dodano rozwijaną listę przedmiotów w symulatorze ocen i w formularzu ręcznego dodawania oceny.
 
 ## [2.3.0] - 2026-12-17 (63)
 

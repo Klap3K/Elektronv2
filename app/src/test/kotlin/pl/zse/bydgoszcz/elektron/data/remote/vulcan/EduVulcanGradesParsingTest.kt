@@ -16,6 +16,15 @@ class EduVulcanGradesParsingTest {
     private val client = VulcanApiClient(OkHttpClient())
 
     @Test
+    fun rejectIncompleteGradeResponsesButAcceptEmptyList() {
+        fun parse(body: String) = client.parseEduVulcanGradesJson(body, "1", 1, true, 0)
+        assertTrue(parse("[]").isEmpty())
+        for (body in listOf("", "[", "{}", """{"oceny":null}""")) {
+            assertTrue(runCatching { parse(body) }.exceptionOrNull() is java.io.IOException)
+        }
+    }
+
+    @Test
     fun parseStandardFormatWithColumns() {
         val json = """
             {

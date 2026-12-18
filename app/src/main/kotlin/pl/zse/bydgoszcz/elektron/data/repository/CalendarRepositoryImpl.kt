@@ -238,11 +238,12 @@ class CalendarRepositoryImpl @Inject constructor(
         if (!sameEduAccount) {
             clearPrivateSchoolData()
         }
+        vulcanApiClient.clearCachedCookies()
         vulcanApiClient.updateCachedCookies(account, account.cookiesHeader)
         saveEduVulcanSessionToPrefs(session, account)
         // Natychmiastowa synchronizacja sprawdzianów oraz frekwencji
         syncLocked()
-        Result.success(account)
+        Result.success(vulcanAccount.first() ?: account)
     }
 
     override suspend fun loginEduVulcanWithPassword(username: String, password: String): Result<VulcanAccount> =
@@ -276,11 +277,14 @@ class CalendarRepositoryImpl @Inject constructor(
                     if (fresh.isNotBlank() &&
                         EduVulcanSessionCookieStore.semanticSignature(fresh) != EduVulcanSessionCookieStore.semanticSignature(account.cookiesHeader)
                     ) {
-                        saveCookiesAndUpdateCacheLocked(account, fresh)
+                        saveCookiesLocked(account, fresh)
                     }
                 } else if (pingRes.exceptionOrNull() is EduVulcanSessionExpiredException) {
                     // Ciche odświeżenie sesji dziennika przez SSO HTTP, gdy sesja SSO eduvulcan.pl nadal żyje
-                    refreshEduVulcanSessionLocked(failedCookiesHeader = account.cookiesHeader, allowWebViewFallback = false)
+                    refreshEduVulcanSessionLocked(allowWebViewFallback = false).getOrThrow()
+                } else {
+                    // SyncCoordinator zapisuje znacznik udanej próby dopiero po powrocie.
+                    pingRes.getOrThrow()
                 }
             }
         }
@@ -293,22 +297,18 @@ class CalendarRepositoryImpl @Inject constructor(
                 val active = vulcanAccount.first() ?: return@withContext
                 val cached = vulcanApiClient.latestCookiesFor(active)
                 // Spóźniony zapis po równoległym pobraniu nie może cofnąć świeższej rotacji z pamięci.
-                val source = if (cached.isNotBlank() && cached != active.cookiesHeader) cached else cookiesHeader
-                if (active.isEduVulcan &&
-                    EduVulcanSessionCookieStore.semanticSignature(source) !=
-                    EduVulcanSessionCookieStore.semanticSignature(active.cookiesHeader)
-                ) {
-                    saveCookiesAndUpdateCacheLocked(active, source)
-                }
+                if (cached != cookiesHeader) return@withContext
+                persistCookiesIfUpdatedLocked(active)
             }
         }
     }
 
-    private suspend fun saveCookiesAndUpdateCacheLocked(account: VulcanAccount, cookiesHeader: String): VulcanAccount {
+    private suspend fun saveCookiesLocked(account: VulcanAccount, cookiesHeader: String): VulcanAccount {
         store.edit { prefs ->
             prefs[Keys.EDU_COOKIES] = encrypt(cookiesHeader, Keys.EDU_COOKIES)
         }
-        vulcanApiClient.updateCachedCookies(account, cookiesHeader)
+        // Klient HTTP aktualizuje pamięć przy odbiorze odpowiedzi. Po zapisie na dysk
+        // może już mieć nowsze ciasteczka z kolejnego żądania.
         return account.copy(cookiesHeader = cookiesHeader).also { cachedAccountFallback = it }
     }
 
@@ -319,7 +319,7 @@ class CalendarRepositoryImpl @Inject constructor(
             EduVulcanSessionCookieStore.semanticSignature(updated) !=
             EduVulcanSessionCookieStore.semanticSignature(account.cookiesHeader)
         ) {
-            return saveCookiesAndUpdateCacheLocked(account, updated)
+            return saveCookiesLocked(account, updated)
         }
         return account
     }
@@ -338,7 +338,7 @@ class CalendarRepositoryImpl @Inject constructor(
 
         // Jeśli inny równoległy wątek już odświeżył/zrotował ciasteczka, użyj ich bez kolejnego logowania
         if (failedSig.isNotBlank() && currentSig.isNotBlank() && currentSig != failedSig) {
-            val savedAcc = saveCookiesAndUpdateCacheLocked(currentAccount, effectiveCookies)
+            val savedAcc = saveCookiesLocked(currentAccount, effectiveCookies)
             return Result.success(savedAcc)
         }
 
@@ -346,7 +346,8 @@ class CalendarRepositoryImpl @Inject constructor(
         val ssoRes = vulcanApiClient.tryRefreshViaSso(currentAccount)
         if (ssoRes.isSuccess) {
             val freshCookies = ssoRes.getOrThrow()
-            val updatedAcc = saveCookiesAndUpdateCacheLocked(currentAccount, freshCookies)
+            vulcanApiClient.cacheRefreshIfUnchanged(currentAccount, effectiveCookies, freshCookies)
+            val updatedAcc = saveCookiesLocked(currentAccount, vulcanApiClient.latestCookiesFor(currentAccount))
             return Result.success(updatedAcc)
         }
 
@@ -365,7 +366,7 @@ class CalendarRepositoryImpl @Inject constructor(
         // Poziom 2: WebView SSO na /dostep-do-dziennika/ (tylko gdy przekierowanie OIDC wymaga JS)
         val prefs = store.data.first()
         val savedUser = credential(prefs, Keys.EDU_LOGIN).orEmpty()
-        val savedCookies = effectiveCookies
+        val savedCookies = vulcanApiClient.latestCookiesFor(currentAccount)
         val preferredSymbol = currentAccount.symbol
         val preferredDomain = currentAccount.domain.ifBlank { "eduvulcan.pl" }
         val preferredPupil = currentAccount.pupilName
@@ -634,8 +635,9 @@ class CalendarRepositoryImpl @Inject constructor(
                 },
                 onFailure = { err ->
                     val ex = err as? Exception ?: IOException(err.message)
-                    lastError = ex
-                    eduVulcanError = ex
+                    // Nie zastępuj błędu odnowienia (np. 503) pierwotnym błędem 401.
+                    if (lastError == null) lastError = ex
+                    if (eduVulcanError == null) eduVulcanError = ex
                 }
             )
 

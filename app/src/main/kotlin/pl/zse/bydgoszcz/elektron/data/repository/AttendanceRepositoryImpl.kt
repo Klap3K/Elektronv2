@@ -63,7 +63,7 @@ class AttendanceRepositoryImpl @Inject constructor(
                 calendarRepository.updateEduVulcanCookies(rotatedBeforeRefresh)
             }
             if (res.isFailure && res.exceptionOrNull() is EduVulcanSessionExpiredException) {
-                val refreshed = calendarRepository.refreshEduVulcanSession(effectiveAccount.cookiesHeader)
+                val refreshed = calendarRepository.refreshEduVulcanSession(rotatedBeforeRefresh)
                 if (refreshed.isSuccess) {
                     effectiveAccount = refreshed.getOrThrow()
                     res = vulcanApiClient.fetchEduVulcanAttendance(effectiveAccount)
@@ -84,9 +84,9 @@ class AttendanceRepositoryImpl @Inject constructor(
                 val stats = res.getOrDefault(emptyList())
                 if (stats.isNotEmpty()) {
                     val saved = calendarRepository.withAccountLock {
-                        val stillConnected = runCatching { calendarRepository.vulcanAccount.first() }
-                            .getOrNull()?.isEduVulcan == true
-                        if (!stillConnected) return@withAccountLock false
+                        if (calendarRepository.vulcanAccount.first()?.sameDiaryAs(account) != true) {
+                            return@withAccountLock false
+                        }
                         dao.syncStats(stats.map { it.toEntity() })
                         true
                     }

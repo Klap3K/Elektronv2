@@ -12,6 +12,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
+import pl.zse.bydgoszcz.elektron.data.remote.http.OkHttpClientProvider.RetryCookies
 import pl.zse.bydgoszcz.elektron.domain.model.SchoolEvent
 import pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType
 import pl.zse.bydgoszcz.elektron.domain.model.StudentGrade
@@ -407,6 +408,14 @@ open class VulcanApiClient @Inject constructor(
         }
     }
 
+    internal fun cacheRefreshIfUnchanged(account: VulcanAccount, previous: String, fresh: String) {
+        if (fresh.isBlank()) return
+        val key = accountCookieKey(account)
+        latestCookiesByAccount.compute(key) { _, cached ->
+            if (cached == null || cached == previous) fresh else cached
+        }
+    }
+
     fun clearCachedCookies(account: VulcanAccount? = null) {
         if (account == null) {
             latestCookiesByAccount.clear()
@@ -460,8 +469,8 @@ open class VulcanApiClient @Inject constructor(
 
         val store = EduVulcanSessionCookieStore("", syncToWebViewCookieManager = true)
         if (liveCookies.isNotBlank()) store.mergeHeader(liveCookies, markChanged = false)
-        if (account.cookiesHeader.isNotBlank()) store.mergeHeader(account.cookiesHeader, markChanged = false)
-        if (cachedCookies.isNotBlank()) store.mergeHeader(cachedCookies, markChanged = false)
+        // Cache zawiera pełny zestaw. Domieszanie starszego zapisu przywraca usunięte ciasteczka.
+        store.mergeHeader(savedWithCached, markChanged = false)
         return store
     }
 
@@ -1025,7 +1034,6 @@ open class VulcanApiClient @Inject constructor(
                 if (!gradesRes.isSuccessful) {
                     throw IOException("Błąd pobierania ocen dla okresu $periodId (HTTP ${gradesRes.code})")
                 }
-                if (gradesBody.isBlank()) continue
                 if (isLoginRedirect(gradesRes.finalUrl, gradesBody) || gradesBody.startsWith("<")) {
                     throw EduVulcanSessionExpiredException("Sesja eduVULCAN wygasła podczas pobierania ocen.")
                 }
@@ -1059,13 +1067,14 @@ open class VulcanApiClient @Inject constructor(
     ): List<StudentGrade> {
         val trimmed = jsonStr.trim()
         val result = mutableListOf<StudentGrade>()
-        if (trimmed.isBlank()) return result
+        // Każdy okres musi być kompletny przed zastąpieniem ocen w bazie.
+        fun invalidGrades(): Nothing = throw IOException("Nieprawidłowa odpowiedź z ocenami eduVULCAN.")
 
         var srednieWlaczone = true
         val przedmiotyArr: JSONArray? = if (trimmed.startsWith("[")) {
             runCatching { JSONArray(trimmed) }.getOrNull()
         } else {
-            val root = runCatching { JSONObject(trimmed) }.getOrNull() ?: return emptyList()
+            val root = runCatching { JSONObject(trimmed) }.getOrNull() ?: invalidGrades()
             srednieWlaczone = root.optJSONObject("ustawienia")?.optBoolean("isSredniaAndPunkty", true)
                 ?: root.optJSONObject("Ustawienia")?.optBoolean("isSredniaAndPunkty", true)
                 ?: true
@@ -1081,7 +1090,7 @@ open class VulcanApiClient @Inject constructor(
                 ?: root.optJSONObject("Data")?.optJSONArray("oceny")
         }
 
-        if (przedmiotyArr == null) return emptyList()
+        if (przedmiotyArr == null) invalidGrades()
 
         for (s in 0 until przedmiotyArr.length()) {
             val pItem = przedmiotyArr.optJSONObject(s) ?: continue
@@ -1349,8 +1358,8 @@ open class VulcanApiClient @Inject constructor(
                 Result.failure(IOException(ERR_OIDC_WEBVIEW_NEEDED))
             } else {
                 Result.failure(
-                    lastExpired
-                        ?: lastTransientError
+                    lastTransientError
+                        ?: lastExpired
                         ?: EduVulcanSessionExpiredException("Sesja SSO eduVULCAN wymaga ponownego zalogowania.")
                 )
             }
@@ -1425,6 +1434,10 @@ open class VulcanApiClient @Inject constructor(
             val reqBuilder = Request.Builder()
                 .url(currentUrl)
                 .get()
+                .tag(RetryCookies::class.java, RetryCookies { request, headers ->
+                    cookieStore.absorbSetCookies(headers, request.url.toString())
+                    cookieStore.headerFor(request.url)
+                })
                 .header("Cookie", cookieStore.headerFor(currentUrl))
                 .header("User-Agent", EduVulcanWebAuthenticator.USER_AGENT)
                 .header("Accept", accept)
@@ -1438,6 +1451,12 @@ open class VulcanApiClient @Inject constructor(
             okHttp.newCall(reqBuilder.build()).execute().use { res ->
                 cookieStore.absorbSetCookies(res.headers("Set-Cookie"), currentUrl.toString())
                 val code = res.code
+                if (code == 429) {
+                    throw IOException("Serwer eduVULCAN chwilowo ograniczył liczbę zapytań (HTTP 429).")
+                }
+                if (code in 500..599) {
+                    throw IOException("Serwer eduVULCAN jest chwilowo niedostępny (HTTP $code).")
+                }
                 if (code == 401) {
                     throw EduVulcanSessionExpiredException("Sesja eduVULCAN wygasła (HTTP 401).")
                 }
@@ -1464,12 +1483,6 @@ open class VulcanApiClient @Inject constructor(
                 val body = res.body?.string().orEmpty()
                 if (isLoginRedirect(currentUrl.toString(), body)) {
                     throw EduVulcanSessionExpiredException("Sesja eduVULCAN wygasła – wymagane ponowne logowanie.")
-                }
-                if (code == 429) {
-                    throw IOException("Serwer eduVULCAN chwilowo ograniczył liczbę zapytań (HTTP 429).")
-                }
-                if (code in 500..599) {
-                    throw IOException("Serwer eduVULCAN jest chwilowo niedostępny (HTTP $code).")
                 }
                 return EduVulcanHttpResult(code = code, finalUrl = currentUrl.toString(), body = body)
             }
@@ -1505,6 +1518,14 @@ open class VulcanApiClient @Inject constructor(
         } catch (expired: EduVulcanSessionExpiredException) {
             if (accountKey != null) verifiedContextByAccount.remove(accountKey)
             throw expired
+        }
+        // Dziennik sygnalizuje brak sesji również przez 409 z komunikatem w JSON.
+        if (res.code == 409) {
+            val message = runCatching { JSONObject(res.body).optString("message") }.getOrNull()
+            if (message?.trim()?.trimEnd('.').equals("Brak uprawnień", ignoreCase = true)) {
+                if (accountKey != null) verifiedContextByAccount.remove(accountKey)
+                throw EduVulcanSessionExpiredException("Sesja eduVULCAN jest nieaktywna (HTTP 409).")
+            }
         }
         if (!res.isSuccessful) {
             throw IOException("Błąd sprawdzania kontekstu eduVULCAN (HTTP ${res.code}).")

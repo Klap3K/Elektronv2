@@ -22,6 +22,10 @@ data class VulcanAccount(
     val loginUsername: String = "",
     val profileUrl: String = ""
 ) {
+    fun sameDiaryAs(other: VulcanAccount): Boolean =
+        isEduVulcan == other.isEduVulcan && domain == other.domain && symbol == other.symbol &&
+            studentKey == other.studentKey && pupilId == other.pupilId
+
     val shortDisplay: String
         get() = "$pupilName ($schoolName)"
 

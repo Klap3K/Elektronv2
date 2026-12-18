@@ -35,6 +35,7 @@ import pl.zse.bydgoszcz.elektron.data.local.GradeDao
 import pl.zse.bydgoszcz.elektron.data.local.GradeEntity
 import pl.zse.bydgoszcz.elektron.data.local.SchoolEventDao
 import pl.zse.bydgoszcz.elektron.data.local.SchoolEventEntity
+import pl.zse.bydgoszcz.elektron.data.remote.vulcan.EduVulcanSessionExpiredException
 import pl.zse.bydgoszcz.elektron.data.remote.vulcan.EduVulcanWebAuthenticator
 import pl.zse.bydgoszcz.elektron.data.remote.vulcan.VulcanApiClient
 import pl.zse.bydgoszcz.elektron.domain.model.EduVulcanSession
@@ -258,6 +259,43 @@ class CalendarRepositoryImplSessionTest {
         val resilientAccount = repo.vulcanAccount.first()
         assertNotNull(resilientAccount)
         assertEquals("bydgoszcz", resilientAccount?.symbol)
+    }
+
+    @Test
+    fun keepAliveRotatingCookieOn401StillRenewsSessionAndRejectsLateWrite() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val http = OkHttpClient.Builder().addInterceptor(chattyDiaryInterceptor()).build()
+        val api = object : VulcanApiClient(http) {
+            override fun pingEduVulcanContext(account: VulcanAccount): Result<String> {
+                updateCachedCookies(account, "EfebSso=rejected")
+                return Result.failure(EduVulcanSessionExpiredException("HTTP 401"))
+            }
+
+            override fun tryRefreshViaSso(account: VulcanAccount) = Result.success("EfebSso=renewed")
+        }
+        val repo = newRepo(context, http, api)
+        repo.connectEduVulcan(session("EfebSso=old")).getOrThrow()
+        repo.keepAliveEduVulcanSession()
+        assertEquals("EfebSso=renewed", repo.vulcanAccount.first()?.cookiesHeader)
+        repo.updateEduVulcanCookies("EfebSso=rejected")
+        assertEquals("EfebSso=renewed", repo.vulcanAccount.first()?.cookiesHeader)
+    }
+
+    @Test
+    fun failedSsoPreservesNetworkErrorAfterUnauthorizedResponse() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(401).message("Unauthorized").body("".toResponseBody()).build()
+        }.build()
+        val api = object : VulcanApiClient(http) {
+            override fun tryRefreshViaSso(account: VulcanAccount): Result<String> =
+                Result.failure(IOException("HTTP 503"))
+        }
+        val repo = newRepo(context, http, api)
+        repo.connectEduVulcan(session("EfebSso=old")).getOrThrow()
+        assertEquals("HTTP 503", repo.lastSyncError.first())
+        assertEquals("HTTP 503", runCatching { repo.keepAliveEduVulcanSession() }.exceptionOrNull()?.message)
     }
 
     @Test

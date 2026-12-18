@@ -40,7 +40,7 @@ class GradeRepositoryImpl @Inject constructor(
         }
 
         if (res.isFailure && res.exceptionOrNull() is EduVulcanSessionExpiredException) {
-            val refreshed = calendarRepositoryProvider.get().refreshEduVulcanSession(effectiveAccount.cookiesHeader)
+            val refreshed = calendarRepositoryProvider.get().refreshEduVulcanSession(rotatedBeforeRefresh)
             if (refreshed.isSuccess) {
                 effectiveAccount = refreshed.getOrThrow()
                 res = vulcanApiClient.fetchEduVulcanGrades(effectiveAccount)
@@ -57,17 +57,15 @@ class GradeRepositoryImpl @Inject constructor(
             calendarRepositoryProvider.get().updateEduVulcanCookies(updatedCookies)
         }
 
-        res.map { remoteGrades ->
-            val calRepo = calendarRepositoryProvider.get()
-            val saved = calRepo.withAccountLock {
-                val stillConnected = runCatching { calRepo.vulcanAccount.first() }.getOrNull() != null
-                if (!stillConnected) return@withAccountLock false
-                dao.replaceRemoteKeepingManual(remoteGrades.map { it.toEntity() })
-                true
-            }
-            if (!saved) throw EduVulcanSessionExpiredException("Konto zostało wylogowane.")
-            remoteGrades.count { it.value.isNotBlank() }
+        val remoteGrades = res.getOrElse { return@withContext Result.failure(it) }
+        val calRepo = calendarRepositoryProvider.get()
+        val saved = calRepo.withAccountLock {
+            if (calRepo.vulcanAccount.first()?.sameDiaryAs(account) != true) return@withAccountLock false
+            dao.replaceRemoteKeepingManual(remoteGrades.map { it.toEntity() })
+            true
         }
+        if (!saved) return@withContext Result.failure(IllegalStateException("Zmieniono konto dziennika."))
+        Result.success(remoteGrades.count { it.value.isNotBlank() })
     }
 
     override suspend fun upsertGrade(grade: StudentGrade) = withContext(Dispatchers.IO) {

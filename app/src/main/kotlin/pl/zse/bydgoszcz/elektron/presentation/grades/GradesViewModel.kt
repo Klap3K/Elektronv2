@@ -135,7 +135,10 @@ class GradesViewModel @Inject constructor(
                 // Pełna synchronizacja w CalendarRepository odświeża zarówno sesję, oceny, jak i sprawdziany/prace klasowe/frekwencję
                 val fullSync = calendarRepository.sync()
                 val syncErrMsg = calendarRepository.lastSyncError.first()
-                if (fullSync.isSuccess && (syncErrMsg == null || !syncErrMsg.contains("sesja", ignoreCase = true))) {
+                if (fullSync.isSuccess && syncErrMsg != null) {
+                    _needsEduVulcanReauth.value = syncErrMsg.contains("sesja", ignoreCase = true)
+                    _statusMessage.value = syncErrMsg
+                } else if (fullSync.isSuccess) {
                     _needsEduVulcanReauth.value = false
                     val totalNow = gradeRepository.grades.first().count { g -> g.value.isNotBlank() }
                     _statusMessage.value = "Zaimportowano $totalNow ocen oraz zsynchronizowano sprawdziany z eduVULCAN."
@@ -178,7 +181,12 @@ class GradesViewModel @Inject constructor(
                 val res = calendarRepository.connectEduVulcan(session)
                 res.fold(
                     onSuccess = {
-                        _needsEduVulcanReauth.value = false
+                        val syncError = calendarRepository.lastSyncError.first()
+                        _needsEduVulcanReauth.value = syncError?.contains("sesja", ignoreCase = true) == true
+                        if (syncError != null) {
+                            _statusMessage.value = syncError
+                            return@fold
+                        }
                         val totalNow = gradeRepository.grades.first().count { it.value.isNotBlank() }
                         _statusMessage.value = "Połączono z eduVULCAN i zaimportowano oceny ($totalNow)."
                     },

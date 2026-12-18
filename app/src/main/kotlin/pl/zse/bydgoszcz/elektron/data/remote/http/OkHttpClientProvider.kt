@@ -5,6 +5,7 @@ import okhttp3.CacheControl
 import okhttp3.Call
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.Response
 import okhttp3.logging.HttpLoggingInterceptor
 import java.io.File
@@ -17,6 +18,10 @@ import java.util.concurrent.TimeUnit
  * dyskowy cache HTTP (zapytania warunkowe ETag/Last-Modified -> 304 zamiast pełnej strony).
  */
 object OkHttpClientProvider {
+
+    internal fun interface RetryCookies {
+        fun update(request: Request, setCookies: List<String>): String
+    }
 
     private const val CACHE_SIZE_BYTES = 10L * 1024 * 1024
 
@@ -76,7 +81,7 @@ object OkHttpClientProvider {
         override fun intercept(chain: Interceptor.Chain): Response {
             val original = chain.request()
             val req = original.newBuilder()
-                .header("User-Agent", userAgent)
+                .header("User-Agent", original.header("User-Agent") ?: userAgent)
                 // Domyślne Accept (strony szkoły) tylko gdy zapytanie nie ma własnego
                 // (np. API GitHuba przy sprawdzaniu aktualizacji).
                 .header("Accept", original.header("Accept")
@@ -97,18 +102,27 @@ object OkHttpClientProvider {
             // The pedestrian routing service allows at most one request per second.
             // Its caller handles throttling; do not bypass it with automatic retries.
             if (chain.request().url.host == "routing.openstreetmap.de") return chain.proceed(chain.request())
+            var request = chain.request()
             var attempt = 0
             var lastError: IOException? = null
             while (attempt < maxRetries) {
                 // Anulowane wywołanie (np. anulowany sync) nie powinno dalej ponawiać.
                 if (chain.call().isCanceled()) throw IOException("Canceled")
                 try {
-                    val response = chain.proceed(chain.request())
+                    val response = chain.proceed(request)
                     if ((response.code in 500..599 || response.code == 429) && attempt < maxRetries - 1) {
                         val retryAfterSeconds = if (response.code == 429) {
                             response.header("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(1L, 10L)
                         } else null
+                        // Ponowienie musi już używać ciasteczek z odpowiedzi odrzuconej przez interceptor.
+                        val setCookies = response.headers("Set-Cookie")
                         response.close()
+                        val cookies = request.tag(RetryCookies::class.java)
+                        if (cookies != null && setCookies.isNotEmpty()) {
+                            request = request.newBuilder()
+                                .header("Cookie", cookies.update(request, setCookies))
+                                .build()
+                        }
                         backoff(chain.call(), attempt, retryAfterSeconds)
                         attempt++
                         continue

@@ -30,7 +30,7 @@ class GradesViewModelTest {
 
     private val testDispatcher = StandardTestDispatcher()
 
-    private class FakeGradeRepository : GradeRepository {
+    internal class FakeGradeRepository : GradeRepository {
         val gradesFlow = MutableStateFlow<List<StudentGrade>>(emptyList())
         var syncResult: Result<Int> = Result.success(0)
 
@@ -42,7 +42,7 @@ class GradesViewModelTest {
         override suspend fun clearGrades() {}
     }
 
-    private class FakeCalendarRepo : CalendarRepository {
+    internal class FakeCalendarRepo : CalendarRepository {
         val accountFlow = MutableStateFlow<VulcanAccount?>(null)
         var syncResult: Result<Int> = Result.failure(EduVulcanSessionExpiredException("Brak sesji"))
         var connectResult: Result<VulcanAccount> = Result.success(createTestAccount())
@@ -139,6 +139,19 @@ class GradesViewModelTest {
         advanceUntilIdle()
 
         assertTrue(viewModel.needsEduVulcanReauth.value)
+    }
+
+    @Test
+    fun partialSyncShowsWarningWithoutRequestingLogin() = runTest(testDispatcher) {
+        val calendar = FakeCalendarRepo()
+        calendar.accountFlow.value = createTestAccount()
+        calendar.syncResult = Result.success(1)
+        calendar.lastSyncErrorFlow.value = "Częściowa synchronizacja z eduVULCAN."
+        val viewModel = GradesViewModel(FakeGradeRepository(), calendar)
+        viewModel.importFromEduVulcan()
+        advanceUntilIdle()
+        assertFalse(viewModel.needsEduVulcanReauth.value)
+        assertTrue(viewModel.statusMessage.value == calendar.lastSyncErrorFlow.value)
     }
 
     @Test

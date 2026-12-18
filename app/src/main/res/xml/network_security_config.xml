@@ -5,4 +5,14 @@
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false" />
+    <!-- Starsze magazyny Androida nie zawierają Certum Trusted Root CA.
+         Publiczny certyfikat z pakietu ca-certificates (Mozilla), ważny do 16.03.2043.
+         SHA-256 FE7696573855773E37A95E7AD4D9CC96C30157C15D31765BA9B15704E1AE78FD -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">eduvulcan.pl</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/certum_trusted_root_ca" />
+        </trust-anchors>
+    </domain-config>
 </network-security-config>

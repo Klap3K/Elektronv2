@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -33,6 +34,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -47,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +65,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import pl.zse.bydgoszcz.elektron.domain.model.GradeCalculator
 import pl.zse.bydgoszcz.elektron.domain.model.StudentGrade
 import pl.zse.bydgoszcz.elektron.domain.model.SubjectGradesSummary
@@ -87,9 +92,11 @@ fun GradesDialog(
 
     var showEduVulcanLogin by remember { mutableStateOf(false) }
     var showAddGradeDialog by remember { mutableStateOf(false) }
-    var expandedSubject by remember { mutableStateOf<String?>(null) }
 
     val activePeriod = selectedPeriod ?: summaries.firstOrNull()?.periodNumber ?: availablePeriods.lastOrNull() ?: 1
+
+    var expandedSubject by remember(activePeriod) { mutableStateOf<String?>(null) }
+    val subjects = summaries.map { it.subject }
 
     if (showEduVulcanLogin) {
         EduVulcanLoginDialog(
@@ -104,7 +111,7 @@ fun GradesDialog(
 
     if (showAddGradeDialog) {
         AddManualGradeDialog(
-            existingSubjects = summaries.map { it.subject },
+            existingSubjects = subjects,
             onDismiss = { showAddGradeDialog = false },
             onAdd = { subj, valStr, weight, cat, desc ->
                 viewModel.addManualGrade(subj, valStr, weight, cat, desc)
@@ -351,7 +358,27 @@ fun GradesDialog(
                         }
                     }
                 } else {
+                    val listState = rememberLazyListState()
+                    val scope = rememberCoroutineScope()
+                    SubjectPicker(subjects, onSelect = { subject ->
+                        expandedSubject = subject
+                        val index = subjects.indexOf(subject)
+                        scope.launch { listState.scrollToItem(index) }
+                    }) { open ->
+                        OutlinedButton(onClick = open, modifier = Modifier.fillMaxWidth()) {
+                            val selected = expandedSubject?.takeIf { it in subjects }
+                            Text(
+                                text = "Symulator • ${selected ?: "Wybierz przedmiot"}",
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Icon(Icons.Filled.ExpandMore, contentDescription = null)
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = 420.dp),
@@ -790,6 +817,58 @@ private fun GradeBadgeChip(grade: StudentGrade) {
 }
 
 @Composable
+internal fun GradeSubjectField(
+    subject: String,
+    existingSubjects: List<String>,
+    onSubjectChange: (String) -> Unit
+) {
+    OutlinedTextField(
+        value = subject,
+        onValueChange = onSubjectChange,
+        label = { Text("Przedmiot") },
+        placeholder = { Text("np. Matematyka") },
+        trailingIcon = {
+            if (existingSubjects.isNotEmpty()) {
+                SubjectPicker(existingSubjects, onSelect = onSubjectChange) { open ->
+                    IconButton(onClick = open) {
+                        Icon(Icons.Filled.ExpandMore, contentDescription = "Wybierz przedmiot")
+                    }
+                }
+            }
+        },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun SubjectPicker(
+    subjects: List<String>,
+    onSelect: (String) -> Unit,
+    anchor: @Composable (open: () -> Unit) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        anchor { expanded = true }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.heightIn(max = 320.dp)
+        ) {
+            subjects.forEach { subject ->
+                DropdownMenuItem(
+                    text = { Text(subject) },
+                    onClick = {
+                        expanded = false
+                        onSelect(subject)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun AddManualGradeDialog(
     existingSubjects: List<String>,
     onDismiss: () -> Unit,
@@ -806,14 +885,7 @@ private fun AddManualGradeDialog(
         title = { Text("Dodaj ocenę / symuluj średnią") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = subject,
-                    onValueChange = { subject = it },
-                    label = { Text("Przedmiot") },
-                    placeholder = { Text("np. Matematyka") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                GradeSubjectField(subject, existingSubjects) { subject = it }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = gradeValue,

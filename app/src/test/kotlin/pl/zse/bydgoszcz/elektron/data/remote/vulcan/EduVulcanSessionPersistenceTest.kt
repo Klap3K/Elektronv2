@@ -15,6 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import pl.zse.bydgoszcz.elektron.data.remote.http.OkHttpClientProvider
 import pl.zse.bydgoszcz.elektron.domain.model.VulcanAccount
 import java.io.IOException
 
@@ -171,13 +172,69 @@ class EduVulcanSessionPersistenceTest {
     }
 
     @Test
+    fun productionClientPreservesWebViewAgentAndRotatesCookiesBeforeRetry() {
+        val dir = java.nio.file.Files.createTempDirectory("vulcan-http").toFile()
+        val base = OkHttpClientProvider.create(false, "test", dir)
+        var calls = 0
+        val client = base.newBuilder().addInterceptor { chain ->
+            val request = chain.request()
+            assertEquals(EduVulcanWebAuthenticator.USER_AGENT, request.header("User-Agent"))
+            val response = Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+            if (++calls == 1) {
+                response.code(503).message("Unavailable").addHeader("Set-Cookie", "EfebSso=new; Path=/")
+                    .body("".toResponseBody()).build()
+            } else {
+                assertTrue(request.header("Cookie").orEmpty().contains("EfebSso=new"))
+                response.code(200).message("OK").body("""{"uczniowie":[]}""".toResponseBody()).build()
+            }
+        }.build()
+        try {
+            val result = VulcanApiClient(client).pingEduVulcanContext(testAccount())
+            assertTrue(result.getOrThrow().contains("EfebSso=new"))
+            assertEquals(2, calls)
+        } finally {
+            base.cache?.close()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun onlyUnauthenticatedContextConflictTriggersRefresh() {
+        fun conflict(message: String): Throwable? {
+            val http = OkHttpClient.Builder().addInterceptor { chain ->
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                    .code(409).message("Conflict").body("""{"message":"$message"}""".toResponseBody()).build()
+            }.build()
+            return VulcanApiClient(http).pingEduVulcanContext(testAccount()).exceptionOrNull()
+        }
+        assertTrue(conflict("Brak uprawnień.") is EduVulcanSessionExpiredException)
+        val other = conflict("Konflikt danych")
+        assertTrue(other is IOException && other !is EduVulcanSessionExpiredException)
+    }
+
+    @Test
+    fun cachedSnapshotDoesNotRestoreDeletedCookiesFromOlderAccount() {
+        val account = testAccount("@scope=uczen.eduvulcan.pl|/|1||1; stale=old")
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val cookies = chain.request().header("Cookie").orEmpty()
+            assertFalse(cookies.contains("stale="))
+            assertTrue(cookies.contains("fresh=new"))
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").body("""{"uczniowie":[]}""".toResponseBody()).build()
+        }.build()
+        val api = VulcanApiClient(client)
+        api.updateCachedCookies(account, "@scope=uczen.eduvulcan.pl|/|1||2; fresh=new")
+        api.pingEduVulcanContext(account).getOrThrow()
+    }
+
+    @Test
     fun `transient 503 server error does not falsely report EduVulcanSessionExpiredException`() {
         val client = OkHttpClient.Builder()
             .addInterceptor(Interceptor { chain ->
                 val req = chain.request()
                 Response.Builder()
                     .request(req).protocol(Protocol.HTTP_1_1).code(503).message("Service Unavailable")
-                    .body("<html><body>Serwer chwilowo niedostępny</body></html>".toResponseBody("text/html".toMediaType()))
+                    .body("<html><body>Serwer chwilowo niedostępny <input name=\"Password\"></body></html>".toResponseBody("text/html".toMediaType()))
                     .build()
             })
             .build()

@@ -5,7 +5,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -87,6 +86,7 @@ import pl.zse.bydgoszcz.elektron.presentation.calendar.EduVulcanLoginDialog
 import pl.zse.bydgoszcz.elektron.presentation.common.NumberFormatting
 import pl.zse.bydgoszcz.elektron.presentation.common.theme.LocalSwissColors
 import pl.zse.bydgoszcz.elektron.presentation.common.theme.SwissType
+import pl.zse.bydgoszcz.elektron.presentation.grades.GradeSubjectField
 import pl.zse.bydgoszcz.elektron.presentation.grades.GradesViewModel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -1359,35 +1359,7 @@ private fun SwissAddGradeDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = subject,
-                    onValueChange = { subject = it },
-                    label = { Text("Przedmiot") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (existingSubjects.isNotEmpty() && initialSubject.isBlank()) {
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        existingSubjects.take(8).forEach { s ->
-                            Surface(
-                                onClick = { subject = s },
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (subject == s) swiss.heroBg else swiss.bgSurfaceElevated,
-                                border = BorderStroke(1.dp, swiss.borderSubtle)
-                            ) {
-                                Text(
-                                    text = s,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (subject == s) swiss.inkOnLight else swiss.inkSecondary,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                                )
-                            }
-                        }
-                    }
-                }
+                GradeSubjectField(subject, existingSubjects) { subject = it }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = value,
