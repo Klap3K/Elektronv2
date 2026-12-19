@@ -1068,8 +1068,6 @@ open class VulcanApiClient @Inject constructor(
 
             val proposed = pItem.optString("proponowanaOcenaOkresowa")
                 .ifBlank { pItem.optString("ProponowanaOcenaOkresowa") }
-                .ifBlank { pItem.optString("proponowanaOcenaRoczna") }
-                .ifBlank { pItem.optString("ProponowanaOcenaRoczna") }
                 .ifBlank { pItem.optString("ocenaProponowana") }
                 .ifBlank { pItem.optString("OcenaProponowana") }
                 .trim()
@@ -1077,10 +1075,18 @@ open class VulcanApiClient @Inject constructor(
 
             val finalG = pItem.optString("ocenaOkresowa")
                 .ifBlank { pItem.optString("OcenaOkresowa") }
-                .ifBlank { pItem.optString("ocenaRoczna") }
-                .ifBlank { pItem.optString("OcenaRoczna") }
                 .ifBlank { pItem.optString("ocenaKoncowa") }
                 .ifBlank { pItem.optString("OcenaKoncowa") }
+                .trim()
+                .takeIf { it.isNotBlank() && it != "null" }
+
+            val annualProposed = pItem.optString("proponowanaOcenaRoczna")
+                .ifBlank { pItem.optString("ProponowanaOcenaRoczna") }
+                .trim()
+                .takeIf { it.isNotBlank() && it != "null" }
+
+            val annualFinal = pItem.optString("ocenaRoczna")
+                .ifBlank { pItem.optString("OcenaRoczna") }
                 .trim()
                 .takeIf { it.isNotBlank() && it != "null" }
 
@@ -1151,6 +1157,8 @@ open class VulcanApiClient @Inject constructor(
                                     apiSubjectAverage = apiAvg,
                                     proposedGrade = proposed,
                                     finalGrade = finalG,
+                                    annualProposedGrade = annualProposed,
+                                    annualFinalGrade = annualFinal,
                                     updatedAtEpochSeconds = nowSeconds
                                 )
                             )
@@ -1189,6 +1197,8 @@ open class VulcanApiClient @Inject constructor(
                             apiSubjectAverage = apiAvg,
                             proposedGrade = proposed,
                             finalGrade = finalG,
+                            annualProposedGrade = annualProposed,
+                            annualFinalGrade = annualFinal,
                             updatedAtEpochSeconds = nowSeconds
                         )
                     )
@@ -1196,8 +1206,8 @@ open class VulcanApiClient @Inject constructor(
                 }
             }
 
-            // Jeśli przedmiot ma ocenę proponowaną/roczną lub średnią, ale brak ocen cząstkowych
-            if (addedForSubject == 0 && (proposed != null || finalG != null || apiAvg != null)) {
+            // Jeśli przedmiot ma ocenę proponowaną/okresową/roczną lub średnią, ale brak ocen cząstkowych
+            if (addedForSubject == 0 && (proposed != null || finalG != null || annualProposed != null || annualFinal != null || apiAvg != null)) {
                 result.add(
                     StudentGrade(
                         id = "ev_${periodId}_${subjectName}_summary",
@@ -1214,6 +1224,8 @@ open class VulcanApiClient @Inject constructor(
                         apiSubjectAverage = apiAvg,
                         proposedGrade = proposed,
                         finalGrade = finalG,
+                        annualProposedGrade = annualProposed,
+                        annualFinalGrade = annualFinal,
                         updatedAtEpochSeconds = nowSeconds
                     )
                 )

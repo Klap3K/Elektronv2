@@ -96,6 +96,8 @@ internal fun GradeEntity.toDomain(): StudentGrade = StudentGrade(
     apiSubjectAverage = apiSubjectAverage,
     proposedGrade = proposedGrade,
     finalGrade = finalGrade,
+    annualProposedGrade = annualProposedGrade,
+    annualFinalGrade = annualFinalGrade,
     updatedAtEpochSeconds = updatedAtEpochSeconds
 )
 
@@ -114,5 +116,7 @@ internal fun StudentGrade.toEntity(): GradeEntity = GradeEntity(
     apiSubjectAverage = apiSubjectAverage,
     proposedGrade = proposedGrade,
     finalGrade = finalGrade,
+    annualProposedGrade = annualProposedGrade,
+    annualFinalGrade = annualFinalGrade,
     updatedAtEpochSeconds = updatedAtEpochSeconds
 )

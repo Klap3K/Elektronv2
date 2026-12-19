@@ -213,6 +213,38 @@ class EduVulcanGradesParsingTest {
     }
 
     @Test
+    fun parseSubjectSeparatesSemesterAndAnnualClassificationGrades() {
+        val json = """
+            {
+                "ocenyPrzedmioty": [
+                    {
+                        "przedmiotNazwa": "Matematyka",
+                        "proponowanaOcenaOkresowa": "4+",
+                        "ocenaOkresowa": "5",
+                        "proponowanaOcenaRoczna": "4",
+                        "ocenaRoczna": "5"
+                    }
+                ]
+            }
+        """.trimIndent()
+
+        val grades = client.parseEduVulcanGradesJson(
+            jsonStr = json,
+            periodId = "p2",
+            periodNumber = 2,
+            isActivePeriod = true,
+            nowSeconds = 1700000000L
+        )
+
+        assertEquals(1, grades.size)
+        val g = grades[0]
+        assertEquals("4+", g.proposedGrade)
+        assertEquals("5", g.finalGrade)
+        assertEquals("4", g.annualProposedGrade)
+        assertEquals("5", g.annualFinalGrade)
+    }
+
+    @Test
     fun parseContextJsonSupportsVariedIdDziennikKeys() {
         val contextJson = """
             {

@@ -66,8 +66,10 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import pl.zse.bydgoszcz.elektron.domain.model.ClassificationAverages
 import pl.zse.bydgoszcz.elektron.domain.model.GradeCalculator
 import pl.zse.bydgoszcz.elektron.domain.model.StudentGrade
+import pl.zse.bydgoszcz.elektron.domain.model.SubjectClassificationSummary
 import pl.zse.bydgoszcz.elektron.domain.model.SubjectGradesSummary
 import pl.zse.bydgoszcz.elektron.domain.model.VirtualGrade
 import pl.zse.bydgoszcz.elektron.presentation.calendar.EduVulcanLoginDialog
@@ -91,10 +93,13 @@ fun GradesDialog(
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val vulcanAccount by viewModel.vulcanAccount.collectAsStateWithLifecycle()
     val needsEduVulcanReauth by viewModel.needsEduVulcanReauth.collectAsStateWithLifecycle()
+    val classificationSummaries by viewModel.classificationSummaries.collectAsStateWithLifecycle()
+    val classificationAverages by viewModel.classificationAverages.collectAsStateWithLifecycle()
     val reauthAccount = vulcanAccount?.takeIf { it.isEduVulcan && needsEduVulcanReauth }
 
     var showEduVulcanLogin by remember { mutableStateOf(false) }
     var showAddGradeDialog by remember { mutableStateOf(false) }
+    var showClassification by remember { mutableStateOf(false) }
 
     val activePeriod = selectedPeriod ?: summaries.firstOrNull()?.periodNumber ?: availablePeriods.lastOrNull() ?: 1
 
@@ -185,9 +190,33 @@ fun GradesDialog(
                     }
                 }
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
 
-                // Karta średniej ogólnej + przyciski importu z eduVULCAN
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = !showClassification,
+                        onClick = { showClassification = false },
+                        label = { Text("Cząstkowe") }
+                    )
+                    FilterChip(
+                        selected = showClassification,
+                        onClick = { showClassification = true },
+                        label = { Text("Roczne i semestralne") }
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                if (showClassification) {
+                    ClassificationDialogContent(
+                        summaries = classificationSummaries,
+                        averages = classificationAverages
+                    )
+                } else {
+                    // Karta średniej ogólnej + przyciski importu z eduVULCAN
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
@@ -407,6 +436,148 @@ fun GradesDialog(
                         }
                     }
                 }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClassificationDialogContent(
+    summaries: List<SubjectClassificationSummary>,
+    averages: ClassificationAverages
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "Średnia roczna",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = averages.annualFinalAverage?.let { NumberFormatting.format("%.2f", it) } ?: "—",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "Proponowana roczna",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = averages.annualProposedAverage?.let { NumberFormatting.format("%.2f", it) } ?: "—",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
+            if (averages.periodAverages.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                averages.periodAverages.forEach { pAvg ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Semestr ${pAvg.periodNumber}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Prop: ${pAvg.proposedAverage?.let { NumberFormatting.format("%.2f", it) } ?: "—"}  •  Sem: ${pAvg.finalAverage?.let { NumberFormatting.format("%.2f", it) } ?: "—"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    Spacer(Modifier.height(12.dp))
+
+    if (summaries.isEmpty()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 32.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "Brak ocen semestralnych i rocznych",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    } else {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 420.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(summaries, key = { "dlg_cls_${it.subject}" }) { item ->
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = item.subject,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        item.periodGrades.forEach { pg ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Semestr ${pg.periodNumber}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "Prop: ${pg.proposedGrade ?: "—"}  •  Sem: ${pg.finalGrade ?: "—"}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Roczna",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Prop: ${item.annualProposedGrade ?: "—"}  •  Roczna: ${item.annualFinalGrade ?: "—"}",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -450,7 +621,9 @@ private fun SubjectGradesRow(
                     )
                     val metaParts = buildList {
                         summary.proposedGrade?.let { add("Proponowana: $it") }
-                        summary.finalGrade?.let { add("Końcowa: $it") }
+                        summary.finalGrade?.let { add("Semestralna: $it") }
+                        summary.annualProposedGrade?.let { add("Prop. roczna: $it") }
+                        summary.annualFinalGrade?.let { add("Roczna: $it") }
                     }
                     if (metaParts.isNotEmpty()) {
                         Text(

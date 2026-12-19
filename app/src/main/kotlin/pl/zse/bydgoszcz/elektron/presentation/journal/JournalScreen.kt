@@ -70,12 +70,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import pl.zse.bydgoszcz.elektron.domain.model.ClassificationAverages
 import pl.zse.bydgoszcz.elektron.domain.model.GradeCalculator
 import pl.zse.bydgoszcz.elektron.domain.model.OverallAttendance
 import pl.zse.bydgoszcz.elektron.domain.model.SchoolEvent
 import pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType
 import pl.zse.bydgoszcz.elektron.domain.model.StudentGrade
 import pl.zse.bydgoszcz.elektron.domain.model.SubjectAttendance
+import pl.zse.bydgoszcz.elektron.domain.model.SubjectClassificationSummary
 import pl.zse.bydgoszcz.elektron.domain.model.SubjectGradesSummary
 import pl.zse.bydgoszcz.elektron.domain.model.VirtualGrade
 import pl.zse.bydgoszcz.elektron.domain.model.VulcanAccount
@@ -101,6 +103,11 @@ enum class JournalTab(val label: String) {
     ATTENDANCE("Frekwencja"),
     EXAMS("Sprawdziany"),
     MESSAGES("Wiadomości")
+}
+
+private enum class GradesViewMode(val label: String) {
+    PARTIAL("Cząstkowe"),
+    CLASSIFICATION("Roczne i semestralne")
 }
 
 @Composable
@@ -316,7 +323,10 @@ private fun GradesTabContent(
     val availablePeriods by viewModel.availablePeriods.collectAsStateWithLifecycle()
     val selectedPeriod by viewModel.selectedPeriod.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
+    val classificationSummaries by viewModel.classificationSummaries.collectAsStateWithLifecycle()
+    val classificationAverages by viewModel.classificationAverages.collectAsStateWithLifecycle()
 
+    var viewMode by rememberSaveable { mutableStateOf(GradesViewMode.PARTIAL) }
     var expandedSubject by remember { mutableStateOf<String?>(null) }
     var addDialogMode by remember { mutableStateOf<AddGradeMode?>(null) }
     var prefillSubject by remember { mutableStateOf("") }
@@ -345,7 +355,62 @@ private fun GradesTabContent(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Summary Hero Card
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(swiss.bgSurface)
+                    .border(1.dp, swiss.borderSubtle, RoundedCornerShape(12.dp))
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                GradesViewMode.entries.forEach { mode ->
+                    val selected = mode == viewMode
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(if (selected) swiss.bgSurfaceElevated else Color.Transparent)
+                            .clickable { viewMode = mode }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = mode.label,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (selected) swiss.inkPrimary else swiss.inkSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
+        if (viewMode == GradesViewMode.CLASSIFICATION) {
+            item {
+                SwissClassificationHeroCard(averages = classificationAverages)
+            }
+            if (classificationSummaries.isEmpty()) {
+                item {
+                    SwissEmptyJournalState(
+                        title = "Brak ocen klasyfikacyjnych",
+                        subtitle = if (onRequestLogin == null) "Zsynchronizuj dziennik, aby pobrać oceny semestralne, roczne i proponowane."
+                        else "Połącz konto eduVULCAN, aby pobrać oceny semestralne, roczne i proponowane.",
+                        ctaLabel = "Połącz eduVULCAN",
+                        onCtaClick = onRequestLogin
+                    )
+                }
+            } else {
+                items(classificationSummaries, key = { "cls_${it.subject}" }) { item ->
+                    SwissClassificationSubjectCard(summary = item)
+                }
+            }
+        } else {
+            // Summary Hero Card
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -513,6 +578,216 @@ private fun GradesTabContent(
                 )
             }
         }
+        }
+    }
+}
+
+@Composable
+private fun SwissClassificationHeroCard(averages: ClassificationAverages) {
+    val swiss = LocalSwissColors.current
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = swiss.bgSurface,
+        border = BorderStroke(1.dp, swiss.borderSubtle)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("ŚREDNIA ROCZNA", style = SwissType.kicker, color = swiss.inkMuted)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = averages.annualFinalAverage?.let { NumberFormatting.format("%.2f", it) } ?: "—",
+                        style = SwissType.bentoStat,
+                        color = swiss.inkPrimary
+                    )
+                    val annualCountNote = if (averages.annualFinalCount > 0) {
+                        "z ${averages.annualFinalCount}/${averages.totalCountableSubjects} ocen rocznych"
+                    } else {
+                        "brak ocen rocznych"
+                    }
+                    Text(annualCountNote, style = MaterialTheme.typography.bodySmall, color = swiss.inkSecondary)
+                }
+
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("PROPONOWANA ROCZNA", style = SwissType.kicker, color = swiss.inkMuted)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = averages.annualProposedAverage?.let { NumberFormatting.format("%.2f", it) } ?: "—",
+                        style = SwissType.monoNumber.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),
+                        color = swiss.inkPrimary
+                    )
+                    if (averages.annualProposedCount > 0) {
+                        Text(
+                            text = "z ${averages.annualProposedCount}/${averages.totalCountableSubjects} przedm.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = swiss.inkSecondary
+                        )
+                    }
+                }
+            }
+
+            if (averages.periodAverages.isNotEmpty()) {
+                HorizontalDivider(color = swiss.borderSubtle)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("ŚREDNIE SEMESTRALNE", style = SwissType.kicker, color = swiss.inkMuted)
+                    averages.periodAverages.forEach { pAvg ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Semestr ${pAvg.periodNumber}",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = swiss.inkPrimary
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "Prop: ${pAvg.proposedAverage?.let { NumberFormatting.format("%.2f", it) } ?: "—"}",
+                                    style = SwissType.monoBadge,
+                                    color = swiss.inkSecondary
+                                )
+                                Text(
+                                    text = "Sem: ${pAvg.finalAverage?.let { NumberFormatting.format("%.2f", it) } ?: "—"}",
+                                    style = SwissType.monoBadge.copy(fontWeight = FontWeight.Bold),
+                                    color = swiss.inkPrimary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwissClassificationSubjectCard(summary: SubjectClassificationSummary) {
+    val swiss = LocalSwissColors.current
+    val isConduct = summary.subject.equals("Zachowanie", ignoreCase = true)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = swiss.bgSurface,
+        border = BorderStroke(1.dp, swiss.borderSubtle)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = summary.subject,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = swiss.inkPrimary,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (isConduct) {
+                    Text(
+                        text = "poza średnią",
+                        style = SwissType.monoBadge,
+                        color = swiss.inkMuted
+                    )
+                }
+            }
+
+            summary.periodGrades.forEach { pg ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Semestr ${pg.periodNumber}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = swiss.inkSecondary
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ClassificationGradePill(label = "Prop.", value = pg.proposedGrade)
+                        ClassificationGradePill(label = "Sem.", value = pg.finalGrade, emphasized = true)
+                    }
+                }
+            }
+
+            HorizontalDivider(color = swiss.borderSubtle.copy(alpha = 0.6f))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Roczna",
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = swiss.inkPrimary
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ClassificationGradePill(label = "Prop.", value = summary.annualProposedGrade)
+                    ClassificationGradePill(label = "Roczna", value = summary.annualFinalGrade, emphasized = true)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClassificationGradePill(
+    label: String,
+    value: String?,
+    emphasized: Boolean = false
+) {
+    val swiss = LocalSwissColors.current
+    val clean = value?.takeIf { it.isNotBlank() }
+    val num = GradeCalculator.parseNumericGrade(clean)
+    val bg = when {
+        clean == null -> swiss.bgSurfaceElevated
+        num != null && num >= 4.75 -> swiss.safe.copy(alpha = 0.14f)
+        num != null && num < 2.0 -> swiss.signalTint
+        else -> swiss.bgSurfaceElevated
+    }
+    val border = when {
+        clean == null -> swiss.borderSubtle
+        num != null && num >= 4.75 -> swiss.safe.copy(alpha = 0.40f)
+        num != null && num < 2.0 -> swiss.signalBorder
+        else -> swiss.borderSubtle
+    }
+    val textColor = when {
+        clean == null -> swiss.inkMuted
+        num != null && num >= 4.75 -> swiss.safe
+        num != null && num < 2.0 -> swiss.signal
+        else -> swiss.inkPrimary
+    }
+
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = bg,
+        border = BorderStroke(1.dp, border)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = SwissType.monoBadge,
+                color = swiss.inkMuted
+            )
+            Text(
+                text = clean ?: "—",
+                style = SwissType.monoBadge.copy(
+                    fontWeight = if (emphasized || clean != null) FontWeight.Bold else FontWeight.Normal
+                ),
+                color = textColor
+            )
+        }
     }
 }
 
@@ -557,7 +832,9 @@ private fun SwissSubjectGradesCard(
                     val meta = buildString {
                         append("${summary.grades.size} ocen")
                         summary.proposedGrade?.takeIf { it.isNotBlank() }?.let { append(" · prop. $it") }
-                        summary.finalGrade?.takeIf { it.isNotBlank() }?.let { append(" · końc. $it") }
+                        summary.finalGrade?.takeIf { it.isNotBlank() }?.let { append(" · sem. $it") }
+                        summary.annualProposedGrade?.takeIf { it.isNotBlank() }?.let { append(" · prop. roczna $it") }
+                        summary.annualFinalGrade?.takeIf { it.isNotBlank() }?.let { append(" · roczna $it") }
                     }
                     Text(
                         text = meta,

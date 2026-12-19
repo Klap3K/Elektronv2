@@ -20,6 +20,8 @@ data class StudentGrade(
     val apiSubjectAverage: Double? = null,
     val proposedGrade: String? = null,
     val finalGrade: String? = null,
+    val annualProposedGrade: String? = null,
+    val annualFinalGrade: String? = null,
     val updatedAtEpochSeconds: Long = 0L
 ) {
     /** Wartość liczbowa w skali 1.0–6.0 (lub null dla np/nb/+/procentów). */
@@ -53,7 +55,55 @@ data class SubjectGradesSummary(
     val grades: List<StudentGrade>,
     val average: Double?,
     val proposedGrade: String?,
+    val finalGrade: String?,
+    val annualProposedGrade: String? = null,
+    val annualFinalGrade: String? = null
+)
+
+/**
+ * Oceny klasyfikacyjne przedmiotu w jednym okresie (semestrze).
+ */
+data class PeriodClassificationGrades(
+    val periodNumber: Int,
+    val proposedGrade: String?,
     val finalGrade: String?
+)
+
+/**
+ * Zestawienie ocen semestralnych i rocznych (wraz z proponowanymi) dla jednego przedmiotu.
+ */
+data class SubjectClassificationSummary(
+    val subject: String,
+    val periodGrades: List<PeriodClassificationGrades>,
+    val annualProposedGrade: String?,
+    val annualFinalGrade: String?
+) {
+    fun forPeriod(periodNumber: Int): PeriodClassificationGrades? =
+        periodGrades.firstOrNull { it.periodNumber == periodNumber }
+}
+
+/**
+ * Wyliczone średnie arytmetyczne dla jednego okresu (semestru).
+ */
+data class PeriodClassificationAverage(
+    val periodNumber: Int,
+    val proposedAverage: Double?,
+    val proposedCount: Int,
+    val finalAverage: Double?,
+    val finalCount: Int
+)
+
+/**
+ * Zbiorcze średnie klasyfikacyjne (semestralne i roczne, z proponowanych i końcowych),
+ * wyliczane z ocen liczbowych (bez Zachowania).
+ */
+data class ClassificationAverages(
+    val periodAverages: List<PeriodClassificationAverage>,
+    val annualProposedAverage: Double?,
+    val annualProposedCount: Int,
+    val annualFinalAverage: Double?,
+    val annualFinalCount: Int,
+    val totalCountableSubjects: Int
 )
 
 object GradeCalculator {
@@ -132,6 +182,8 @@ object GradeCalculator {
                 val apiAvg = items.firstNotNullOfOrNull { it.apiSubjectAverage?.takeIf { avg -> avg > 0.0 } }
                 val proposed = items.firstNotNullOfOrNull { it.proposedGrade?.takeIf { p -> p.isNotBlank() } }
                 val finalG = items.firstNotNullOfOrNull { it.finalGrade?.takeIf { f -> f.isNotBlank() } }
+                val annualProposed = items.firstNotNullOfOrNull { it.annualProposedGrade?.takeIf { p -> p.isNotBlank() } }
+                val annualFinal = items.firstNotNullOfOrNull { it.annualFinalGrade?.takeIf { f -> f.isNotBlank() } }
 
                 val calculatedAvg = apiAvg ?: run {
                     var weightedSum = 0.0
@@ -156,7 +208,9 @@ object GradeCalculator {
                     grades = visibleGrades,
                     average = calculatedAvg,
                     proposedGrade = proposed,
-                    finalGrade = finalG
+                    finalGrade = finalG,
+                    annualProposedGrade = annualProposed,
+                    annualFinalGrade = annualFinal
                 )
             }
             .sortedBy { it.subject.lowercase() }
@@ -175,6 +229,85 @@ object GradeCalculator {
             }
         if (valid.isEmpty()) return null
         return ((valid.average()) * 100.0).roundToInt() / 100.0
+    }
+
+    /**
+     * Buduje zestawienie ocen semestralnych (per okres) i rocznych (wraz z proponowanymi)
+     * dla wszystkich przedmiotów.
+     */
+    fun summarizeClassification(allGrades: List<StudentGrade>): List<SubjectClassificationSummary> {
+        if (allGrades.isEmpty()) return emptyList()
+        val periods = allGrades.map { it.periodNumber }.distinct().sorted()
+        return allGrades
+            .filter { it.subject.isNotBlank() }
+            .groupBy { it.subject }
+            .map { (subject, items) ->
+                val byPeriod = items.groupBy { it.periodNumber }
+                val periodGrades = periods.map { period ->
+                    val periodItems = byPeriod[period].orEmpty()
+                    PeriodClassificationGrades(
+                        periodNumber = period,
+                        proposedGrade = periodItems.firstNotNullOfOrNull { it.proposedGrade?.takeIf { p -> p.isNotBlank() } },
+                        finalGrade = periodItems.firstNotNullOfOrNull { it.finalGrade?.takeIf { f -> f.isNotBlank() } }
+                    )
+                }
+                val sortedDesc = items.sortedByDescending { it.periodNumber }
+                val annualProposed = sortedDesc.firstNotNullOfOrNull { it.annualProposedGrade?.takeIf { p -> p.isNotBlank() } }
+                val annualFinal = sortedDesc.firstNotNullOfOrNull { it.annualFinalGrade?.takeIf { f -> f.isNotBlank() } }
+
+                SubjectClassificationSummary(
+                    subject = subject,
+                    periodGrades = periodGrades,
+                    annualProposedGrade = annualProposed,
+                    annualFinalGrade = annualFinal
+                )
+            }
+            .sortedWith(
+                compareBy<SubjectClassificationSummary> { it.subject.equals("Zachowanie", ignoreCase = true) }
+                    .thenBy { it.subject.lowercase() }
+            )
+    }
+
+    /**
+     * Wylicza średnie arytmetyczne z ocen semestralnych i rocznych (oraz proponowanych),
+     * z pominięciem Zachowania oraz ocen nieklasyfikowanych/opisowych (np. "zw", "nk").
+     */
+    fun calculateClassificationAverages(
+        summaries: List<SubjectClassificationSummary>
+    ): ClassificationAverages {
+        val countable = summaries.filter { !it.subject.equals("Zachowanie", ignoreCase = true) }
+        val periods = summaries.flatMap { s -> s.periodGrades.map { it.periodNumber } }.distinct().sorted()
+
+        val periodAverages = periods.map { period ->
+            val proposed = averageOfGrades(countable.map { it.forPeriod(period)?.proposedGrade })
+            val finalG = averageOfGrades(countable.map { it.forPeriod(period)?.finalGrade })
+            PeriodClassificationAverage(
+                periodNumber = period,
+                proposedAverage = proposed.first,
+                proposedCount = proposed.second,
+                finalAverage = finalG.first,
+                finalCount = finalG.second
+            )
+        }
+
+        val annualProposed = averageOfGrades(countable.map { it.annualProposedGrade })
+        val annualFinal = averageOfGrades(countable.map { it.annualFinalGrade })
+
+        return ClassificationAverages(
+            periodAverages = periodAverages,
+            annualProposedAverage = annualProposed.first,
+            annualProposedCount = annualProposed.second,
+            annualFinalAverage = annualFinal.first,
+            annualFinalCount = annualFinal.second,
+            totalCountableSubjects = countable.size
+        )
+    }
+
+    private fun averageOfGrades(rawGrades: List<String?>): Pair<Double?, Int> {
+        val numeric = rawGrades.mapNotNull(::parseNumericGrade)
+        if (numeric.isEmpty()) return null to 0
+        val avg = ((numeric.average()) * 100.0).roundToInt() / 100.0
+        return avg to numeric.size
     }
 
     /**

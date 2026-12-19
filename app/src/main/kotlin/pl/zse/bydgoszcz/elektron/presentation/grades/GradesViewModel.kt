@@ -13,9 +13,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import pl.zse.bydgoszcz.elektron.data.remote.vulcan.EduVulcanSessionExpiredException
+import pl.zse.bydgoszcz.elektron.domain.model.ClassificationAverages
 import pl.zse.bydgoszcz.elektron.domain.model.EduVulcanSession
 import pl.zse.bydgoszcz.elektron.domain.model.GradeCalculator
 import pl.zse.bydgoszcz.elektron.domain.model.StudentGrade
+import pl.zse.bydgoszcz.elektron.domain.model.SubjectClassificationSummary
 import pl.zse.bydgoszcz.elektron.domain.model.SubjectGradesSummary
 import pl.zse.bydgoszcz.elektron.domain.model.VirtualGrade
 import pl.zse.bydgoszcz.elektron.domain.model.VulcanAccount
@@ -65,6 +67,25 @@ class GradesViewModel @Inject constructor(
     val overallAverage: StateFlow<Double?> = combine(subjectSummaries) { (summaries) ->
         GradeCalculator.overallAverage(summaries)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val classificationSummaries: StateFlow<List<SubjectClassificationSummary>> = combine(allGrades) { (grades) ->
+        GradeCalculator.summarizeClassification(grades)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val classificationAverages: StateFlow<ClassificationAverages> = combine(classificationSummaries) { (summaries) ->
+        GradeCalculator.calculateClassificationAverages(summaries)
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        ClassificationAverages(
+            periodAverages = emptyList(),
+            annualProposedAverage = null,
+            annualProposedCount = 0,
+            annualFinalAverage = null,
+            annualFinalCount = 0,
+            totalCountableSubjects = 0
+        )
+    )
 
     private val _virtualGrades = MutableStateFlow<List<VirtualGrade>>(emptyList())
     val virtualGrades: StateFlow<List<VirtualGrade>> = _virtualGrades.asStateFlow()

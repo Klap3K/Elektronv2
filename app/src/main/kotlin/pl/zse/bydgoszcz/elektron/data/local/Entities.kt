@@ -166,6 +166,8 @@ data class GradeEntity(
     val apiSubjectAverage: Double?,
     val proposedGrade: String?,
     val finalGrade: String?,
+    val annualProposedGrade: String? = null,
+    val annualFinalGrade: String? = null,
     val updatedAtEpochSeconds: Long
 )
 

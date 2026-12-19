@@ -3,7 +3,7 @@ package pl.zse.bydgoszcz.elektron.data.local
 import androidx.room.migration.Migration
 
 /** Aktualna wersja schematu bazy. Podnosisz ją => MUSISZ dodać migrację poniżej. */
-const val DATABASE_VERSION = 6
+const val DATABASE_VERSION = 7
 
 /**
  * Migracje schematu Room.
@@ -123,6 +123,12 @@ object DatabaseMigrations {
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_student_grades_subject` ON `student_grades` (`subject`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_student_grades_periodNumber` ON `student_grades` (`periodNumber`)")
+            }
+        },
+        object : Migration(6, 7) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE student_grades ADD COLUMN annualProposedGrade TEXT")
+                db.execSQL("ALTER TABLE student_grades ADD COLUMN annualFinalGrade TEXT")
             }
         }
     )
