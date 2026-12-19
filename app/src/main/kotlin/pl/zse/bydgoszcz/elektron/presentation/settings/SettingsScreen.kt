@@ -141,6 +141,7 @@ fun SettingsScreen(
     val isSyncingCalendar by calendarViewModel.isSyncing.collectAsStateWithLifecycle()
     val calendarLastSync by calendarViewModel.lastSyncEpochSeconds.collectAsStateWithLifecycle()
     val calendarError by calendarViewModel.lastSyncError.collectAsStateWithLifecycle()
+    val eduVulcanReauthRequired by calendarViewModel.eduVulcanReauthRequired.collectAsStateWithLifecycle()
     val calendarMessage by calendarViewModel.userMessage.collectAsStateWithLifecycle()
     val toastContext = LocalContext.current
     var toast by remember { mutableStateOf<Toast?>(null) }
@@ -289,6 +290,7 @@ fun SettingsScreen(
                     isSyncing = isSyncingCalendar,
                     lastSyncEpochSeconds = calendarLastSync,
                     lastSyncError = calendarError,
+                    eduVulcanReauthRequired = eduVulcanReauthRequired,
                     attendanceTargetPercent = state.attendanceTargetPercent,
                     onSetAttendanceTargetPercent = viewModel::setAttendanceTargetPercent,
                     onConnectEduVulcan = calendarViewModel::connectEduVulcanSession,

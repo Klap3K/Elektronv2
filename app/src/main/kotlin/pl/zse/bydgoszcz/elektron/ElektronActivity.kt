@@ -4,6 +4,7 @@ import pl.zse.bydgoszcz.elektron.domain.util.AppClock
 
 import pl.zse.bydgoszcz.elektron.presentation.common.Personalization
 import pl.zse.bydgoszcz.elektron.presentation.common.DelayedLoading
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import androidx.lifecycle.lifecycleScope
 import pl.zse.bydgoszcz.elektron.domain.repository.UpdateRepository
@@ -12,6 +13,8 @@ import pl.zse.bydgoszcz.elektron.presentation.common.LocalPersonalization
 import androidx.compose.runtime.CompositionLocalProvider
 import android.Manifest
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -198,6 +201,15 @@ class ElektronActivity : ComponentActivity() {
         super.onStart()
         noteReminders.requestReschedule(force = true)
         liveBellScheduler.requestReschedule()
+        lifecycleScope.launch(Dispatchers.IO) {
+            val capabilities = runCatching {
+                val network = getSystemService(ConnectivityManager::class.java)
+                network?.activeNetwork?.let { network.getNetworkCapabilities(it) }
+            }.getOrNull()
+            if (capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true) {
+                coordinator.syncEduVulcanOnForeground()
+            }
+        }
         if (BuildConfig.UPDATE_CHECK) lifecycleScope.launch { updateRepo.check(force = false) }
     }
 

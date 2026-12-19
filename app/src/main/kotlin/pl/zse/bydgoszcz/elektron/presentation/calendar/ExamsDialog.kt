@@ -75,13 +75,16 @@ fun ExamsDialog(
 ) {
     val semesterEvents by viewModel.semesterEvents.collectAsStateWithLifecycle()
     val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
+    val isRegistering by viewModel.isRegistering.collectAsStateWithLifecycle()
     val vulcanAccount by viewModel.vulcanAccount.collectAsStateWithLifecycle()
     val userMessage by viewModel.userMessage.collectAsStateWithLifecycle()
     val lastSyncError by viewModel.lastSyncError.collectAsStateWithLifecycle()
+    val eduVulcanReauthRequired by viewModel.eduVulcanReauthRequired.collectAsStateWithLifecycle()
+    val reauthAccount = vulcanAccount?.takeIf { it.isEduVulcan && eduVulcanReauthRequired }
 
     var selectedFilter by rememberSaveable { mutableStateOf(EventCategoryFilter.ALL) }
     var showPastEvents by rememberSaveable { mutableStateOf(false) }
-    var showLoginDialog by rememberSaveable { mutableStateOf(false) }
+    var showLoginDialog by remember { mutableStateOf(false) }
 
     val today = pl.zse.bydgoszcz.elektron.domain.util.AppClock.today()
 
@@ -119,7 +122,8 @@ fun ExamsDialog(
                 showLoginDialog = false
                 viewModel.connectEduVulcanSession(session)
             },
-            initialUsername = vulcanAccount?.loginUsername.orEmpty()
+            initialUsername = vulcanAccount?.loginUsername.orEmpty(),
+            reauthenticateAccount = reauthAccount
         )
     }
 
@@ -152,7 +156,14 @@ fun ExamsDialog(
                         }
                     },
                     actions = {
-                        if (vulcanAccount != null) {
+                        if (reauthAccount != null || vulcanAccount == null) {
+                            TextButton(
+                                onClick = { showLoginDialog = true },
+                                enabled = !isSyncing && !isRegistering
+                            ) {
+                                Text(if (reauthAccount != null) EDU_VULCAN_SIGN_IN_AGAIN else "Zaloguj")
+                            }
+                        } else {
                             IconButton(
                                 onClick = { viewModel.sync() },
                                 enabled = !isSyncing
@@ -168,10 +179,6 @@ fun ExamsDialog(
                                         contentDescription = "Synchronizuj sprawdziany i zadania"
                                     )
                                 }
-                            }
-                        } else {
-                            TextButton(onClick = { showLoginDialog = true }) {
-                                Text("Zaloguj")
                             }
                         }
                     }
@@ -264,9 +271,13 @@ fun ExamsDialog(
                     }
                 }
 
-                lastSyncError?.let { err ->
+                if (reauthAccount != null || lastSyncError != null) {
                     Text(
-                        text = err,
+                        text = if (reauthAccount != null) {
+                            "$EDU_VULCAN_SESSION_EXPIRED $EDU_VULCAN_CACHED_DATA_AVAILABLE"
+                        } else {
+                            EDU_VULCAN_SYNC_WARNING
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)

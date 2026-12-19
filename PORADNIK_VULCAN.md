@@ -8,7 +8,7 @@ Ten poradnik wyjaśnia krok po kroku, jak połączyć konto **eduVULCAN** z apli
 
 Tradycyjne mobilne API VULCAN (oparte na kodach rejestracyjnych: Token, Symbol, PIN) w większości szkół przestało działać po przejściu na scentralizowany system **eduVULCAN**. 
 
-Dlatego **Elektron-Vulcan** obsługuje nowoczesną, bezpośrednią technologię logowania do konta **eduVULCAN** (`eduvulcan.pl`), zapewniając stabilną i natychmiastową synchronizację danych.
+**Elektron-Vulcan** łączy się bezpośrednio z kontem **eduVULCAN** (`eduvulcan.pl`). Po zalogowaniu może odświeżać dane w tle, również gdy telefon jest zablokowany.
 
 ---
 
@@ -76,13 +76,23 @@ Po połączeniu dane pojawią się automatycznie w kluczowych miejscach aplikacj
 ## ❓ Najczęściej zadawane pytania (FAQ)
 
 ### 1. Dlaczego nie ma już logowania Tokenem, Symbolem i PIN-em?
-Dziennik VULCAN po modernizacji do eduVULCAN wycofał powszechną obsługę starszego API mobilnego dla wielu szkół i kont. Bezpośrednie logowanie do konta eduVULCAN jest oficjalnym, niezawodnym i w 100% działającym rozwiązaniem.
+Wiele szkół po przejściu na eduVULCAN nie obsługuje już starszego sposobu rejestracji urządzenia. Elektron-Vulcan korzysta z logowania przez stronę eduVULCAN.
 
 ### 2. Czy moje hasło jest bezpieczne?
-Tak. Formularz logowania komunikuje się wyłącznie z oficjalnymi serwerami VULCAN (`eduvulcan.pl`). Hasło nie jest nigdzie zapisywane ani przesyłane do dewelopera – aplikacja przechowuje jedynie bezpieczny token sesji w chronionej przestrzeni aplikacji na telefonie.
+Elektron-Vulcan nie zapisuje hasła. Aplikacja odnawia połączenie za pomocą ciasteczek sesji. Jeśli portal wymaga ponownego logowania, wpisz dane na stronie eduVULCAN otwartej w aplikacji.
 
 ### 3. Co zrobić, gdy mam konto z kilkoma profilami lub rodzeństwem?
 Elektron-Vulcan automatycznie wykrywa profile powiązane z Twoim kontem i pozwala wybrać właściwego ucznia lub zmienić profil w każdej chwili w Ustawieniach.
 
 ### 4. Jak odświeżyć dane?
 Wystarczy pociągnąć ekran główny w dół (Pull-to-Refresh), dotknąć przycisku **Synchronizuj** w zakładce **Dziennik** albo wejść w **Menu → Ustawienia → Dziennik eduVULCAN** i kliknąć **„Synchronizuj oceny, sprawdziany i frekwencję”**.
+
+### 5. Co zrobić, gdy po nocy brakuje nowych ocen?
+
+Otwórz aplikację przy aktywnym połączeniu z internetem. Po dłuższej przerwie Elektron-Vulcan spróbuje pobrać zaległe dane. Możesz też wybrać **Dziennik → Synchronizuj**.
+
+- Jeśli widzisz **Zaloguj ponownie**, otwórz tę opcję i wybierz ten sam profil ucznia. Zapisane dane pozostają dostępne. Opcja **Odłącz konto** usuwa zaimportowane dane.
+- Jeśli widzisz tylko błąd synchronizacji, sprawdź internet i spróbuj ponownie później. Serwer może być chwilowo niedostępny.
+- Jeśli problem powtarza się po zablokowaniu telefonu, sprawdź, czy Android zezwala aplikacji na pracę i transmisję danych w tle. Nazwy ustawień zależą od modelu telefonu.
+
+Android może opóźniać zaplanowane sprawdzenia sesji, szczególnie w trybie oszczędzania baterii. Godzina ostatniego pobrania danych pozostaje bez zmian po samym sprawdzeniu sesji. O tym, jak długo logowanie pozostaje ważne, decyduje eduVULCAN.

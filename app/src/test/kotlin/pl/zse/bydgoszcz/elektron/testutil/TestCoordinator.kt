@@ -9,6 +9,7 @@ import pl.zse.bydgoszcz.elektron.data.repository.AnnouncementsRepositoryImpl
 import pl.zse.bydgoszcz.elektron.data.repository.NotificationsRepositoryImpl
 import pl.zse.bydgoszcz.elektron.data.repository.SubstitutionsRepositoryImpl
 import pl.zse.bydgoszcz.elektron.data.repository.TimetableRepositoryImpl
+import pl.zse.bydgoszcz.elektron.domain.repository.CalendarRepository
 import pl.zse.bydgoszcz.elektron.domain.sync.SyncCoordinator
 import pl.zse.bydgoszcz.elektron.widget.WidgetUpdater
 import pl.zse.bydgoszcz.elektron.work.LessonReminderScheduler
@@ -23,7 +24,8 @@ class TestCoordinator(
     timetableSource: TimetableSource,
     substitutionsSource: SubstitutionsSource,
     announcementsSource: AnnouncementsSource,
-    sink: NotificationSink
+    sink: NotificationSink,
+    calendarRepo: CalendarRepository? = null
 ) {
     val timetableRepo = TimetableRepositoryImpl(timetableSource, db.schoolClassDao(), db.teacherDao(), db.roomDao(),
         db.lessonDao(), db.lessonGroupDao(), db.substitutionDao(), db)
@@ -34,7 +36,7 @@ class TestCoordinator(
     val coordinator = SyncCoordinator(
         settings, timetableRepo, substitutionsRepo, announcementsRepo, notificationsRepo,
         SubstitutionNotifier(settings, timetableRepo, notificationsRepo, sink), sink,
-        WidgetUpdater(context), LessonReminderScheduler(context, settings, timetableRepo), db
+        WidgetUpdater(context), LessonReminderScheduler(context, settings, timetableRepo), db, calendarRepo
     ).apply {
         // Stała pora dnia: reguła nocna (BackgroundSyncPolicy) nie może zależeć od godziny uruchomienia testów.
         localTime = { java.time.LocalTime.NOON }

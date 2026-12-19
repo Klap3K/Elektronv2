@@ -1,6 +1,6 @@
 # Polityka prywatności - Elektron-Vulcan
 
-Ostatnia aktualizacja: październik 2026
+Ostatnia aktualizacja: grudzień 2026
 
 Elektron-Vulcan to nieoficjalna aplikacja z planem lekcji, zastępstwami, terminarzem i ocenami z konta eduVULCAN oraz ogłoszeniami
 Zespołu Szkół Elektronicznych w Bydgoszczy. Poniżej opisujemy, jakie dane przetwarza.
@@ -98,7 +98,9 @@ Udostępnianie zastępstw przekazuje wybrane informacje do aplikacji wskazanej p
 
 Połączenie z kontem eduVULCAN (bezpośrednie logowanie lub mostek powiadomień z aplikacji eduVULCAN) oraz link iCal (.ics) są w pełni opcjonalne.
 Logowanie do konta eduVULCAN odbywa się bezpośrednio na oficjalnej platformie eduVULCAN (`eduvulcan.pl`). Aplikacja nie przekazuje Twoich danych logowania do żadnych serwerów pośredniczących ani dewelopera – połączenie nawiązywane jest wyłącznie z oficjalną infrastrukturą VULCAN.
-Login, hasło używane do automatycznego odnawiania sesji, tokeny, ciasteczka sesji oraz prywatny link iCal są przechowywane w DataStore w postaci zaszyfrowanej AES-GCM. Klucz znajduje się w Android Keystore. Starsze jawne wartości są atomowo zastępowane zaszyfrowanymi przed pierwszym odczytem. Poświadczenia nie trafiają do dewelopera ani serwerów pośredniczących.
+Elektron-Vulcan nie zapisuje hasła do eduVULCAN. Przy migracji ustawień usuwa hasła zapisane przez starsze wersje. Do podtrzymania i odnawiania sesji aplikacja wykorzystuje ciasteczka, także podczas synchronizacji w tle w dzień i w nocy.
+
+Login, tokeny, ciasteczka sesji oraz prywatny link iCal są szyfrowane w DataStore za pomocą AES-GCM. Klucz znajduje się w Android Keystore. Starsze jawne wartości tych danych są atomowo zastępowane zaszyfrowanymi przed pierwszym odczytem. Poświadczenia nie trafiają do dewelopera ani serwerów pośredniczących.
 Pobrane wydarzenia, oceny, frekwencja, imię ucznia i dane profilu są przetwarzane lokalnie. Wydarzenia, oceny i frekwencja znajdują się w bazie Room w prywatnej przestrzeni aplikacji; baza nie ma dodatkowego szyfrowania. Plik poświadczeń oraz baza są wykluczone z kopii zapasowej i transferu danych Androida.
 Odłączenie konta w Ustawieniach usuwa zapisane poświadczenia, ciasteczka WebView, frekwencję i zaimportowane oceny (ręczne oceny zostają). Jeżeli nadal masz podłączony iCal, terminarz jest odtwarzany z tego źródła. Czyszczenie kalendarza usuwa także link iCal i jego wydarzenia. Odinstalowanie aplikacji usuwa dane aplikacji.
 

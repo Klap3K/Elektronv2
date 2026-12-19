@@ -1,6 +1,7 @@
 package pl.zse.bydgoszcz.elektron.data.remote.vulcan
 
 import okhttp3.Interceptor
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -67,6 +68,120 @@ class EduVulcanSessionPersistenceTest {
         )
         assertTrue(store.header().contains("EfebSso=new_val"))
         assertFalse(store.header().contains("hijacked"))
+    }
+
+    @Test
+    fun deletionAfterRestartOnlyRemovesTheMatchingCookiePath() {
+        val diaryRoot = "https://uczen.eduvulcan.pl/".toHttpUrl()
+        val context = diaryRoot.resolve("/bydgoszcz/api/Context")!!
+        val persisted = "@scope=uczen.eduvulcan.pl|/|1||1; Sso=diary_root\n" +
+            "@scope=uczen.eduvulcan.pl|/bydgoszcz|1||2; Sso=diary_symbol\n" +
+            "@scope=eduvulcan.pl|/|1||3; Sso=portal"
+        val restored = EduVulcanSessionCookieStore(persisted, syncToWebViewCookieManager = false)
+
+        restored.absorbSetCookies(listOf("Sso=; Max-Age=0; Path=/"), context.toString())
+
+        assertEquals("Sso=diary_symbol", restored.headerFor(context))
+        assertEquals("", restored.headerFor(diaryRoot))
+        assertEquals("Sso=portal", restored.headerFor("https://eduvulcan.pl/".toHttpUrl()))
+    }
+
+    @Test
+    fun legacyDiaryRotationDoesNotOverwritePortalFallback() {
+        var calls = 0
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val response = Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("Synthetic")
+            when (++calls) {
+                1 -> response.code(200).addHeader("Set-Cookie", "Sso=diary; Path=/")
+                    .body("""{"uczniowie":[]}""".toResponseBody()).build()
+                2 -> {
+                    assertEquals("eduvulcan.pl", request.url.host)
+                    assertEquals("Sso=original", request.header("Cookie"))
+                    response.code(200).body("Panel".toResponseBody()).build()
+                }
+                else -> {
+                    assertEquals("Sso=diary", request.header("Cookie"))
+                    response.code(200).body("""{"uczniowie":[]}""".toResponseBody()).build()
+                }
+            }
+        }.build()
+        val api = VulcanApiClient(client)
+        val account = testAccount("Sso=original")
+
+        api.pingEduVulcanContext(account).getOrThrow()
+        api.tryRefreshViaSso(account).getOrThrow()
+    }
+
+    @Test
+    fun deletionOfLastCookieDoesNotRestoreItOnNextSyncOrRestart() {
+        var calls = 0
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            assertEquals(1, ++calls)
+            assertEquals("Sso=stale", request.header("Cookie"))
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(401).message("Synthetic")
+                .addHeader("Set-Cookie", "Sso=; Max-Age=0; Path=/").body("".toResponseBody()).build()
+        }.build()
+        val account = testAccount("@scope=uczen.eduvulcan.pl|/|1; Sso=stale")
+        val api = VulcanApiClient(client)
+
+        assertTrue(api.pingEduVulcanContext(account).exceptionOrNull() is EduVulcanSessionExpiredException)
+        val snapshot = api.latestCookiesFor(account)
+        assertFalse(snapshot.contains("Sso=stale"))
+        assertTrue(api.pingEduVulcanContext(account).exceptionOrNull() is EduVulcanSessionExpiredException)
+        val coldApi = VulcanApiClient(client)
+        assertTrue(coldApi.pingEduVulcanContext(account.copy(cookiesHeader = snapshot))
+            .exceptionOrNull() is EduVulcanSessionExpiredException)
+    }
+
+    @Test
+    fun webViewRestoreSkipsExpiredCookies() {
+        val live = System.currentTimeMillis() + 3_600_000L
+        val past = System.currentTimeMillis() - 3_600_000L
+        val seeds = EduVulcanSessionCookieStore.parseScopedPairs(
+            "@scope=eduvulcan.pl|/|1|$past; expired=no\n" +
+                "@scope=logowanie.eduvulcan.pl|/connect|1|$live|2|1; live=yes"
+        )
+
+        assertEquals(listOf("live=yes"), seeds.map { it.pair })
+    }
+
+    @Test
+    fun webViewSnapshotPreservesCookiesVisibleAtSsoEntryAndDiaryPaths() {
+        val saved = EduVulcanWebAuthenticator.snapshotCookies("eduvulcan.pl", "bydgoszcz") { url ->
+            when (url) {
+                "https://eduvulcan.pl/" -> "Sso=portal"
+                "https://eduvulcan.pl/dostep-do-dziennika/" -> "Entry=active; Sso=portal"
+                "https://logowanie.eduvulcan.pl/connect/authorize" -> "Sso=gateway"
+                "https://uczen.eduvulcan.pl/" -> "Sso=diary_root"
+                "https://uczen.eduvulcan.pl/bydgoszcz/" -> "Sso=diary_symbol; Sso=diary_root"
+                "https://uczen.eduvulcan.pl/bydgoszcz/api/Context" -> "Sso=diary_symbol; Sso=diary_root"
+                else -> ""
+            }
+        }
+        val restored = EduVulcanSessionCookieStore(saved, syncToWebViewCookieManager = false)
+
+        assertEquals("Sso=portal; Entry=active",
+            restored.headerFor("https://eduvulcan.pl/dostep-do-dziennika/".toHttpUrl()))
+        assertEquals("Sso=gateway",
+            restored.headerFor("https://logowanie.eduvulcan.pl/connect/authorize".toHttpUrl()))
+        assertEquals("Sso=diary_symbol",
+            restored.headerFor("https://uczen.eduvulcan.pl/bydgoszcz/api/Context".toHttpUrl()))
+        assertEquals("Sso=diary_root",
+            restored.headerFor("https://uczen.eduvulcan.pl/inny/api/Context".toHttpUrl()))
+        assertEquals("", restored.headerFor("https://wiadomosci.eduvulcan.pl/".toHttpUrl()))
+    }
+
+    @Test
+    fun contextMaintenanceHtmlIsAnInvalidResponseRatherThanExpiredSession() {
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK")
+                .body("<html><body>Przerwa techniczna</body></html>".toResponseBody()).build()
+        }.build()
+        val error = VulcanApiClient(http).pingEduVulcanContext(testAccount()).exceptionOrNull()
+        assertTrue(error is IOException && error !is EduVulcanSessionExpiredException)
     }
 
     @Test
@@ -253,10 +368,12 @@ class EduVulcanSessionPersistenceTest {
         val client = OkHttpClient.Builder()
             .addInterceptor(Interceptor { chain ->
                 val req = chain.request()
+                val isLoginPage = req.url.encodedPath == "/logowanie"
                 Response.Builder()
-                    .request(req).protocol(Protocol.HTTP_1_1).code(302).message("Found")
-                    .addHeader("Location", "https://eduvulcan.pl/logowanie?ReturnUrl=%2F")
-                    .body("".toResponseBody("text/html".toMediaType()))
+                    .request(req).protocol(Protocol.HTTP_1_1)
+                    .code(if (isLoginPage) 200 else 302).message("Synthetic")
+                    .apply { if (!isLoginPage) header("Location", "https://eduvulcan.pl/logowanie?ReturnUrl=%2F") }
+                    .body("""<form><input name="Password"></form>""".toResponseBody("text/html".toMediaType()))
                     .build()
             })
             .build()
@@ -344,6 +461,17 @@ class EduVulcanSessionPersistenceTest {
         assertTrue(js.contains("bydgoszcz"))
         assertTrue(js.contains("jan kowalski"))
         assertTrue(js.contains("SESSION_REAUTH_REQUIRED"))
+        assertFalse(js.substringAfter("if (failNoCreds &&").substringBefore("SESSION_REAUTH_REQUIRED").contains("/logowanie"))
+    }
+
+    @Test
+    fun reauthenticationSelectsTheSavedStudentEvenIfNamesAreIdentical() {
+        val parsed = EduVulcanWebAuthenticator.parseContextJson(
+            domain = "eduvulcan.pl", symbol = "bydgoszcz", loginUsername = "", loginPassword = "",
+            contextJson = """{"uczniowie":[{"key":"a","uczen":"Uczeń"},{"Key":"b","uczen":"Uczeń"}]}""",
+            preferredPupilName = "Uczeń", preferredStudentKey = "b"
+        ).getOrThrow()
+        assertEquals("b", parsed.studentKey)
     }
 
     @Test
@@ -425,7 +553,7 @@ class EduVulcanSessionPersistenceTest {
     }
 
     @Test
-    fun `fetchEduVulcanGrades throws EduVulcanSessionExpiredException when Oceny returns HTML`() {
+    fun `fetchEduVulcanGrades throws EduVulcanSessionExpiredException when Oceny returns a login form`() {
         val client = OkHttpClient.Builder()
             .addInterceptor(Interceptor { chain ->
                 val req = chain.request()
@@ -440,7 +568,7 @@ class EduVulcanSessionPersistenceTest {
                         .body("""[{"id":1,"numerOkresu":1,"dataOd":"2026-09-01","dataDo":"2027-01-31"}]""".toResponseBody(jsonType)).build()
                     path.endsWith("/api/Oceny") -> Response.Builder()
                         .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
-                        .body("<html><body>Logowanie</body></html>".toResponseBody("text/html".toMediaType())).build()
+                        .body("""<form><input name="UserName"><input name="Password"></form>""".toResponseBody("text/html".toMediaType())).build()
                     else -> Response.Builder()
                         .request(req).protocol(Protocol.HTTP_1_1).code(404).message("Not Found")
                         .body("".toResponseBody(jsonType)).build()

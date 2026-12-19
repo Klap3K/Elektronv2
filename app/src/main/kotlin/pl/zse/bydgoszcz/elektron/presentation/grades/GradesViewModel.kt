@@ -3,6 +3,7 @@ package pl.zse.bydgoszcz.elektron.presentation.grades
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,6 +21,7 @@ import pl.zse.bydgoszcz.elektron.domain.model.VirtualGrade
 import pl.zse.bydgoszcz.elektron.domain.model.VulcanAccount
 import pl.zse.bydgoszcz.elektron.domain.repository.CalendarRepository
 import pl.zse.bydgoszcz.elektron.domain.repository.GradeRepository
+import pl.zse.bydgoszcz.elektron.presentation.calendar.EDU_VULCAN_SYNC_WARNING
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -37,8 +39,8 @@ class GradesViewModel @Inject constructor(
     private val _isSyncing = MutableStateFlow(false)
     val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
 
-    private val _needsEduVulcanReauth = MutableStateFlow(false)
-    val needsEduVulcanReauth: StateFlow<Boolean> = _needsEduVulcanReauth.asStateFlow()
+    val needsEduVulcanReauth: StateFlow<Boolean> = calendarRepository.eduVulcanReauthRequired
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
@@ -123,48 +125,35 @@ class GradesViewModel @Inject constructor(
 
     fun importFromEduVulcan() {
         if (_isSyncing.value) return
+        _isSyncing.value = true
+        _statusMessage.value = null
         viewModelScope.launch {
-            _isSyncing.value = true
-            _statusMessage.value = null
             try {
                 val account = calendarRepository.vulcanAccount.first()
                 if (account == null) {
                     _statusMessage.value = "Najpierw zaloguj się do konta eduVULCAN."
                     return@launch
                 }
-                // Pełna synchronizacja w CalendarRepository odświeża zarówno sesję, oceny, jak i sprawdziany/prace klasowe/frekwencję
                 val fullSync = calendarRepository.sync()
-                val syncErrMsg = calendarRepository.lastSyncError.first()
-                if (fullSync.isSuccess && syncErrMsg != null) {
-                    _needsEduVulcanReauth.value = syncErrMsg.contains("sesja", ignoreCase = true)
-                    _statusMessage.value = syncErrMsg
-                } else if (fullSync.isSuccess) {
-                    _needsEduVulcanReauth.value = false
-                    val totalNow = gradeRepository.grades.first().count { g -> g.value.isNotBlank() }
-                    _statusMessage.value = "Zaimportowano $totalNow ocen oraz zsynchronizowano sprawdziany z eduVULCAN."
-                } else {
-                    val fullErr = fullSync.exceptionOrNull()
-                    if (fullErr is EduVulcanSessionExpiredException ||
-                        fullErr?.message?.contains("sesja", ignoreCase = true) == true ||
-                        syncErrMsg?.contains("sesja", ignoreCase = true) == true
-                    ) {
-                        _needsEduVulcanReauth.value = true
-                        _statusMessage.value = fullErr?.localizedMessage ?: syncErrMsg ?: "Sesja eduVULCAN wygasła. Zaloguj się ponownie."
-                        return@launch
-                    }
-                    val res = gradeRepository.syncFromEduVulcan(account)
-                    res.fold(
-                        onSuccess = { count ->
-                            _needsEduVulcanReauth.value = false
-                            _statusMessage.value = "Zaimportowano $count ocen z dziennika eduVULCAN."
-                        },
-                        onFailure = { err ->
-                            if (err is EduVulcanSessionExpiredException || err.message?.contains("sesja", ignoreCase = true) == true) {
-                                _needsEduVulcanReauth.value = true
-                            }
-                            _statusMessage.value = err.localizedMessage ?: "Błąd importu ocen z eduVULCAN"
+                if (calendarRepository.eduVulcanReauthRequired.first()) return@launch
+                _statusMessage.value = when {
+                    fullSync.isSuccess -> {
+                        if (calendarRepository.lastSyncError.first() != null) {
+                            EDU_VULCAN_SYNC_WARNING
+                        } else {
+                            val total = gradeRepository.grades.first().count { it.value.isNotBlank() }
+                            "Zaimportowano $total ocen oraz zsynchronizowano sprawdziany z eduVULCAN."
                         }
-                    )
+                    }
+                    fullSync.exceptionOrNull() is EduVulcanSessionExpiredException -> EDU_VULCAN_SYNC_WARNING
+                    else -> {
+                        val gradesSync = gradeRepository.syncFromEduVulcan(account)
+                        when {
+                            calendarRepository.eduVulcanReauthRequired.first() -> null
+                            gradesSync.isFailure -> "Nie udało się odświeżyć ocen. Spróbuj ponownie."
+                            else -> "Zaimportowano ${gradesSync.getOrThrow()} ocen z dziennika eduVULCAN."
+                        }
+                    }
                 }
             } finally {
                 _isSyncing.value = false
@@ -174,34 +163,24 @@ class GradesViewModel @Inject constructor(
 
     fun connectAndImportEduVulcan(session: EduVulcanSession) {
         if (_isSyncing.value) return
+        _isSyncing.value = true
+        _statusMessage.value = null
         viewModelScope.launch {
-            _isSyncing.value = true
-            _statusMessage.value = "Pobieranie ocen z eduVULCAN..."
             try {
-                val res = calendarRepository.connectEduVulcan(session)
-                res.fold(
-                    onSuccess = {
-                        val syncError = calendarRepository.lastSyncError.first()
-                        _needsEduVulcanReauth.value = syncError?.contains("sesja", ignoreCase = true) == true
-                        if (syncError != null) {
-                            _statusMessage.value = syncError
-                            return@fold
-                        }
-                        val totalNow = gradeRepository.grades.first().count { it.value.isNotBlank() }
-                        _statusMessage.value = "Połączono z eduVULCAN i zaimportowano oceny ($totalNow)."
-                    },
-                    onFailure = { e ->
-                        if (e is EduVulcanSessionExpiredException) {
-                            _needsEduVulcanReauth.value = true
-                        }
-                        _statusMessage.value = e.localizedMessage ?: "Błąd podczas importu ocen"
+                val result = calendarRepository.connectEduVulcan(session)
+                _statusMessage.value = when {
+                    result.isFailure || calendarRepository.eduVulcanReauthRequired.first() ->
+                        "Nie udało się połączyć z eduVULCAN."
+                    calendarRepository.lastSyncError.first() != null -> EDU_VULCAN_SYNC_WARNING
+                    else -> {
+                        val total = gradeRepository.grades.first().count { it.value.isNotBlank() }
+                        "Połączono z eduVULCAN i zaimportowano oceny ($total)."
                     }
-                )
-            } catch (e: Exception) {
-                if (e is EduVulcanSessionExpiredException) {
-                    _needsEduVulcanReauth.value = true
                 }
-                _statusMessage.value = e.localizedMessage ?: "Błąd podczas importu ocen"
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _statusMessage.value = "Nie udało się połączyć z eduVULCAN."
             } finally {
                 _isSyncing.value = false
             }

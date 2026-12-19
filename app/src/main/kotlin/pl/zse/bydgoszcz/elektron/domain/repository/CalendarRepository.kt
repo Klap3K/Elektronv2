@@ -1,6 +1,7 @@
 package pl.zse.bydgoszcz.elektron.domain.repository
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import pl.zse.bydgoszcz.elektron.domain.model.EduVulcanSession
 import pl.zse.bydgoszcz.elektron.domain.model.SchoolEvent
 import pl.zse.bydgoszcz.elektron.domain.model.VulcanAccount
@@ -17,6 +18,9 @@ interface CalendarRepository {
 
     /** Błąd ostatniej próby synchronizacji, jeśli wystąpił. */
     val lastSyncError: Flow<String?>
+
+    /** Serwer wymaga zalogowania po próbie odnowienia sesji bieżącego konta. */
+    val eduVulcanReauthRequired: Flow<Boolean> get() = flowOf(false)
 
     /** Obserwuje wydarzenia dla konkretnego dnia. */
     fun observeEventsForDate(date: LocalDate): Flow<List<SchoolEvent>>

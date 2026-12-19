@@ -71,6 +71,8 @@ import pl.zse.bydgoszcz.elektron.domain.model.StudentGrade
 import pl.zse.bydgoszcz.elektron.domain.model.SubjectGradesSummary
 import pl.zse.bydgoszcz.elektron.domain.model.VirtualGrade
 import pl.zse.bydgoszcz.elektron.presentation.calendar.EduVulcanLoginDialog
+import pl.zse.bydgoszcz.elektron.presentation.calendar.EDU_VULCAN_SESSION_EXPIRED
+import pl.zse.bydgoszcz.elektron.presentation.calendar.EDU_VULCAN_SIGN_IN_AGAIN
 import pl.zse.bydgoszcz.elektron.presentation.common.NumberFormatting
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -89,6 +91,7 @@ fun GradesDialog(
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val vulcanAccount by viewModel.vulcanAccount.collectAsStateWithLifecycle()
     val needsEduVulcanReauth by viewModel.needsEduVulcanReauth.collectAsStateWithLifecycle()
+    val reauthAccount = vulcanAccount?.takeIf { it.isEduVulcan && needsEduVulcanReauth }
 
     var showEduVulcanLogin by remember { mutableStateOf(false) }
     var showAddGradeDialog by remember { mutableStateOf(false) }
@@ -105,7 +108,8 @@ fun GradesDialog(
                 showEduVulcanLogin = false
                 viewModel.connectAndImportEduVulcan(session)
             },
-            initialUsername = vulcanAccount?.loginUsername.orEmpty()
+            initialUsername = vulcanAccount?.loginUsername.orEmpty(),
+            reauthenticateAccount = reauthAccount
         )
     }
 
@@ -159,8 +163,8 @@ fun GradesDialog(
                             )
                             Text(
                                 text = if (vulcanAccount != null) {
-                                    if (needsEduVulcanReauth) {
-                                        "Sesja eduVULCAN wygasła (${vulcanAccount!!.pupilName})"
+                                    if (reauthAccount != null) {
+                                        EDU_VULCAN_SESSION_EXPIRED
                                     } else {
                                         "Połączono z eduVULCAN (${vulcanAccount!!.pupilName})"
                                     }
@@ -168,7 +172,7 @@ fun GradesDialog(
                                     "Importuj z eduVULCAN lub dodaj własne oceny"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (vulcanAccount != null && needsEduVulcanReauth) {
+                                color = if (reauthAccount != null) {
                                     MaterialTheme.colorScheme.error
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
@@ -266,9 +270,10 @@ fun GradesDialog(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            if (vulcanAccount != null && needsEduVulcanReauth) {
+                            if (reauthAccount != null) {
                                 Button(
                                     onClick = { showEduVulcanLogin = true },
+                                    enabled = !isSyncing,
                                     modifier = Modifier.weight(1f),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = MaterialTheme.colorScheme.error
@@ -276,11 +281,7 @@ fun GradesDialog(
                                 ) {
                                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = "Zaloguj ponownie",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Text(EDU_VULCAN_SIGN_IN_AGAIN)
                                 }
                             } else {
                                 Button(

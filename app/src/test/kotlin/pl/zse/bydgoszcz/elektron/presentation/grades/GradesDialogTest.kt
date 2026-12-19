@@ -16,6 +16,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import pl.zse.bydgoszcz.elektron.domain.model.StudentGrade
+import pl.zse.bydgoszcz.elektron.presentation.calendar.FakeCalendarRepository
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h891dp")
@@ -29,7 +30,7 @@ class GradesDialogTest {
             StudentGrade("a", "Biologia", "3"),
             StudentGrade("b", "Matematyka", "4")
         )
-        val model = GradesViewModel(grades, GradesViewModelTest.FakeCalendarRepo())
+        val model = GradesViewModel(grades, FakeCalendarRepository())
         compose.setContent { MaterialTheme { GradesDialog({}, model) } }
         compose.onNodeWithText("Symulator • Wybierz przedmiot").performClick()
         compose.onNode(hasText("Matematyka") and hasAnyAncestor(isPopup())).performClick()

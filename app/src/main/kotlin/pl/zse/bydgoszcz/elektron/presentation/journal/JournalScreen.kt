@@ -82,6 +82,10 @@ import pl.zse.bydgoszcz.elektron.domain.model.VulcanAccount
 import pl.zse.bydgoszcz.elektron.domain.util.AppClock
 import pl.zse.bydgoszcz.elektron.presentation.attendance.AttendanceViewModel
 import pl.zse.bydgoszcz.elektron.presentation.calendar.CalendarViewModel
+import pl.zse.bydgoszcz.elektron.presentation.calendar.EDU_VULCAN_CACHED_DATA_AVAILABLE
+import pl.zse.bydgoszcz.elektron.presentation.calendar.EDU_VULCAN_SESSION_EXPIRED
+import pl.zse.bydgoszcz.elektron.presentation.calendar.EDU_VULCAN_SIGN_IN_AGAIN
+import pl.zse.bydgoszcz.elektron.presentation.calendar.EDU_VULCAN_SYNC_WARNING
 import pl.zse.bydgoszcz.elektron.presentation.calendar.EduVulcanLoginDialog
 import pl.zse.bydgoszcz.elektron.presentation.common.NumberFormatting
 import pl.zse.bydgoszcz.elektron.presentation.common.theme.LocalSwissColors
@@ -120,9 +124,15 @@ fun JournalScreen(
     val gradesSyncing by gradesViewModel.isSyncing.collectAsStateWithLifecycle()
     val attendanceSyncing by attendanceViewModel.isSyncing.collectAsStateWithLifecycle()
     val calendarSyncing by calendarViewModel.isSyncing.collectAsStateWithLifecycle()
+    val eduVulcanReauthRequired by calendarViewModel.eduVulcanReauthRequired.collectAsStateWithLifecycle()
+    val lastSyncError by calendarViewModel.lastSyncError.collectAsStateWithLifecycle()
     val isAnySyncing = gradesSyncing || attendanceSyncing || calendarSyncing
+    val reauthAccount = vulcanAccount?.takeIf { it.isEduVulcan && eduVulcanReauthRequired }
+    val needsReauth = reauthAccount != null
+    val requiresLogin = vulcanAccount == null || needsReauth
 
     var showEduVulcanLogin by remember { mutableStateOf(false) }
+    val openLogin = { showEduVulcanLogin = true }
 
     if (showEduVulcanLogin) {
         EduVulcanLoginDialog(
@@ -131,7 +141,8 @@ fun JournalScreen(
                 showEduVulcanLogin = false
                 gradesViewModel.connectAndImportEduVulcan(session)
             },
-            initialUsername = vulcanAccount?.loginUsername.orEmpty()
+            initialUsername = vulcanAccount?.loginUsername.orEmpty(),
+            reauthenticateAccount = reauthAccount
         )
     }
 
@@ -167,8 +178,8 @@ fun JournalScreen(
 
             Surface(
                 onClick = {
-                    if (vulcanAccount == null) {
-                        showEduVulcanLogin = true
+                    if (requiresLogin) {
+                        openLogin()
                     } else {
                         when (activeTab) {
                             JournalTab.GRADES -> gradesViewModel.importFromEduVulcan()
@@ -177,9 +188,10 @@ fun JournalScreen(
                         }
                     }
                 },
+                enabled = !isAnySyncing,
                 shape = RoundedCornerShape(999.dp),
                 color = swiss.bgSurfaceElevated,
-                border = BorderStroke(1.dp, if (vulcanAccount == null) swiss.signalBorder else swiss.borderSubtle)
+                border = BorderStroke(1.dp, if (requiresLogin) swiss.signalBorder else swiss.borderSubtle)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -192,21 +204,39 @@ fun JournalScreen(
                             strokeWidth = 2.dp,
                             color = swiss.inkPrimary
                         )
-                    } else {
+                    } else if (!requiresLogin) {
                         Icon(
                             Icons.Filled.Refresh,
-                            contentDescription = "Synchronizuj",
-                            tint = if (vulcanAccount == null) swiss.signal else swiss.inkPrimary,
+                            contentDescription = null,
+                            tint = swiss.inkPrimary,
                             modifier = Modifier.size(15.dp)
                         )
                     }
                     Text(
-                        text = if (vulcanAccount == null) "Połącz" else "Synchronizuj",
+                        text = when {
+                            isAnySyncing && requiresLogin -> "Łączenie…"
+                            needsReauth -> EDU_VULCAN_SIGN_IN_AGAIN
+                            vulcanAccount == null -> "Połącz"
+                            else -> "Synchronizuj"
+                        },
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (vulcanAccount == null) swiss.signal else swiss.inkPrimary
+                        color = if (requiresLogin) swiss.signal else swiss.inkPrimary
                     )
                 }
             }
+        }
+
+        if (needsReauth || (activeTab != JournalTab.GRADES && lastSyncError != null && !isAnySyncing)) {
+            Text(
+                text = if (needsReauth) {
+                    "$EDU_VULCAN_SESSION_EXPIRED $EDU_VULCAN_CACHED_DATA_AVAILABLE"
+                } else {
+                    EDU_VULCAN_SYNC_WARNING
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = swiss.signal,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+            )
         }
 
         // 4-segment Swiss control
@@ -249,22 +279,23 @@ fun JournalScreen(
         when (activeTab) {
             JournalTab.GRADES -> GradesTabContent(
                 viewModel = gradesViewModel,
-                onRequestLogin = { showEduVulcanLogin = true }
+                onRequestLogin = openLogin.takeUnless { needsReauth }
             )
             JournalTab.ATTENDANCE -> AttendanceTabContent(
                 viewModel = attendanceViewModel,
-                onRequestLogin = { showEduVulcanLogin = true }
+                onRequestLogin = openLogin.takeUnless { needsReauth }
             )
             JournalTab.EXAMS -> ExamsTabContent(
                 viewModel = calendarViewModel,
                 onOpenEventDate = onOpenEventDate,
-                onRequestLogin = { showEduVulcanLogin = true }
+                onRequestLogin = openLogin.takeUnless { needsReauth }
             )
             JournalTab.MESSAGES -> MessagesTabContent(
                 vulcanAccount = vulcanAccount,
+                needsReauth = needsReauth,
                 isSyncing = calendarSyncing,
                 onSync = { calendarViewModel.sync() },
-                onRequestLogin = { showEduVulcanLogin = true },
+                onRequestLogin = openLogin,
                 onOpenAnnouncements = onOpenAnnouncements
             )
         }
@@ -275,7 +306,7 @@ fun JournalScreen(
 @Composable
 private fun GradesTabContent(
     viewModel: GradesViewModel,
-    onRequestLogin: () -> Unit
+    onRequestLogin: (() -> Unit)?
 ) {
     val swiss = LocalSwissColors.current
     val summaries by viewModel.subjectSummaries.collectAsStateWithLifecycle()
@@ -285,7 +316,6 @@ private fun GradesTabContent(
     val availablePeriods by viewModel.availablePeriods.collectAsStateWithLifecycle()
     val selectedPeriod by viewModel.selectedPeriod.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
-    val needsReauth by viewModel.needsEduVulcanReauth.collectAsStateWithLifecycle()
 
     var expandedSubject by remember { mutableStateOf<String?>(null) }
     var addDialogMode by remember { mutableStateOf<AddGradeMode?>(null) }
@@ -424,8 +454,8 @@ private fun GradesTabContent(
             item {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = if (needsReauth) swiss.signalTint else swiss.bgSurfaceElevated,
-                    border = BorderStroke(1.dp, if (needsReauth) swiss.signalBorder else swiss.borderSubtle)
+                    color = swiss.bgSurfaceElevated,
+                    border = BorderStroke(1.dp, swiss.borderSubtle)
                 ) {
                     Row(
                         modifier = Modifier
@@ -440,15 +470,8 @@ private fun GradesTabContent(
                             color = swiss.inkPrimary,
                             modifier = Modifier.weight(1f)
                         )
-                        if (needsReauth) {
-                            TextButton(onClick = onRequestLogin) {
-                                Text("Zaloguj", color = swiss.signal, fontWeight = FontWeight.Bold)
-                            }
-                        } else {
-                            // Domyślny rozmiar IconButton: 40 dp wizualnie, 48 dp obszar dotyku (Material/WCAG).
-                            IconButton(onClick = { viewModel.consumeStatusMessage() }) {
-                                Icon(Icons.Filled.Close, contentDescription = "Zamknij", tint = swiss.inkMuted, modifier = Modifier.size(16.dp))
-                            }
+                        IconButton(onClick = { viewModel.consumeStatusMessage() }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Zamknij", tint = swiss.inkMuted, modifier = Modifier.size(16.dp))
                         }
                     }
                 }
@@ -459,7 +482,8 @@ private fun GradesTabContent(
             item {
                 SwissEmptyJournalState(
                     title = "Brak ocen w wybranym okresie",
-                    subtitle = "Połącz konto eduVULCAN albo dodaj własną ocenę, aby obliczyć średnią ważoną.",
+                    subtitle = if (onRequestLogin == null) "Możesz dodać własną ocenę lub wybrać inny okres."
+                    else "Połącz konto eduVULCAN albo dodaj własną ocenę, aby obliczyć średnią ważoną.",
                     ctaLabel = "Połącz eduVULCAN",
                     onCtaClick = onRequestLogin
                 )
@@ -729,7 +753,7 @@ private fun SwissGradeChip(grade: StudentGrade) {
 @Composable
 private fun AttendanceTabContent(
     viewModel: AttendanceViewModel,
-    onRequestLogin: () -> Unit
+    onRequestLogin: (() -> Unit)?
 ) {
     val swiss = LocalSwissColors.current
     val overall by viewModel.overallAttendance.collectAsStateWithLifecycle()
@@ -745,7 +769,9 @@ private fun AttendanceTabContent(
             item {
                 SwissEmptyJournalState(
                     title = "Brak danych o frekwencji",
-                    subtitle = "Połącz konto eduVULCAN, aby zobaczyć procent obecności i bezpieczny zapas godzin.",
+                    subtitle = onRequestLogin?.let {
+                        "Połącz konto eduVULCAN, aby zobaczyć procent obecności i bezpieczny zapas godzin."
+                    },
                     ctaLabel = "Połącz eduVULCAN",
                     onCtaClick = onRequestLogin
                 )
@@ -994,7 +1020,7 @@ private fun SwissSubjectAttendanceRow(
 private fun ExamsTabContent(
     viewModel: CalendarViewModel,
     onOpenEventDate: (LocalDate) -> Unit,
-    onRequestLogin: () -> Unit
+    onRequestLogin: (() -> Unit)?
 ) {
     val swiss = LocalSwissColors.current
     val upcomingEvents by viewModel.upcomingEvents.collectAsStateWithLifecycle()
@@ -1028,7 +1054,9 @@ private fun ExamsTabContent(
             item {
                 SwissEmptyJournalState(
                     title = "Brak nadchodzących sprawdzianów",
-                    subtitle = "Synchronizuj kalendarz eduVULCAN lub iCal, aby zobaczyć zapowiedziane prace klasowe i kartkówki.",
+                    subtitle = onRequestLogin?.let {
+                        "Synchronizuj kalendarz eduVULCAN lub iCal, aby zobaczyć zapowiedziane prace klasowe i kartkówki."
+                    },
                     ctaLabel = "Połącz eduVULCAN",
                     onCtaClick = onRequestLogin
                 )
@@ -1222,6 +1250,7 @@ private fun ExamDetailsSheet(
 @Composable
 private fun MessagesTabContent(
     vulcanAccount: VulcanAccount?,
+    needsReauth: Boolean,
     isSyncing: Boolean,
     onSync: () -> Unit,
     onRequestLogin: () -> Unit,
@@ -1241,7 +1270,7 @@ private fun MessagesTabContent(
                 border = BorderStroke(1.dp, swiss.borderSubtle)
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
-                    Row(
+                    if (!needsReauth) Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -1257,7 +1286,7 @@ private fun MessagesTabContent(
                             color = swiss.inkMuted
                         )
                     }
-                    Spacer(Modifier.height(8.dp))
+                    if (!needsReauth) Spacer(Modifier.height(8.dp))
                     Text(
                         text = "Skrzynka wiadomości eduVULCAN",
                         style = MaterialTheme.typography.titleMedium,
@@ -1281,7 +1310,7 @@ private fun MessagesTabContent(
                         ) {
                             Text("Ogłoszenia ZSE", fontWeight = FontWeight.SemiBold)
                         }
-                        OutlinedButton(
+                        if (!needsReauth) OutlinedButton(
                             onClick = { if (vulcanAccount == null) onRequestLogin() else onSync() },
                             enabled = !isSyncing,
                             shape = RoundedCornerShape(12.dp),
@@ -1302,9 +1331,9 @@ private fun MessagesTabContent(
 @Composable
 private fun SwissEmptyJournalState(
     title: String,
-    subtitle: String,
+    subtitle: String?,
     ctaLabel: String,
-    onCtaClick: () -> Unit
+    onCtaClick: (() -> Unit)?
 ) {
     val swiss = LocalSwissColors.current
     Surface(
@@ -1315,18 +1344,22 @@ private fun SwissEmptyJournalState(
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
             Text(text = title, style = MaterialTheme.typography.titleMedium, color = swiss.inkPrimary)
-            Spacer(Modifier.height(6.dp))
-            Text(text = subtitle, style = MaterialTheme.typography.bodyMedium, color = swiss.inkSecondary)
-            Spacer(Modifier.height(14.dp))
-            Button(
-                onClick = onCtaClick,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = swiss.heroBg,
-                    contentColor = swiss.inkOnLight
-                )
-            ) {
-                Text(ctaLabel, fontWeight = FontWeight.SemiBold)
+            if (subtitle != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(text = subtitle, style = MaterialTheme.typography.bodyMedium, color = swiss.inkSecondary)
+            }
+            if (onCtaClick != null) {
+                Spacer(Modifier.height(14.dp))
+                Button(
+                    onClick = onCtaClick,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = swiss.heroBg,
+                        contentColor = swiss.inkOnLight
+                    )
+                ) {
+                    Text(ctaLabel, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }

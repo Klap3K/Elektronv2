@@ -9,6 +9,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
 import pl.zse.bydgoszcz.elektron.domain.model.SyncErrors
+import pl.zse.bydgoszcz.elektron.domain.model.SyncOutcome
 import pl.zse.bydgoszcz.elektron.domain.repository.NotificationsRepository
 import pl.zse.bydgoszcz.elektron.domain.sync.SyncCoordinator
 import pl.zse.bydgoszcz.elektron.domain.sync.SyncRequest
@@ -29,13 +30,16 @@ class SyncWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result {
         try {
-            val request = if (inputData.getString("source") == pl.zse.bydgoszcz.elektron.domain.model.SyncOutcome.SUBSTITUTIONS)
-                SyncRequest.of(pl.zse.bydgoszcz.elektron.domain.model.SyncOutcome.SUBSTITUTIONS)
+            val request = if (inputData.getString("source") == SyncOutcome.SUBSTITUTIONS)
+                SyncRequest.of(SyncOutcome.SUBSTITUTIONS)
             else SyncRequest.full(background = inputData.getBoolean("background", false))
             val outcome = coordinator.sync(request)
             // Przerwane przez zmianę klasy / reset: dane pobiera właśnie synchronizacja nowej klasy.
             if (outcome.interrupted) return Result.success()
-            if (outcome.shouldRetry) {
+            // Błąd kalendarza w tle podlega jego pełnemu interwałowi i zostaje zapisany przez koordynator.
+            val retryOutcome = if (request.background && SyncOutcome.CALENDAR in outcome.failures)
+                outcome.copy(failures = outcome.failures - SyncOutcome.CALENDAR) else outcome
+            if (retryOutcome.shouldRetry) {
                 // Bug audytu #9: bez limitu Result.retry() ponawiał się w nieskończoność
                 // przy dłuższej awarii strony szkoły. Po MAX_RETRY_ATTEMPTS oddajemy
                 // kontrolę cyklicznemu harmonogramowi (za 15 min) zamiast dobijać się dalej.

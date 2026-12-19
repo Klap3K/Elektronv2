@@ -11,10 +11,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONArray
 import org.json.JSONObject
 import pl.zse.bydgoszcz.elektron.domain.model.EduVulcanSession
 import java.io.IOException
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.coroutineContext
@@ -44,83 +49,46 @@ class EduVulcanWebAuthenticator @Inject constructor(
         const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
 
-        /**
-         * Zbiera wszystkie ciasteczka sesyjne z systemowego CookieManagera z zachowaniem zakresu hosta,
-         * dzięki czemu ciasteczka SSO (eduvulcan.pl) i sesyjne dziennika (uczen.eduvulcan.pl) nie kolidują.
-         */
+        /** Zbiera ciasteczka widoczne na trasach dziennika i bramki logowania. */
         fun collectStructuredCookies(domain: String, symbol: String): String {
             require(EduVulcanWebSecurity.isTrustedDiaryDomain(domain) &&
                 Regex("[A-Za-z0-9_-]+").matches(symbol)) { "Nieprawidłowa domena eduVULCAN" }
             val cm = CookieManager.getInstance()
             runCatching { cm.flush() }
-
-            val scopedUrls = listOf(
-                Triple("https://uczen.$domain/$symbol/api/Context", "uczen.$domain", "/$symbol"),
-                Triple("https://uczen.$domain/$symbol/App", "uczen.$domain", "/$symbol"),
-                Triple("https://uczen.$domain/$symbol", "uczen.$domain", "/"),
-                Triple("https://uczen.$domain", "uczen.$domain", "/"),
-                Triple("https://wiadomosci.$domain/$symbol", "wiadomosci.$domain", "/"),
-                Triple("https://logowanie.$domain", "logowanie.$domain", "/"),
-                Triple("https://konto.$domain", "konto.$domain", "/"),
-                Triple("https://$domain", domain, "/")
-            )
-            val lines = mutableListOf<String>()
-            val seenScoped = HashSet<String>()
-            for ((url, host, path) in scopedUrls) {
-                val raw = runCatching { cm.getCookie(url) }.getOrNull().orEmpty()
-                if (raw.isBlank()) continue
-                val hostOnly = if (host == domain) 0 else 1
-                raw.split(";").forEach { part ->
-                    val trimmed = part.trim()
-                    val eqIdx = trimmed.indexOf('=')
-                    if (eqIdx > 0) {
-                        val k = trimmed.substring(0, eqIdx).trim()
-                        val v = trimmed.substring(eqIdx + 1).trim()
-                        val dedupeKey = "${host.lowercase()}|$k"
-                        if (k.isNotBlank() && seenScoped.add(dedupeKey)) {
-                            lines.add("${EduVulcanSessionCookieStore.SCOPE_PREFIX}$host|$path|$hostOnly; $k=$v")
-                        }
-                    }
-                }
+            return snapshotCookies(domain, symbol) { url ->
+                runCatching { cm.getCookie(url) }.getOrNull().orEmpty()
             }
-            return lines.joinToString("\n")
         }
 
-        /**
-         * Zbiera płaskie ciasteczka sesyjne z systemowego CookieManagera dla domeny eduVULCAN (kompatybilność).
-         */
-        fun collectCookiesHeader(domain: String, symbol: String): String {
+        internal fun snapshotCookies(domain: String, symbol: String, getCookie: (String) -> String): String {
             require(EduVulcanWebSecurity.isTrustedDiaryDomain(domain) &&
                 Regex("[A-Za-z0-9_-]+").matches(symbol)) { "Nieprawidłowa domena eduVULCAN" }
-            val cm = CookieManager.getInstance()
-            runCatching { cm.flush() }
 
-            val urls = listOf(
-                "https://uczen.$domain/$symbol/api/Context",
-                "https://uczen.$domain/$symbol/App",
-                "https://uczen.$domain/$symbol",
-                "https://uczen.$domain",
-                "https://wiadomosci.$domain/$symbol",
-                "https://$domain"
+            val ssoPaths = listOf("/", "/connect/", "/connect/authorize", "/account/", "/account/login", "/logowanie")
+            val pathsByHost = mapOf(
+                domain to ssoPaths + "/dostep-do-dziennika/",
+                "logowanie.$domain" to ssoPaths,
+                "konto.$domain" to ssoPaths,
+                "uczen.$domain" to listOf("/", "/$symbol", "/$symbol/", "/$symbol/App", "/$symbol/api/", "/$symbol/api/Context"),
+                "wiadomosci.$domain" to listOf("/", "/$symbol", "/$symbol/")
             )
-            val cookieMap = LinkedHashMap<String, String>()
-            for (u in urls) {
-                val raw = runCatching { cm.getCookie(u) }.getOrNull().orEmpty()
-                if (raw.isNotBlank()) {
-                    raw.split(";").forEach { part ->
-                        val trimmed = part.trim()
-                        val eqIdx = trimmed.indexOf('=')
-                        if (eqIdx > 0) {
-                            val k = trimmed.substring(0, eqIdx).trim()
-                            val v = trimmed.substring(eqIdx + 1).trim()
-                            if (k.isNotBlank() && !cookieMap.containsKey(k)) {
-                                cookieMap[k] = v
-                            }
-                        }
+            val snapshot = EduVulcanSessionCookieStore("", syncToWebViewCookieManager = false)
+            for ((host, paths) in pathsByHost) {
+                for (path in paths) {
+                    val url = "https://$host$path".toHttpUrl()
+                    val inherited = snapshot.headerFor(url).split("; ")
+                    val seenNames = HashSet<String>()
+                    // CookieManager udostępnia tylko pary nazw i wartości. Bierzemy pierwszą
+                    // wartość danej nazwy dla adresu i utrwalamy zakres obserwowany na tym hoście.
+                    for (token in getCookie(url.toString()).split(';')) {
+                        val pair = token.trim()
+                        val name = pair.substringBefore('=')
+                        if ('=' !in pair || name.isBlank() || !seenNames.add(name) || pair in inherited) continue
+                        snapshot.mergeHeader("${EduVulcanSessionCookieStore.SCOPE_PREFIX}$host|$path|1; $pair")
                     }
                 }
             }
-            return cookieMap.entries.joinToString("; ") { "${it.key}=${it.value}" }
+            return if (snapshot.hasCookies()) snapshot.serialize() else ""
         }
 
         /**
@@ -182,7 +150,8 @@ class EduVulcanWebAuthenticator @Inject constructor(
             loginUsername: String,
             loginPassword: String,
             preferredPupilName: String = "",
-            profileUrl: String = ""
+            profileUrl: String = "",
+            preferredStudentKey: String = ""
         ): Result<EduVulcanSession> {
             return runCatching {
                 require(EduVulcanWebSecurity.isTrustedDiaryDomain(domain) &&
@@ -197,7 +166,11 @@ class EduVulcanWebAuthenticator @Inject constructor(
 
                 val cleanPreferred = preferredPupilName.substringBefore(" (").trim()
                 var chosen: JSONObject? = null
-                if (cleanPreferred.isNotBlank()) {
+                if (preferredStudentKey.isNotBlank()) {
+                    chosen = (0 until arr.length()).asSequence().mapNotNull { arr.optJSONObject(it) }
+                        .firstOrNull { it.optString("key").ifBlank { it.optString("Key") }.trim() == preferredStudentKey }
+                }
+                if (chosen == null && cleanPreferred.isNotBlank()) {
                     for (i in 0 until arr.length()) {
                         val item = arr.optJSONObject(i) ?: continue
                         val keyCandidate = item.optString("key").ifBlank { item.optString("Key") }
@@ -235,7 +208,7 @@ class EduVulcanWebAuthenticator @Inject constructor(
                 val className = u.optString("oddzial").ifBlank { u.optString("Oddzial") }.trim()
 
                 val cookiesHeader = runCatching {
-                    collectStructuredCookies(domain, symbol).ifBlank { collectCookiesHeader(domain, symbol) }
+                    collectStructuredCookies(domain, symbol)
                 }.getOrDefault("")
 
                 EduVulcanSession(
@@ -310,6 +283,9 @@ class EduVulcanWebAuthenticator @Inject constructor(
                 lower.startsWith("__secure-")
         }
 
+        private val cookieDateFormatter = DateTimeFormatter.ofPattern("EEE, dd MMM uuuu HH:mm:ss 'GMT'", Locale.US)
+            .withZone(ZoneOffset.UTC)
+
         fun seedCookies(domain: String, symbol: String, cookiesHeader: String) {
             if (cookiesHeader.isBlank()) return
             if (!EduVulcanWebSecurity.isTrustedDiaryDomain(domain) ||
@@ -317,40 +293,16 @@ class EduVulcanWebAuthenticator @Inject constructor(
             ) return
             val cm = CookieManager.getInstance()
             cm.setAcceptCookie(true)
-            val scopedPairs = EduVulcanSessionCookieStore.parseScopedPairs(cookiesHeader)
-            if (scopedPairs.isNotEmpty()) {
-                for (seed in scopedPairs) {
-                    val cleanDomain = seed.domain.trimStart('.')
-                    if (!EduVulcanWebSecurity.isTrustedUrl("https://$cleanDomain")) continue
-                    val targetUrl = "https://$cleanDomain${seed.path}"
-                    val cookieName = seed.pair.substringBefore('=')
-                    val httpOnlyAttr = if (seed.httpOnly || isKnownSessionCookie(cookieName)) "; HttpOnly" else ""
-                    val attr = if (seed.hostOnly) {
-                        "Path=${seed.path}; Secure$httpOnlyAttr"
-                    } else {
-                        "Domain=$cleanDomain; Path=${seed.path}; Secure$httpOnlyAttr"
-                    }
-                    runCatching { cm.setCookie(targetUrl, "${seed.pair}; $attr") }
+            for (seed in EduVulcanSessionCookieStore.parseScopedPairs(cookiesHeader, domain)) {
+                val targetUrl = "https://${seed.domain}${seed.path}"
+                val cookie = buildString {
+                    append(seed.pair)
+                    append("; Path=${seed.path}; Secure")
+                    if (!seed.hostOnly) append("; Domain=${seed.domain}")
+                    if (seed.httpOnly || isKnownSessionCookie(seed.pair.substringBefore('='))) append("; HttpOnly")
+                    seed.expiresAtMillis?.let { append("; Expires=${cookieDateFormatter.format(Instant.ofEpochMilli(it))}") }
                 }
-            } else {
-                val targets = listOf(
-                    "https://uczen.$domain/$symbol",
-                    "https://$domain"
-                )
-                cookiesHeader.split(";").forEach { rawPair ->
-                    val trimmed = rawPair.trim()
-                    val eq = trimmed.indexOf('=')
-                    if (eq > 0) {
-                        val name = trimmed.substring(0, eq).trim()
-                        val value = trimmed.substring(eq + 1).trim()
-                        if (name.isNotBlank()) {
-                            val httpOnlyAttr = if (isKnownSessionCookie(name)) "; HttpOnly" else ""
-                            targets.forEach { targetUrl ->
-                                runCatching { cm.setCookie(targetUrl, "$name=$value; Path=/; Secure$httpOnlyAttr") }
-                            }
-                        }
-                    }
-                }
+                runCatching { cm.setCookie(targetUrl, cookie) }
             }
             runCatching { cm.flush() }
         }
@@ -577,6 +529,7 @@ class EduVulcanWebAuthenticator @Inject constructor(
                             'a.panel-access__profile',
                             'a.connected-account.access-row',
                             'a[title="Przejdź do Dziennika"]',
+                            'a[href*="/dziennik?"]',
                             'a[href*="uczen."]'
                         ];
                         var foundProfiles = [];
@@ -606,6 +559,8 @@ class EduVulcanWebAuthenticator @Inject constructor(
                                 aEl.removeAttribute('target');
                                 var rawAttrHref = aEl.getAttribute('href') || '';
                                 var linkHref = aEl.href || rawAttrHref || '';
+                                if (selectorGroups[s] === 'a[href*="/dziennik?"]' &&
+                                    (aEl.origin !== window.location.origin || aEl.pathname !== '/dziennik' || !aEl.search)) continue;
                                 if (!rawAttrHref || rawAttrHref === '#' || rawAttrHref.indexOf('javascript:') === 0) {
                                     continue;
                                 }
@@ -699,7 +654,7 @@ class EduVulcanWebAuthenticator @Inject constructor(
                                         var txt = ((p.title || '') + ' ' + (p.subtitle || '')).toLowerCase();
                                         return txt.indexOf(prefPupil) !== -1;
                                     });
-                                    if (byPupil.length > 0) matchedProfile = byPupil[0];
+                                    if (byPupil.length === 1) matchedProfile = byPupil[0];
                                 }
                             }
 
@@ -739,10 +694,13 @@ class EduVulcanWebAuthenticator @Inject constructor(
                             path.toLowerCase().indexOf('/logowanie') !== -1 ||
                             path.toLowerCase().indexOf('/account/login') !== -1;
 
-                        var passField = isLoginHost ? (document.getElementById('Password') || document.querySelector('input[name="Password"]')) : null;
-                        var userField = isLoginHost ? (document.getElementById('UserName') || document.querySelector('input[name="UserName"]')) : null;
+                        var passField = isLoginHost ? (document.getElementById('Password') || document.querySelector('input[name="Password" i]')) : null;
+                        var userField = isLoginHost ? (document.getElementById('UserName') || document.querySelector('input[name="UserName" i]')) : null;
+                        var captchaChallenge = document.getElementById('captcha') ||
+                            document.querySelector('.captcha-wrapper, #captcha-progress-wrapper, #captcha-response, .g-recaptcha, .h-captcha, .cf-turnstile');
 
-                        if (failNoCreds && (path.toLowerCase().indexOf('/logowanie') !== -1 || (passField && passField.offsetParent !== null) || (userField && userField.offsetParent !== null))) {
+                        if (failNoCreds && isLoginHost && ((captchaChallenge && captchaChallenge.offsetParent !== null) ||
+                            (passField && passField.offsetParent !== null) || (userField && userField.offsetParent !== null))) {
                             if (!window.__evNoCredsReported) {
                                 window.__evNoCredsReported = true;
                                 AndroidEduVulcan.onLoginError('SESSION_REAUTH_REQUIRED');
@@ -763,16 +721,13 @@ class EduVulcanWebAuthenticator @Inject constructor(
                             }
                         }
 
-                        var hasCaptchaChallenge = !!(document.getElementById('captcha') ||
-                            document.querySelector('.captcha-wrapper, #captcha-progress-wrapper, #captcha-response, .g-recaptcha, .h-captcha, .cf-turnstile'));
-
                         // Krok B: Pole hasła widoczne
                         if (passField && passField.offsetParent !== null) {
                             if (uPass.length > 0 && !window.__evPassFilled) {
                                 window.__evPassFilled = true;
                                 setNativeValue(passField, uPass);
                             }
-                            if (hasCaptchaChallenge) {
+                            if (captchaChallenge) {
                                 if (!window.__evCaptchaNotified) {
                                     window.__evCaptchaNotified = true;
                                     AndroidEduVulcan.onStatus('CAPTCHA_WAIT:Dokończ weryfikację bezpieczeństwa i kliknij „Zaloguj” poniżej');
@@ -801,7 +756,7 @@ class EduVulcanWebAuthenticator @Inject constructor(
                                 window.__evUserSent = true;
                                 AndroidEduVulcan.onStatus('Wprowadzanie loginu...');
                                 setNativeValue(userField, uName);
-                                if (!hasCaptchaChallenge) {
+                                if (!captchaChallenge) {
                                     setTimeout(function() {
                                         var nextBtn = document.getElementById('btNext') ||
                                                       document.getElementById('btLogOn') ||
@@ -852,12 +807,13 @@ class EduVulcanWebAuthenticator @Inject constructor(
     @SuppressLint("SetJavaScriptEnabled")
     suspend fun refreshSessionSilently(
         username: String,
-        password: String,
+        @Suppress("UNUSED_PARAMETER") password: String,
         timeoutMs: Long = 20_000L,
         savedCookiesHeader: String = "",
         preferredSymbol: String = "",
         preferredDomain: String = "eduvulcan.pl",
-        preferredPupilName: String = ""
+        preferredPupilName: String = "",
+        preferredStudentKey: String = ""
     ): Result<EduVulcanSession> {
         val hasSavedCookies = savedCookiesHeader.isNotBlank() &&
             EduVulcanWebSecurity.isTrustedDiaryDomain(preferredDomain) &&
@@ -937,7 +893,7 @@ class EduVulcanWebAuthenticator @Inject constructor(
                                         if (err == "SESSION_REAUTH_REQUIRED") {
                                             cont.resume(Result.failure(EduVulcanSessionExpiredException("Sesja eduVULCAN wygasła – zaloguj się ponownie.")))
                                         } else {
-                                            cont.resume(Result.failure(EduVulcanSessionExpiredException("Logowanie eduVULCAN odrzucone: $err")))
+                                            cont.resume(Result.failure(IOException("Logowanie eduVULCAN odrzucone: $err")))
                                         }
                                     }
                                 }
@@ -954,8 +910,9 @@ class EduVulcanWebAuthenticator @Inject constructor(
                                             symbol = city,
                                             contextJson = contextJson,
                                             loginUsername = username,
-                                            loginPassword = password,
+                                            loginPassword = "",
                                             preferredPupilName = preferredPupilName,
+                                            preferredStudentKey = preferredStudentKey,
                                             profileUrl = profileUrl
                                         )
                                         cont.resume(parsed)
@@ -983,7 +940,7 @@ class EduVulcanWebAuthenticator @Inject constructor(
                             }
                         }
 
-                        wv.loadUrl(DIARY_ACCESS_URL)
+                        wv.loadUrl("https://$preferredDomain/dostep-do-dziennika/")
                     }
                 }
 

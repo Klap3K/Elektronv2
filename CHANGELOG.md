@@ -4,7 +4,14 @@ Wszystkie istotne zmiany w Elektron-Vulcan. Format oparty na
 [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numeracja wersji zgodna z
 [SemVer](https://semver.org/lang/pl/). W nawiasie `versionCode` z Androida.
 
-**Aktualna wersja stabilna: [2.3.1] (build 64)** • [Pobierz Elektron-Vulcan.apk (v2.3.1)](https://github.com/Klap3K/Elektronv2/releases/download/v2.3.1/Elektron-Vulcan.apk)
+**Aktualna wersja stabilna: [2.3.2] (build 65)** • [Pobierz Elektron-Vulcan.apk (v2.3.2)](https://github.com/Klap3K/Elektronv2/releases/download/v2.3.2/Elektron-Vulcan.apk)
+
+## [2.3.2] - 2026-12-19 (65)
+
+- Odnawianie sesji przez linki portalu, nocne podtrzymywanie i synchronizacja po powrocie do aplikacji.
+- Ponowne logowanie z Dziennika i Ustawień po wygaśnięciu sesji.
+
+Szczegóły w [opisie wydania](release-notes/2.3.2.md).
 
 ## [2.3.1] - 2026-12-18 (64)
 

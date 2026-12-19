@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import pl.zse.bydgoszcz.elektron.data.remote.vulcan.EduVulcanSessionExpiredException
 import pl.zse.bydgoszcz.elektron.domain.model.EduVulcanSession
 import pl.zse.bydgoszcz.elektron.domain.model.OverallAttendance
 import pl.zse.bydgoszcz.elektron.domain.model.VulcanAccount
@@ -84,6 +85,9 @@ class AttendanceViewModel @Inject constructor(
             try {
                 val account = runCatching { calendarRepo.vulcanAccount.first() }.getOrNull()
                 val syncRes = calendarRepo.sync()
+                if (calendarRepo.eduVulcanReauthRequired.first() ||
+                    syncRes.exceptionOrNull() is EduVulcanSessionExpiredException
+                ) return@launch
                 // calendarRepo.sync() synchronizuje również frekwencję dla konta eduVULCAN;
                 // repo.sync() wywołujemy tylko jako fallback (np. dla danych demo lub częściowego błędu).
                 if (account == null || !account.isEduVulcan || syncRes.isFailure) {

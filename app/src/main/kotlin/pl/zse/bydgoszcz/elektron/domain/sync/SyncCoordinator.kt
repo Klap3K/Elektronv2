@@ -26,13 +26,16 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import pl.zse.bydgoszcz.elektron.data.local.AppDatabase
+import pl.zse.bydgoszcz.elektron.data.local.SyncStateEntity
 import pl.zse.bydgoszcz.elektron.domain.model.LessonGroups
 import pl.zse.bydgoszcz.elektron.domain.model.SyncOutcome
 import pl.zse.bydgoszcz.elektron.domain.repository.AnnouncementsRepository
+import pl.zse.bydgoszcz.elektron.domain.repository.CalendarRepository
 import pl.zse.bydgoszcz.elektron.domain.repository.NotificationsRepository
 import pl.zse.bydgoszcz.elektron.domain.repository.SettingsRepository
 import pl.zse.bydgoszcz.elektron.domain.repository.SubstitutionsRepository
 import pl.zse.bydgoszcz.elektron.domain.repository.TimetableRepository
+import pl.zse.bydgoszcz.elektron.domain.util.runCatchingCancellable
 import pl.zse.bydgoszcz.elektron.widget.WidgetUpdater
 import pl.zse.bydgoszcz.elektron.work.LessonReminderScheduler
 import pl.zse.bydgoszcz.elektron.work.NotificationSink
@@ -81,7 +84,7 @@ class SyncCoordinator @Inject constructor(
     private val widgetUpdater: WidgetUpdater,
     private val reminders: LessonReminderScheduler,
     private val db: AppDatabase,
-    private val calendarRepo: pl.zse.bydgoszcz.elektron.domain.repository.CalendarRepository? = null,
+    private val calendarRepo: CalendarRepository? = null,
     private val liveBellScheduler: pl.zse.bydgoszcz.elektron.service.LiveBellScheduler? = null,
     private val autoDndScheduler: pl.zse.bydgoszcz.elektron.service.AutoDndScheduler? = null
 ) {
@@ -234,24 +237,26 @@ class SyncCoordinator @Inject constructor(
             else "source_$source"
         val loaded = notificationsRepo.observeLoadedResources().first()
         val time = localTime()
-        val sources = request.sources.filterTo(mutableSetOf()) { source ->
-            val last = db.syncStateDao().get(sourceKey(source))
-            // Ogłoszenia: odstęp także od nieudanej próby - trwale nieczytelny kanał RSS był
-            // pobierany przy każdym przebiegu (co 15 min, także w nocy). Plan i zastępstwa po
-            // błędzie nadal są ponawiane od razu.
+        val lastCalendarCheck = if (request.background && SyncOutcome.CALENDAR in request.sources)
+            db.syncStateDao().get(sourceKey(SyncOutcome.CALENDAR)) else null
+        val sources = if (!request.background) request.sources else request.sources.filterTo(mutableSetOf()) { source ->
             val announcements = source == SyncOutcome.ANNOUNCEMENTS
+            val calendar = source == SyncOutcome.CALENDAR
+            val last = if (calendar) lastCalendarCheck else db.syncStateDao().get(sourceKey(source))
+            // Odstęp dla ogłoszeń i pełnego pobrania kalendarza liczy się również od nieudanej próby.
+            // Chroni to przed powtarzaniem tych samych żądań przy awarii RSS lub limicie eduVULCAN.
             // Niepełna strona zastępstw (kilka nieczytelnych wierszy) to pobrane dane z ostrzeżeniem,
             // a nie awaria: zwykły odstęp, zamiast pobierania co 15 min także w nocy.
-            val reference = if (announcements) last?.lastSyncEpochSeconds
+            val reference = if (announcements || calendar) last?.lastSyncEpochSeconds
                 else last?.takeIf { it.status == "ok" || IncompleteSchoolDataException.isWarning(it.message) }?.lastSyncEpochSeconds
             // Nigdy nie pobrane - od razu (także ogłoszenia, dopóki nie było nieudanej próby).
             // CALENDAR nie ma flagi "loaded" w SyncCoordinatorze (zarządza stanem przez sync_state),
             // więc bez tego warunku uruchamiałby pełny sync eduVULCAN co 15 min także w nocy.
             val neverLoaded = source != SyncOutcome.SIDEBAR &&
-                source != SyncOutcome.CALENDAR &&
+                !calendar &&
                 source !in loaded &&
                 !(announcements && last?.status == "error")
-            !request.background || neverLoaded || BackgroundSyncPolicy.isDue(source, reference, now, time)
+            neverLoaded || BackgroundSyncPolicy.isDue(source, reference, now, time)
         }
         val failed = ConcurrentHashMap<String, Throwable>()
         val ok = ConcurrentHashMap.newKeySet<String>()
@@ -301,22 +306,10 @@ class SyncCoordinator @Inject constructor(
                             }
                         )
                     }
-                } else if (SyncOutcome.CALENDAR in request.sources && calendarRepo != null && !BackgroundSyncPolicy.isNight(time)) {
-                    val lastKeepAlive = db.syncStateDao().get("source_calendar_keepalive")?.lastSyncEpochSeconds
-                    if (BackgroundSyncPolicy.isKeepAliveDue(lastKeepAlive, now)) {
-                        launch {
-                            // Między pełnymi synchronizacjami kalendarza (w dzień) lekkie pingowanie
-                            // utrzymuje aktywność sesji i zapisuje przesuwane ciasteczka eduVULCAN.
-                            pl.zse.bydgoszcz.elektron.domain.util.runCatchingCancellable {
-                                calendarRepo.keepAliveEduVulcanSession()
-                                db.syncStateDao().upsert(
-                                    pl.zse.bydgoszcz.elektron.data.local.SyncStateEntity(
-                                        "source_calendar_keepalive", now, "ok", null
-                                    )
-                                )
-                            }
-                        }
-                    }
+                } else if (request.background && SyncOutcome.CALENDAR in request.sources && calendarRepo != null &&
+                    BackgroundSyncPolicy.isKeepAliveDue(lastCalendarCheck?.lastSyncEpochSeconds, now)
+                ) {
+                    launch { keepEduVulcanSessionAlive(calendarRepo, now) }
                 }
             }
             val outcome = SyncOutcome(ok.toSet(), failed.toMap())
@@ -379,6 +372,41 @@ class SyncCoordinator @Inject constructor(
                 if (sources.isNotEmpty()) pl.zse.bydgoszcz.elektron.domain.util.runCatchingCancellable { widgetUpdater.updateNow() }
                     .onFailure { Log.w(TAG, "Nie udało się odświeżyć widżetów", it) }
             }
+        }
+    }
+
+    /** Po uśpieniu Android mógł pominąć kilka cykli. Sprawdzamy wyłącznie zaległy dziennik. */
+    suspend fun syncEduVulcanOnForeground() = withContext(Dispatchers.IO) {
+        val calendar = calendarRepo ?: return@withContext
+        runCatchingCancellable {
+            val now = Instant.now().epochSecond
+            val lastAttempt = db.syncStateDao().get("source_calendar")?.lastSyncEpochSeconds
+            if (!BackgroundSyncPolicy.isDue(SyncOutcome.CALENDAR, lastAttempt, now, localTime())) return@runCatchingCancellable
+            if (calendar.eduVulcanReauthRequired.first() || calendar.vulcanAccount.first()?.isEduVulcan != true) {
+                return@runCatchingCancellable
+            }
+            // Logowanie i ręczne odświeżenie w Dzienniku zapisują czas bezpośrednio w repozytorium.
+            if (BackgroundSyncPolicy.isDue(SyncOutcome.CALENDAR, calendar.lastSyncEpochSeconds.first(), now, localTime())) {
+                sync(SyncRequest(setOf(SyncOutcome.CALENDAR), background = true))
+            }
+        }.onFailure { Log.w(TAG, "Sprawdzenie sesji po powrocie do aplikacji nie powiodło się", it) }
+        Unit
+    }
+
+    private suspend fun keepEduVulcanSessionAlive(calendar: CalendarRepository, now: Long) {
+        runCatchingCancellable {
+            val syncState = db.syncStateDao()
+            val key = "source_calendar_keepalive"
+            val lastKeepAlive = syncState.get(key)?.lastSyncEpochSeconds
+            if (!BackgroundSyncPolicy.isKeepAliveDue(lastKeepAlive, now)) return@runCatchingCancellable
+            if (calendar.eduVulcanReauthRequired.first() || calendar.vulcanAccount.first()?.isEduVulcan != true) {
+                return@runCatchingCancellable
+            }
+
+            // Osobny znacznik ogranicza również ponowienia po błędzie pingu.
+            val result = runCatchingCancellable { calendar.keepAliveEduVulcanSession() }
+            val status = if (result.isSuccess) "ok" else "error"
+            syncState.upsert(SyncStateEntity(key, now, status, null))
         }
     }
 

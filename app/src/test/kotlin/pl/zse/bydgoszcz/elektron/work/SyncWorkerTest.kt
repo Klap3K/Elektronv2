@@ -9,6 +9,7 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -18,6 +19,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import pl.zse.bydgoszcz.elektron.data.local.AppDatabase
+import pl.zse.bydgoszcz.elektron.data.local.SyncStateEntity
 import pl.zse.bydgoszcz.elektron.data.remote.dto.ArchiveItemDto
 import pl.zse.bydgoszcz.elektron.data.remote.dto.ClassListItemDto
 import pl.zse.bydgoszcz.elektron.data.remote.dto.LessonCellDto
@@ -31,7 +33,12 @@ import pl.zse.bydgoszcz.elektron.data.remote.sources.TimetableSource
 import pl.zse.bydgoszcz.elektron.data.repository.NotificationsRepositoryImpl
 import pl.zse.bydgoszcz.elektron.data.repository.inMemoryDb
 import pl.zse.bydgoszcz.elektron.domain.model.Announcement
+import pl.zse.bydgoszcz.elektron.domain.model.EduVulcanSession
 import pl.zse.bydgoszcz.elektron.domain.model.Substitution
+import pl.zse.bydgoszcz.elektron.domain.model.SchoolEvent
+import pl.zse.bydgoszcz.elektron.domain.model.VulcanAccount
+import pl.zse.bydgoszcz.elektron.domain.model.VulcanRegistrationInput
+import pl.zse.bydgoszcz.elektron.domain.repository.CalendarRepository
 import pl.zse.bydgoszcz.elektron.testutil.FakeSettings
 import pl.zse.bydgoszcz.elektron.domain.model.ReminderMode
 import android.app.AlarmManager
@@ -39,8 +46,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.robolectric.Shadows.shadowOf
 import pl.zse.bydgoszcz.elektron.testutil.TestCoordinator
+import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
 /**
@@ -83,6 +92,43 @@ class SyncWorkerTest {
         override suspend fun postGeneric(title: String, body: String, deepLink: String?) {}
     }
 
+    private class Calendar : CalendarRepository {
+        var account: VulcanAccount? = VulcanAccount(
+            symbol = "test", pupilId = 1, pupilName = "Uczeń", schoolName = "Szkoła",
+            restUrl = "https://dziennik.example.test/test"
+        )
+        val requests = mutableListOf<String>()
+        var syncError: IOException? = null
+        var keepAliveError: IOException? = null
+        var needsReauth = false
+        override val eduVulcanReauthRequired get() = flowOf(needsReauth)
+
+        override val calendarUrl = flowOf(null)
+        override val lastSyncEpochSeconds = flowOf(null)
+        override val lastSyncError = flowOf(null)
+        override val vulcanAccount get() = flowOf(account)
+        override fun observeEventsForDate(date: LocalDate) = flowOf(emptyList<SchoolEvent>())
+        override fun observeEventsForRange(from: LocalDate, to: LocalDate) = flowOf(emptyList<SchoolEvent>())
+        override fun observeUpcomingEvents(limit: Int) = flowOf(emptyList<SchoolEvent>())
+        override suspend fun setCalendarUrl(url: String?) = error("Unexpected calendar configuration")
+        override suspend fun connectEduVulcan(session: EduVulcanSession) = error("Unexpected account connection")
+        override suspend fun loginEduVulcanWithPassword(username: String, password: String) = error("Unexpected login")
+        override suspend fun refreshEduVulcanSession() = error("Unexpected refresh")
+        override suspend fun registerVulcan(input: VulcanRegistrationInput) = error("Unexpected registration")
+        override suspend fun clearVulcanAccount() = error("Unexpected account removal")
+        override suspend fun clear() = error("Unexpected calendar clearing")
+
+        override suspend fun sync(): Result<Int> {
+            requests += "sync"
+            return syncError?.let { Result.failure(it) } ?: Result.success(1)
+        }
+
+        override suspend fun keepAliveEduVulcanSession() {
+            requests += "ping"
+            keepAliveError?.let { throw it }
+        }
+    }
+
     // --- Środowisko ---
 
     private val context: Context = ApplicationProvider.getApplicationContext()
@@ -102,8 +148,12 @@ class SyncWorkerTest {
 
     private lateinit var notificationsRepo: NotificationsRepositoryImpl
 
-    private fun runWorker(background: Boolean = false, time: java.time.LocalTime? = null): ListenableWorker.Result {
-        val t = TestCoordinator(context, db, settings, timetableSource, subsSource, Anns(), sink)
+    private fun runWorker(
+        background: Boolean = false,
+        time: LocalTime? = null,
+        calendarRepo: CalendarRepository? = null
+    ): ListenableWorker.Result {
+        val t = TestCoordinator(context, db, settings, timetableSource, subsSource, Anns(), sink, calendarRepo)
         time?.let { at -> t.coordinator.localTime = { at } }
         notificationsRepo = t.notificationsRepo
         val fakeUpdateRepo = object : pl.zse.bydgoszcz.elektron.domain.repository.UpdateRepository {
@@ -175,6 +225,106 @@ class SyncWorkerTest {
         subsSource.items = listOf(sub(1))
         runWorker()
         // Wszystko świeże, w nocy nic nie jest do sprawdzenia: sukces, nie ponowienia co 30 s.
-        assertEquals(ListenableWorker.Result.success(), runWorker(background = true, time = java.time.LocalTime.of(23, 30)))
+        assertEquals(ListenableWorker.Result.success(), runWorker(background = true, time = LocalTime.of(23, 30)))
+    }
+
+    @Test
+    fun periodAfterMidnightPingsWithoutChangingTheLastFullSync() {
+        val calendar = Calendar()
+        runWorker(calendarRepo = calendar)
+        val lastSchoolSync = runBlocking { notificationsRepo.getLastSyncAt() }
+        val midnightSync = lastFullCalendarSync(minutesAgo = 15)
+
+        assertEquals(ListenableWorker.Result.success(), runWorker(true, LocalTime.of(0, 25), calendar))
+        assertEquals(listOf("sync", "ping"), calendar.requests)
+        assertEquals(midnightSync, runBlocking { db.syncStateDao().get(midnightSync.key) })
+        assertEquals(lastSchoolSync, runBlocking { notificationsRepo.getLastSyncAt() })
+    }
+
+    @Test
+    fun retryShortlyAfterFailedPingDoesNotRepeatItOrFailTheWorker() {
+        val calendar = Calendar().apply { keepAliveError = IOException("HTTP 503") }
+        runWorker(calendarRepo = calendar)
+        lastFullCalendarSync(minutesAgo = 15)
+
+        repeat(2) {
+            assertEquals(ListenableWorker.Result.success(), runWorker(true, LocalTime.NOON, calendar))
+        }
+        assertEquals(listOf("sync", "ping"), calendar.requests)
+    }
+
+    @Test
+    fun recentFullSyncSuppressesPingDuringTheDay() {
+        val calendar = Calendar()
+        runWorker(calendarRepo = calendar)
+        runWorker(true, LocalTime.NOON, calendar)
+
+        assertEquals(listOf("sync"), calendar.requests)
+    }
+
+    @Test
+    fun nightCycleUsesFullSyncAtItsIntervalEvenAfterARecentPing() {
+        val calendar = Calendar()
+        runWorker(calendarRepo = calendar)
+        lastFullCalendarSync(minutesAgo = 135)
+        runWorker(true, LocalTime.of(2, 25), calendar)
+        lastFullCalendarSync(minutesAgo = 150)
+        runWorker(true, LocalTime.of(2, 40), calendar)
+
+        assertEquals(listOf("sync", "ping", "sync"), calendar.requests)
+    }
+
+    @Test
+    fun calendarFailureWaitsForNextFullIntervalAndAllowsLightPingInBetween() {
+        val calendar = Calendar()
+        runWorker(calendarRepo = calendar)
+        lastFullCalendarSync(minutesAgo = 150)
+        calendar.syncError = IOException("HTTP 503")
+        assertEquals(ListenableWorker.Result.success(), runWorker(true, LocalTime.of(2, 40), calendar))
+        assertEquals(ListenableWorker.Result.success(), runWorker(true, LocalTime.of(2, 41), calendar))
+
+        lastFullCalendarSync(minutesAgo = 15, status = "error")
+        assertEquals(ListenableWorker.Result.success(), runWorker(true, LocalTime.of(2, 55), calendar))
+        assertEquals(listOf("sync", "sync", "ping"), calendar.requests)
+    }
+
+    @Test
+    fun returningAfterMissingTheNightlyRunsCatchesUpOnce() = runBlocking {
+        val calendar = Calendar()
+        val coordinator = TestCoordinator(context, db, settings, timetableSource, subsSource, Anns(), sink, calendar).coordinator
+        lastFullCalendarSync(minutesAgo = 360)
+        coordinator.syncEduVulcanOnForeground()
+        coordinator.syncEduVulcanOnForeground()
+        assertEquals(listOf("sync"), calendar.requests)
+        assertNull(db.syncStateDao().get("source_subs"))
+        lastFullCalendarSync(minutesAgo = 360)
+        calendar.needsReauth = true
+        coordinator.syncEduVulcanOnForeground()
+        calendar.account = null
+        calendar.needsReauth = false
+        coordinator.syncEduVulcanOnForeground()
+        assertEquals(listOf("sync"), calendar.requests)
+    }
+
+    @Test
+    fun periodicSyncPingsOnlyAConnectedEduVulcanAccount() {
+        val calendar = Calendar()
+        runWorker(calendarRepo = calendar)
+        lastFullCalendarSync(minutesAgo = 15)
+        calendar.needsReauth = true
+        runWorker(true, LocalTime.NOON, calendar)
+        calendar.needsReauth = false
+        calendar.account = calendar.account?.copy(isEduVulcan = false)
+        runWorker(true, LocalTime.NOON, calendar)
+        calendar.account = null
+        runWorker(true, LocalTime.NOON, calendar)
+
+        assertEquals(listOf("sync"), calendar.requests)
+        assertNull(runBlocking { db.syncStateDao().get("source_calendar_keepalive") })
+    }
+
+    private fun lastFullCalendarSync(minutesAgo: Long, status: String = "ok"): SyncStateEntity = runBlocking {
+        SyncStateEntity("source_calendar", Instant.now().minusSeconds(minutesAgo * 60).epochSecond, status, null)
+            .also { db.syncStateDao().upsert(it) }
     }
 }

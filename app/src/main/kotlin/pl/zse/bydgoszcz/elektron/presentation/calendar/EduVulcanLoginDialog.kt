@@ -6,6 +6,9 @@ import android.os.Looper
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -73,6 +76,7 @@ import pl.zse.bydgoszcz.elektron.data.remote.vulcan.EduVulcanWebViewClient
 import pl.zse.bydgoszcz.elektron.data.remote.vulcan.EduVulcanProfileTile
 import pl.zse.bydgoszcz.elektron.data.remote.vulcan.EduVulcanWebAuthenticator
 import pl.zse.bydgoszcz.elektron.domain.model.EduVulcanSession
+import pl.zse.bydgoszcz.elektron.domain.model.VulcanAccount
 
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
@@ -80,19 +84,23 @@ fun EduVulcanLoginDialog(
     onDismiss: () -> Unit,
     onSessionConnected: (EduVulcanSession) -> Unit,
     initialErrorMessage: String? = null,
-    initialUsername: String = ""
+    initialUsername: String = "",
+    reauthenticateAccount: VulcanAccount? = null
 ) {
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val reauthAccount = remember { reauthenticateAccount }
 
     var username by remember(initialUsername) { mutableStateOf(initialUsername) }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
 
-    var isLoggingIn by remember { mutableStateOf(false) }
+    var isLoggingIn by remember { mutableStateOf(reauthAccount != null) }
     var isOpeningProfile by remember { mutableStateOf(false) }
-    var showWebViewPreview by remember { mutableStateOf(false) }
+    var showWebViewPreview by remember { mutableStateOf(reauthAccount != null) }
     var forceShowInputs by remember { mutableStateOf(false) }
-    var statusMessage by remember { mutableStateOf("Wpisz login/e-mail oraz hasło do konta eduVULCAN") }
+    var statusMessage by remember {
+        mutableStateOf(if (reauthAccount != null) "Zaloguj się na stronie eduVULCAN." else "")
+    }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var detectedProfiles by remember { mutableStateOf<List<EduVulcanProfileTile>>(emptyList()) }
 
@@ -114,7 +122,7 @@ fun EduVulcanLoginDialog(
             while (isLoggingIn) {
                 delay(1200L)
                 secondsElapsed++
-                val sendCreds = isLoginPageUrl(webViewRef?.url)
+                val sendCreds = reauthAccount == null && isLoginPageUrl(webViewRef?.url)
                 val js = EduVulcanWebAuthenticator.buildAutomationJs(
                     username = if (sendCreds) currentUsername.trim() else "",
                     password = if (sendCreds) currentPassword else "",
@@ -132,18 +140,18 @@ fun EduVulcanLoginDialog(
     }
 
     DisposableEffect(Unit) {
-        onDispose {
-            runCatching {
-                webViewRef?.stopLoading()
-                webViewRef?.destroy()
-            }
-        }
+        onDispose { isLoggingIn = false }
     }
 
     val inputsCollapsed = isLoggingIn && (showWebViewPreview || detectedProfiles.isNotEmpty()) && !forceShowInputs
 
     Dialog(
-        onDismissRequest = { if (!isLoggingIn) onDismiss() },
+        onDismissRequest = {
+            if (!isLoggingIn || reauthAccount != null) {
+                isLoggingIn = false
+                onDismiss()
+            }
+        },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
@@ -165,12 +173,12 @@ fun EduVulcanLoginDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Logowanie do eduVULCAN",
+                        text = if (reauthAccount == null) "Logowanie do eduVULCAN" else "Odnów sesję eduVULCAN",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f)
                     )
-                    if (inputsCollapsed) {
+                    if (inputsCollapsed && reauthAccount == null) {
                         TextButton(onClick = { forceShowInputs = true }) {
                             Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
@@ -179,7 +187,13 @@ fun EduVulcanLoginDialog(
                     }
                 }
 
-                if (!inputsCollapsed) {
+                if (reauthAccount != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Wybierz profil „${reauthAccount.pupilName}”. $EDU_VULCAN_CACHED_DATA_AVAILABLE",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                } else if (!inputsCollapsed) {
                     if (!initialErrorMessage.isNullOrBlank()) {
                         Spacer(Modifier.height(8.dp))
                         Surface(
@@ -290,10 +304,12 @@ fun EduVulcanLoginDialog(
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f)
                         )
-                        TextButton(onClick = { showWebViewPreview = !showWebViewPreview }) {
-                            Icon(Icons.Outlined.Web, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(if (showWebViewPreview) "Ukryj stronę" else "Pokaż stronę")
+                        if (reauthAccount == null) {
+                            TextButton(onClick = { showWebViewPreview = !showWebViewPreview }) {
+                                Icon(Icons.Outlined.Web, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(if (showWebViewPreview) "Ukryj stronę" else "Pokaż stronę")
+                            }
                         }
                     }
                 }
@@ -396,7 +412,8 @@ fun EduVulcanLoginDialog(
                     val webViewHeight = if (detectedProfiles.isNotEmpty()) 300.dp else 440.dp
                     Box(
                         modifier = if (showWebViewPreview) {
-                            Modifier
+                            val webModifier = if (reauthAccount != null) Modifier.weight(1f, fill = false) else Modifier
+                            webModifier
                                 .fillMaxWidth()
                                 .height(webViewHeight)
                                 .padding(top = 8.dp)
@@ -483,8 +500,8 @@ fun EduVulcanLoginDialog(
                                                     errorMessage = err
                                                     isOpeningProfile = false
                                                     showWebViewPreview = true
-                                                    forceShowInputs = true
-                                                    statusMessage = "Sprawdź dane logowania lub dokończ w oknie poniżej"
+                                                    forceShowInputs = reauthAccount == null
+                                                    statusMessage = "Sprawdź dane logowania na stronie eduVULCAN."
                                                 }
                                             }
 
@@ -501,15 +518,21 @@ fun EduVulcanLoginDialog(
                                                         domain = domain,
                                                         symbol = city,
                                                         contextJson = contextJson,
-                                                        loginUsername = username.trim().ifBlank { initialUsername },
-                                                        loginPassword = password,
+                                                        loginUsername = reauthAccount?.loginUsername
+                                                            ?: username.trim().ifBlank { initialUsername },
+                                                        loginPassword = if (reauthAccount == null) password else "",
+                                                        preferredStudentKey = reauthAccount?.studentKey.orEmpty(),
                                                         profileUrl = profileUrl
                                                     )
                                                     parsed.fold(
                                                         onSuccess = { session ->
                                                             isLoggingIn = false
                                                             isOpeningProfile = false
-                                                            onSessionConnected(session)
+                                                            if (reauthAccount != null && !reauthAccount.sameDiaryAs(session.toVulcanAccount())) {
+                                                                errorMessage = "Wybierz profil „${reauthAccount.pupilName}”. Jeśli dane profilu się zmieniły, wybierz inny profil w ustawieniach dziennika."
+                                                            } else {
+                                                                onSessionConnected(session)
+                                                            }
                                                         },
                                                         onFailure = { e ->
                                                             isOpeningProfile = false
@@ -524,9 +547,37 @@ fun EduVulcanLoginDialog(
 
                                     webChromeClient = WebChromeClient()
                                     webViewClient = object : EduVulcanWebViewClient() {
+                                        override fun onReceivedError(
+                                            view: WebView,
+                                            request: WebResourceRequest,
+                                            error: WebResourceError
+                                        ) {
+                                            super.onReceivedError(view, request, error)
+                                            if (request.isForMainFrame) showReauthConnectionError()
+                                        }
+
+                                        override fun onReceivedHttpError(
+                                            view: WebView,
+                                            request: WebResourceRequest,
+                                            errorResponse: WebResourceResponse
+                                        ) {
+                                            super.onReceivedHttpError(view, request, errorResponse)
+                                            if (request.isForMainFrame && errorResponse.statusCode >= 500) {
+                                                showReauthConnectionError()
+                                            }
+                                        }
+
+                                        private fun showReauthConnectionError() {
+                                            if (reauthAccount != null && isLoggingIn) {
+                                                isLoggingIn = false
+                                                isOpeningProfile = false
+                                                errorMessage = "Strona logowania jest chwilowo niedostępna. Spróbuj ponownie."
+                                            }
+                                        }
+
                                         override fun onPageFinished(view: WebView?, url: String?) {
                                             super.onPageFinished(view, url)
-                                            val sendCreds = isLoginPageUrl(url)
+                                            val sendCreds = reauthAccount == null && isLoginPageUrl(url)
                                             val js = EduVulcanWebAuthenticator.buildAutomationJs(
                                                 username = if (sendCreds) currentUsername.trim() else "",
                                                 password = if (sendCreds) currentPassword else "",
@@ -534,8 +585,6 @@ fun EduVulcanLoginDialog(
                                             )
                                             EduVulcanWebSecurity.evaluate(view, js)
                                         }
-
-
                                     }
 
                                     webViewRef = this
@@ -562,27 +611,34 @@ fun EduVulcanLoginDialog(
                 ) {
                     TextButton(
                         onClick = {
-                            if (isLoggingIn) {
+                            if (reauthAccount != null) {
+                                isLoggingIn = false
+                                onDismiss()
+                            } else if (isLoggingIn) {
                                 isLoggingIn = false
                                 isOpeningProfile = false
                                 showWebViewPreview = false
                                 forceShowInputs = false
                                 detectedProfiles = emptyList()
-                                runCatching {
-                                    webViewRef?.stopLoading()
-                                    webViewRef?.destroy()
-                                }
-                                webViewRef = null
                             } else {
                                 onDismiss()
                             }
                         }
                     ) {
-                        Text(if (isLoggingIn) "Wróć" else "Anuluj")
+                        Text(if (isLoggingIn && reauthAccount == null) "Wróć" else "Anuluj")
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (!isLoggingIn) {
+                        if (reauthAccount != null && !isLoggingIn) {
+                            Button(onClick = {
+                                errorMessage = null
+                                detectedProfiles = emptyList()
+                                statusMessage = "Zaloguj się na stronie eduVULCAN."
+                                isLoggingIn = true
+                            }) {
+                                Text("Otwórz stronę logowania")
+                            }
+                        } else if (reauthAccount == null && !isLoggingIn) {
                             OutlinedButton(
                                 onClick = {
                                     errorMessage = null
@@ -598,7 +654,7 @@ fun EduVulcanLoginDialog(
                             }
                         }
 
-                        Button(
+                        if (reauthAccount == null) Button(
                             enabled = !isLoggingIn && username.isNotBlank() && password.isNotBlank(),
                             onClick = {
                                 errorMessage = null

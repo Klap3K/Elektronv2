@@ -40,7 +40,8 @@ import javax.inject.Singleton
  */
 internal class EduVulcanSessionCookieStore(
     initialHeader: String,
-    private val syncToWebViewCookieManager: Boolean = true
+    private val syncToWebViewCookieManager: Boolean = true,
+    private val legacyDomain: String? = null
 ) {
     private data class ScopedCookieEntry(
         val domain: String,
@@ -48,11 +49,11 @@ internal class EduVulcanSessionCookieStore(
         val hostOnly: Boolean,
         val name: String,
         val value: String,
-        val rawSetCookie: String? = null,
         val expiresAtMillis: Long? = null,
         // Kolejność otrzymania wartości; najnowsza wygrywa przy tej samej nazwie ciasteczka.
         val seq: Long = 0L,
-        val httpOnly: Boolean = false
+        val httpOnly: Boolean = false,
+        val legacySymbolPath: Boolean = false
     ) {
         fun key(): String = "${domain.lowercase(Locale.ROOT)}|$path|${if (hostOnly) 1 else 0}|$name"
 
@@ -86,11 +87,15 @@ internal class EduVulcanSessionCookieStore(
         private set
 
     init {
-        mergeHeader(initialHeader, markChanged = false)
+        mergeHeader(initialHeader, markChanged = false, restoreLegacyScope = true)
     }
 
     @Synchronized
     fun mergeHeader(rawHeader: String, markChanged: Boolean = false) {
+        mergeHeader(rawHeader, markChanged, restoreLegacyScope = false)
+    }
+
+    private fun mergeHeader(rawHeader: String, markChanged: Boolean, restoreLegacyScope: Boolean) {
         if (rawHeader.isBlank()) return
         val lines = rawHeader.lines()
         for (line in lines) {
@@ -107,21 +112,28 @@ internal class EduVulcanSessionCookieStore(
                 val value = pair.substring(eq + 1).trim()
                 if (name.isBlank()) continue
                 val metaParts = meta.split("|")
-                val domain = metaParts.getOrNull(0)?.trim().orEmpty()
+                val domain = metaParts.getOrNull(0)?.trim().orEmpty().trimStart('.').lowercase(Locale.ROOT)
                 val path = metaParts.getOrNull(1)?.trim().orEmpty().ifBlank { "/" }
                 val hostOnly = metaParts.getOrNull(2)?.trim() == "1"
-                val expiresAtMillis = metaParts.getOrNull(3)?.trim()?.toLongOrNull()
-                if (domain.isBlank()) continue
+                val expiry = metaParts.getOrNull(3)?.trim().orEmpty()
+                val expiresAtMillis = if (expiry.isBlank()) null else expiry.toLongOrNull() ?: continue
+                if (!EduVulcanWebSecurity.isTrustedDiaryDomain(domain) || !isCookiePath(path)) continue
                 if (expiresAtMillis != null && expiresAtMillis <= System.currentTimeMillis()) continue
                 // Starszy zapis bez numeru sekwencji: kolejność wierszy jest kolejnością otrzymania.
-                val persistedSeq = metaParts.getOrNull(4)?.trim()?.toLongOrNull() ?: 0L
-                val seq = if (persistedSeq > 0L) persistedSeq else ++nextSeq
+                val persistedSeq = metaParts.getOrNull(4)?.trim()?.toLongOrNull()
+                val seq = persistedSeq?.takeIf { it >= 0L } ?: ++nextSeq
                 if (seq > nextSeq) nextSeq = seq
                 val httpOnly = metaParts.getOrNull(5)?.trim() == "1"
-                val entry = ScopedCookieEntry(domain, path, hostOnly, name, value, expiresAtMillis = expiresAtMillis, seq = seq, httpOnly = httpOnly)
+                // WebView 2.3.1 zapisywał ścieżkę odczytu /<symbol> w trzyczęściowym zakresie.
+                // Pełny stary zapis z sekwencją nie pozwala ustalić pochodzenia ścieżki.
+                val legacySymbolPath = hostOnly && domain.startsWith("uczen.") && LEGACY_SYMBOL_PATH.matches(path) &&
+                    (metaParts.getOrNull(6) == LEGACY_SYMBOL_SCOPE || (restoreLegacyScope && metaParts.size == 3))
+                val entry = ScopedCookieEntry(
+                    domain, path, hostOnly, name, value, expiresAtMillis, seq, httpOnly, legacySymbolPath
+                )
                 val k = entry.key()
                 val prev = scopedCookies[k]
-                if (prev == null || prev.value != value || prev.httpOnly != httpOnly) {
+                if (prev?.copy(seq = seq) != entry) {
                     scopedCookies[k] = entry
                     if (markChanged) changed = true
                 }
@@ -132,13 +144,25 @@ internal class EduVulcanSessionCookieStore(
                     if (eq > 0) {
                         val k = trimmed.substring(0, eq).trim()
                         val v = trimmed.substring(eq + 1).trim()
-                        if (k.isNotBlank() && unscopedCookies[k] != v) {
-                            unscopedCookies[k] = v
-                            if (markChanged) changed = true
-                        }
+                        if (k.isNotBlank()) mergeLegacyPair(k, v, markChanged)
                     }
                 }
             }
+        }
+    }
+
+    private fun mergeLegacyPair(name: String, value: String, markChanged: Boolean) {
+        val domain = legacyDomain?.lowercase(Locale.ROOT)
+        if (domain == null) {
+            if (unscopedCookies.put(name, value) != value && markChanged) changed = true
+            return
+        }
+        if (!EduVulcanWebSecurity.isTrustedDiaryDomain(domain)) return
+        // Płaski zapis 2.x nie miał hosta. Odtwarzamy go tylko na dwóch hostach konta,
+        // dla których WebView obsługiwał ten format, niezależnie od późniejszych rotacji.
+        for (host in listOf(domain, "uczen.$domain")) {
+            val entry = ScopedCookieEntry(host, "/", true, name, value)
+            if (scopedCookies.putIfAbsent(entry.key(), entry) == null && markChanged) changed = true
         }
     }
 
@@ -153,70 +177,36 @@ internal class EduVulcanSessionCookieStore(
 
         var absorbedAny = false
         for (rawCookie in setCookieHeaders) {
-            val segments = rawCookie.split(";")
-            val nameVal = segments.firstOrNull()?.trim().orEmpty()
-            val eq = nameVal.indexOf('=')
-            if (eq <= 0) continue
-            val name = nameVal.substring(0, eq).trim()
-            val value = nameVal.substring(eq + 1).trim()
-            if (name.isBlank()) continue
-
-            val okCookie = Cookie.parse(parsedUrl, rawCookie)
-            val maxAgeZero = segments.drop(1).any { attr ->
-                val trimmedAttr = attr.trim().lowercase(Locale.ROOT)
-                if (trimmedAttr.startsWith("max-age=")) {
-                    val age = trimmedAttr.substringAfter("max-age=").trim().toLongOrNull()
-                    age != null && age <= 0L
-                } else false
+            val cookie = Cookie.parse(parsedUrl, rawCookie) ?: continue
+            if (!EduVulcanWebSecurity.isTrustedDiaryDomain(cookie.domain) || !isCookiePath(cookie.path)) continue
+            val entry = ScopedCookieEntry(
+                domain = cookie.domain,
+                path = cookie.path,
+                hostOnly = cookie.hostOnly,
+                name = cookie.name,
+                value = cookie.value,
+                expiresAtMillis = cookie.expiresAt.takeIf { cookie.persistent },
+                httpOnly = cookie.httpOnly
+            )
+            val key = entry.key()
+            // Root zastępuje historyczną kopię tylko na hoście i ścieżce bieżącego żądania.
+            if (entry.path == "/" && scopedCookies.entries.removeAll { (_, stored) ->
+                    stored.legacySymbolPath && stored.name == entry.name &&
+                        stored.domain == parsedUrl.host && stored.matches(parsedUrl)
+                }) {
+                changed = true
             }
-            val expiredByDate = okCookie != null && okCookie.expiresAt <= System.currentTimeMillis()
-            val effectiveDomain = okCookie?.domain ?: parsedUrl.host
-            val effectivePath = okCookie?.path ?: "/"
-            val hostOnly = okCookie?.hostOnly ?: true
-
-            if (maxAgeZero || expiredByDate || value.isEmpty()) {
-                // Usuwamy po nazwie i zakresie domeny, nie po dokładnym path: aplikacja zapisuje
-                // ciasteczka z własnym path="/<symbol>", więc Max-Age=0; Path=/ nigdy by ich nie trafił.
-                val removedScoped = scopedCookies.keys.filter { key ->
-                    val stored = scopedCookies[key] ?: return@filter false
-                    val storedDomain = stored.domain.lowercase(Locale.ROOT)
-                    stored.name == name && (if (hostOnly) {
-                        storedDomain == effectiveDomain.lowercase(Locale.ROOT)
-                    } else {
-                        val target = effectiveDomain.lowercase(Locale.ROOT)
-                        storedDomain == target || storedDomain.endsWith(".$target")
-                    })
-                }.fold(false) { removed, key -> scopedCookies.remove(key) != null || removed }
-                val removedUnscoped = unscopedCookies.remove(name) != null
+            if (entry.isExpired() || entry.value.isEmpty()) {
+                val removedScoped = scopedCookies.remove(key) != null
+                val removedUnscoped = unscopedCookies.remove(entry.name) != null
                 if (removedScoped || removedUnscoped) {
                     changed = true
                 }
             } else {
-                val expiresAtMillis = if (okCookie != null && okCookie.persistent && okCookie.expiresAt < MAX_COOKIE_EXPIRES_AT) {
-                    okCookie.expiresAt
-                } else null
-                val isHttpOnly = okCookie?.httpOnly
-                    ?: segments.drop(1).any { it.trim().equals("httponly", ignoreCase = true) }
-                val entry = ScopedCookieEntry(
-                    domain = effectiveDomain,
-                    path = effectivePath,
-                    hostOnly = hostOnly,
-                    name = name,
-                    value = value,
-                    rawSetCookie = rawCookie,
-                    expiresAtMillis = expiresAtMillis,
-                    seq = ++nextSeq,
-                    httpOnly = isHttpOnly
-                )
-                val k = entry.key()
-                val prev = scopedCookies[k]
-                if (prev == null || prev.value != value || prev.expiresAtMillis != expiresAtMillis || prev.httpOnly != isHttpOnly) {
-                    scopedCookies[k] = entry
+                val prev = scopedCookies[key]
+                if (prev == null || prev.copy(seq = 0L) != entry) {
+                    scopedCookies[key] = entry.copy(seq = ++nextSeq)
                     changed = true
-                }
-                // Usuń stary niescopowany zapis tylko gdy dotyczy uczen.*, aby nie gubić innych hostów
-                if (effectiveDomain.startsWith("uczen.", ignoreCase = true) && unscopedCookies[name] != null && unscopedCookies[name] != value) {
-                    unscopedCookies[name] = value
                 }
             }
             if (cm != null) {
@@ -231,7 +221,12 @@ internal class EduVulcanSessionCookieStore(
 
     @Synchronized
     fun headerFor(url: HttpUrl): String =
-        mergeForHeader(scopedCookies.values.filter { it.matches(url) })
+        if (EduVulcanWebSecurity.isTrustedUrl(url.toString())) {
+            mergeForHeader(scopedCookies.values.filter { it.matches(url) })
+        } else ""
+
+    @Synchronized
+    fun hasCookies(): Boolean = unscopedCookies.isNotEmpty() || scopedCookies.values.any { !it.isExpired() }
 
     @Synchronized
     fun header(): String {
@@ -259,7 +254,7 @@ internal class EduVulcanSessionCookieStore(
         val nowMs = System.currentTimeMillis()
         val liveScoped = scopedCookies.values.filter { !it.isExpired(nowMs) }
         if (liveScoped.isEmpty()) {
-            return unscopedCookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
+            return unscopedCookies.entries.joinToString("; ") { "${it.key}=${it.value}" }.ifEmpty { EMPTY_SNAPSHOT }
         }
         val lines = mutableListOf<String>()
         if (unscopedCookies.isNotEmpty()) {
@@ -267,9 +262,13 @@ internal class EduVulcanSessionCookieStore(
         }
         liveScoped.forEach { entry ->
             val expires = entry.expiresAtMillis?.toString().orEmpty()
-            val httpOnlySuffix = if (entry.httpOnly) "|1" else ""
+            val suffix = when {
+                entry.legacySymbolPath -> "|${if (entry.httpOnly) 1 else 0}|$LEGACY_SYMBOL_SCOPE"
+                entry.httpOnly -> "|1"
+                else -> ""
+            }
             lines.add(
-                "$SCOPE_PREFIX${entry.domain}|${entry.path}|${if (entry.hostOnly) 1 else 0}|$expires|${entry.seq}$httpOnlySuffix; " +
+                "$SCOPE_PREFIX${entry.domain}|${entry.path}|${if (entry.hostOnly) 1 else 0}|$expires|${entry.seq}$suffix; " +
                     "${entry.name}=${entry.value}"
             )
         }
@@ -278,7 +277,13 @@ internal class EduVulcanSessionCookieStore(
 
     companion object {
         internal const val SCOPE_PREFIX = "@scope="
-        private const val MAX_COOKIE_EXPIRES_AT = 253402300799999L
+        // Ostatnie usunięcie też musi dotrzeć do DataStore zamiast reaktywować starsze konto.
+        private const val EMPTY_SNAPSHOT = "${SCOPE_PREFIX}empty"
+        private const val LEGACY_SYMBOL_SCOPE = "legacy-symbol"
+        private val LEGACY_SYMBOL_PATH = Regex("/[A-Za-z0-9_-]+")
+
+        private fun isCookiePath(path: String): Boolean =
+            path.startsWith("/") && path.none { it == '|' || it == ';' || it.isISOControl() }
 
         fun semanticSignature(raw: String?): String {
             if (raw.isNullOrBlank()) return ""
@@ -291,28 +296,15 @@ internal class EduVulcanSessionCookieStore(
             val path: String,
             val pair: String,
             val hostOnly: Boolean,
-            val httpOnly: Boolean
+            val httpOnly: Boolean,
+            val expiresAtMillis: Long?
         )
 
-        fun parseScopedPairs(raw: String): List<ScopedSeed> {
-            if (raw.isBlank()) return emptyList()
-            val out = mutableListOf<ScopedSeed>()
-            for (line in raw.lines()) {
-                val t = line.trim()
-                if (!t.startsWith(SCOPE_PREFIX)) continue
-                val semiIdx = t.indexOf(';')
-                if (semiIdx <= SCOPE_PREFIX.length) continue
-                val meta = t.substring(SCOPE_PREFIX.length, semiIdx).split("|")
-                val domain = meta.getOrNull(0)?.trim().orEmpty()
-                val path = meta.getOrNull(1)?.trim().orEmpty().ifBlank { "/" }
-                val hostOnly = meta.getOrNull(2)?.trim() == "1"
-                val httpOnly = meta.getOrNull(5)?.trim() == "1"
-                val pair = t.substring(semiIdx + 1).trim()
-                if (domain.isNotBlank() && pair.contains('=')) {
-                    out.add(ScopedSeed(domain, path, pair, hostOnly, httpOnly))
-                }
+        fun parseScopedPairs(raw: String, legacyDomain: String? = null): List<ScopedSeed> {
+            val store = EduVulcanSessionCookieStore(raw, syncToWebViewCookieManager = false, legacyDomain = legacyDomain)
+            return store.scopedCookies.values.filterNot { it.isExpired() }.map {
+                ScopedSeed(it.domain, it.path, "${it.name}=${it.value}", it.hostOnly, it.httpOnly, it.expiresAtMillis)
             }
-            return out
         }
     }
 }
@@ -454,24 +446,12 @@ open class VulcanApiClient @Inject constructor(
 
     private fun createCookieStoreForAccount(account: VulcanAccount): EduVulcanSessionCookieStore? {
         val domain = account.domain.ifBlank { "eduvulcan.pl" }
-        val symbol = account.symbol.trim()
-        val cachedCookies = latestCookiesByAccount[accountCookieKey(account)].orEmpty()
-        val savedWithCached = cachedCookies.ifBlank { account.cookiesHeader }
-        val hasScopedSaved = savedWithCached.contains(EduVulcanSessionCookieStore.SCOPE_PREFIX)
-        // Gdy DataStore/pamięć ma już wyizolowany zapis @scope=, nie mieszamy go ze starym CookieManagerem
-        // (po restarcie procesu WebView CookieManager potrafi tracić lub mieszać stare ciasteczka sesyjne).
-        val liveCookies = if (hasScopedSaved) {
-            ""
-        } else {
-            runCatching { EduVulcanWebAuthenticator.collectStructuredCookies(domain, symbol) }.getOrDefault("")
-        }
-        if (savedWithCached.isBlank() && liveCookies.isBlank()) return null
-
-        val store = EduVulcanSessionCookieStore("", syncToWebViewCookieManager = true)
-        if (liveCookies.isNotBlank()) store.mergeHeader(liveCookies, markChanged = false)
-        // Cache zawiera pełny zestaw. Domieszanie starszego zapisu przywraca usunięte ciasteczka.
-        store.mergeHeader(savedWithCached, markChanged = false)
-        return store
+        val saved = latestCookiesFor(account)
+        if (saved.isBlank()) return null
+        val store = EduVulcanSessionCookieStore(saved, legacyDomain = domain)
+        if (store.hasCookies()) return store
+        persistCookiesIfChanged(account, store)
+        return null
     }
 
     /**
@@ -525,11 +505,7 @@ open class VulcanApiClient @Inject constructor(
 
             val events = parseEduVulcanEventsJson(trimmed) { detailEndpoint, itemId ->
                 fetchDetailJson(baseUrl, detailEndpoint, key, itemId, cookieStore)
-            } ?: return if (isLoginRedirect(listRes.finalUrl, trimmed) || trimmed.startsWith("<")) {
-                Result.failure(EduVulcanSessionExpiredException("Sesja eduVULCAN wygasła podczas pobierania terminarza."))
-            } else {
-                Result.failure(IOException("Nieprawidłowa odpowiedź terminarza eduVULCAN."))
-            }
+            } ?: return Result.failure(IOException("Nieprawidłowa odpowiedź terminarza eduVULCAN."))
 
             return Result.success(events)
         } catch (e: EduVulcanSessionExpiredException) {
@@ -774,11 +750,7 @@ open class VulcanApiClient @Inject constructor(
             }
 
             val subjArray = runCatching { JSONArray(subjBody) }.getOrNull()
-                ?: return if (isLoginRedirect(subjRes.finalUrl, subjBody) || subjBody.startsWith("<")) {
-                    Result.failure(EduVulcanSessionExpiredException("Sesja eduVULCAN wygasła podczas pobierania frekwencji."))
-                } else {
-                    Result.failure(IOException("Nieprawidłowy format listy przedmiotów eduVULCAN"))
-                }
+                ?: return Result.failure(IOException("Nieprawidłowy format listy przedmiotów eduVULCAN"))
 
             val nowSeconds = System.currentTimeMillis() / 1000
             val resultList = mutableListOf<SubjectAttendance>()
@@ -824,10 +796,6 @@ open class VulcanApiClient @Inject constructor(
                     succeededStats++
                     continue
                 }
-                if (isLoginRedirect(statRes.finalUrl, statBody) || statBody.startsWith("<")) {
-                    throw EduVulcanSessionExpiredException("Sesja eduVULCAN wygasła podczas pobierania frekwencji.")
-                }
-
                 val statJson = runCatching { JSONObject(statBody) }.getOrNull()
                 if (statJson == null) {
                     failedStats++
@@ -972,11 +940,7 @@ open class VulcanApiClient @Inject constructor(
             }
 
             val periodsArray = runCatching { JSONArray(periodsBody) }.getOrNull()
-                ?: return if (isLoginRedirect(periodsRes.finalUrl, periodsBody) || periodsBody.startsWith("<")) {
-                    Result.failure(EduVulcanSessionExpiredException("Sesja eduVULCAN wygasła podczas pobierania okresów."))
-                } else {
-                    Result.failure(IOException("Nieprawidłowy format okresów klasyfikacyjnych eduVULCAN"))
-                }
+                ?: return Result.failure(IOException("Nieprawidłowy format okresów klasyfikacyjnych eduVULCAN"))
 
             if (periodsArray.length() == 0) {
                 return Result.success(emptyList())
@@ -1034,10 +998,6 @@ open class VulcanApiClient @Inject constructor(
                 if (!gradesRes.isSuccessful) {
                     throw IOException("Błąd pobierania ocen dla okresu $periodId (HTTP ${gradesRes.code})")
                 }
-                if (isLoginRedirect(gradesRes.finalUrl, gradesBody) || gradesBody.startsWith("<")) {
-                    throw EduVulcanSessionExpiredException("Sesja eduVULCAN wygasła podczas pobierania ocen.")
-                }
-
                 val parsedPeriodGrades = parseEduVulcanGradesJson(
                     jsonStr = gradesBody,
                     periodId = periodId,
@@ -1264,16 +1224,17 @@ open class VulcanApiClient @Inject constructor(
     }
 
     private fun persistCookiesIfChanged(account: VulcanAccount, cookieStore: EduVulcanSessionCookieStore) {
-        val serialized = cookieStore.serialize()
-        if (serialized.isNotBlank() && (cookieStore.changed || serialized != account.cookiesHeader)) {
-            latestCookiesByAccount[accountCookieKey(account)] = serialized
+        // Sama konwersja starszego nagłówka na nowy format nie jest rotacją.
+        // Zapisanie jej po 401 przesłoniłoby nową sesję przekazaną przy ponowieniu.
+        if (cookieStore.changed || !cookieStore.hasCookies()) {
+            latestCookiesByAccount[accountCookieKey(account)] = cookieStore.serialize()
         }
     }
 
     /**
      * Szybkie odnowienie sesji dziennika przez czyste zapytania HTTP (OkHttp SSO) bez uruchamiania WebView.
      * Działa gdy ciasteczka SSO na eduvulcan.pl są wciąż ważne, a wygasła jedynie sesja na uczen.eduvulcan.pl.
-     * Jeśli serwer przekieruje na /logowanie (wymagane ponowne logowanie przez użytkownika), natychmiast przerywa.
+     * Zaufana bramka logowania może odnowić sesję podczas przekierowania, zanim wyświetli formularz.
      */
     open fun tryRefreshViaSso(account: VulcanAccount): Result<String> =
         withSessionLock(account) { tryRefreshViaSsoLocked(account) }
@@ -1310,9 +1271,13 @@ open class VulcanApiClient @Inject constructor(
                         maxRedirects = 10
                     )
                     val body = res.body
+                    if (looksLikeAutoSubmitOidcForm(body)) {
+                        needsWebViewOidc = true
+                        break
+                    }
                     // Jeśli /dostep-do-dziennika/ zwróciło listę kafelków uczniów, podążamy za dopasowanym profilem
-                    if (res.finalUrl.contains("dostep-do-dziennika", ignoreCase = true) && body.contains("uczen.")) {
-                        val matchedProfileHref = extractProfileHrefFromHtml(body, account.symbol, account.pupilName)
+                    if (res.finalUrl.contains("dostep-do-dziennika", ignoreCase = true)) {
+                        val matchedProfileHref = extractProfileHrefFromHtml(body, res.finalUrl, account.symbol, account.pupilName)
                         if (matchedProfileHref != null && EduVulcanWebSecurity.isTrustedUrl(matchedProfileHref)) {
                             val profRes = executeEduVulcanGet(
                                 url = apiUrl(matchedProfileHref),
@@ -1327,13 +1292,13 @@ open class VulcanApiClient @Inject constructor(
                                 break
                             }
                         }
-                    } else if (looksLikeAutoSubmitOidcForm(body)) {
-                        needsWebViewOidc = true
-                        break
                     }
 
                     val verified = runCatching {
-                        warmUpAndVerifyContext(baseUrl, cookieStore, accountKey = accountCookieKey(account), forceNetwork = true)
+                        warmUpAndVerifyContext(
+                            baseUrl, cookieStore, accountKey = accountCookieKey(account),
+                            forceNetwork = true, ssoStudentKey = account.studentKey.ifBlank { account.token }
+                        )
                     }
                     if (verified.isSuccess) {
                         contextOk = true
@@ -1393,13 +1358,18 @@ open class VulcanApiClient @Inject constructor(
         }
     }
 
-    private fun extractProfileHrefFromHtml(html: String, symbol: String, pupilName: String): String? {
-        val anchorRegex = Regex("""<a\b[^>]*href=["'](https://uczen\.[^"']+)["'][^>]*>(.*?)</a>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    internal fun extractProfileHrefFromHtml(html: String, pageUrl: String, symbol: String, pupilName: String): String? {
+        val page = pageUrl.toHttpUrlOrNull() ?: return null
         val cleanSym = symbol.trim().lowercase(Locale.ROOT)
         val cleanPupil = pupilName.substringBefore(" (").trim().lowercase(Locale.ROOT)
-        val links = anchorRegex.findAll(html).map { m ->
-            m.groupValues[1].replace("&amp;", "&") to stripHtml(m.groupValues[2])
-        }.filter { EduVulcanWebSecurity.isTrustedUrl(it.first) }.toList()
+        // Portal może wystawić świeży link SSO zamiast bezpośredniego adresu ucznia.
+        val links = org.jsoup.Jsoup.parse(html).select("a[href]").mapNotNull { anchor ->
+            val url = page.resolve(anchor.attr("href")) ?: return@mapNotNull null
+            if (!EduVulcanWebSecurity.isTrustedUrl(url.toString())) return@mapNotNull null
+            val portalLink = url.host == page.host && url.encodedPath == "/dziennik" && !url.query.isNullOrBlank()
+            if (!portalLink && !url.host.startsWith("uczen.")) return@mapNotNull null
+            url.toString() to anchor.text()
+        }.distinctBy { it.first }
         if (links.isEmpty()) return null
         if (links.size == 1) return links.first().first
         val bySym = links.filter { (url, _) ->
@@ -1409,7 +1379,7 @@ open class VulcanApiClient @Inject constructor(
         val pool = bySym.ifEmpty { links }
         if (pool.size == 1) return pool.first().first
         if (cleanPupil.isNotBlank()) {
-            pool.firstOrNull { it.second.lowercase(Locale.ROOT).contains(cleanPupil) }?.let { return it.first }
+            pool.singleOrNull { it.second.lowercase(Locale.ROOT).contains(cleanPupil) }?.let { return it.first }
         }
         return null
     }
@@ -1417,7 +1387,7 @@ open class VulcanApiClient @Inject constructor(
     private fun looksLikeAutoSubmitOidcForm(html: String): Boolean {
         val lower = html.lowercase(Locale.ROOT)
         return (lower.contains("signin-oidc") || lower.contains("wsignin1.0") || lower.contains("document.forms[0].submit")) &&
-            lower.contains("<form") && !lower.contains("id=\"username\"")
+            lower.contains("<form") && !isLoginBody(html)
     }
 
     private fun executeEduVulcanGet(
@@ -1426,9 +1396,14 @@ open class VulcanApiClient @Inject constructor(
         accept: String,
         referer: String? = null,
         includeXRequestedWith: Boolean = true,
-        maxRedirects: Int = 6
+        maxRedirects: Int = 6,
+        verifyingSso: Boolean = false
     ): EduVulcanHttpResult {
+        if (!EduVulcanWebSecurity.isTrustedUrl(url.toString())) {
+            throw IOException("Niezaufany adres eduVULCAN.")
+        }
         var currentUrl = url
+        var currentReferer = referer?.toHttpUrlOrNull()
         for (hop in 0..maxRedirects) {
             throttleRequest()
             val reqBuilder = Request.Builder()
@@ -1444,8 +1419,13 @@ open class VulcanApiClient @Inject constructor(
             if (includeXRequestedWith) {
                 reqBuilder.header("X-Requested-With", "XMLHttpRequest")
             }
-            if (!referer.isNullOrBlank()) {
-                reqBuilder.header("Referer", referer)
+            currentReferer?.let { source ->
+                val safeReferer = if (source.host == currentUrl.host) {
+                    source.newBuilder().fragment(null).build()
+                } else {
+                    source.newBuilder().encodedPath("/").query(null).fragment(null).build()
+                }
+                reqBuilder.header("Referer", safeReferer.toString())
             }
 
             okHttp.newCall(reqBuilder.build()).execute().use { res ->
@@ -1462,7 +1442,7 @@ open class VulcanApiClient @Inject constructor(
                 }
                 if (code == 403) {
                     val body = res.body?.string().orEmpty()
-                    if (isLoginRedirect(currentUrl.toString(), body)) {
+                    if (isLoginBody(body)) {
                         throw EduVulcanSessionExpiredException("Sesja eduVULCAN wygasła (HTTP 403).")
                     }
                     throw EduVulcanAccessDeniedException("Brak dostępu do eduVULCAN (HTTP 403).")
@@ -1470,18 +1450,27 @@ open class VulcanApiClient @Inject constructor(
                 if (code in setOf(301, 302, 303, 307, 308)) {
                     val location = res.header("Location")?.trim().orEmpty()
                     val resolved = if (location.isNotBlank()) currentUrl.resolve(location) else null
-                    val nextUrlStr = resolved?.toString().orEmpty()
-                    if (resolved == null || !EduVulcanWebSecurity.isTrustedUrl(nextUrlStr)) {
-                        throw EduVulcanSessionExpiredException("Sesja eduVULCAN wygasła – przekierowanie poza zaufany dziennik.")
+                    if (resolved == null || !EduVulcanWebSecurity.isTrustedUrl(resolved.toString())) {
+                        throw IOException("Odrzucono nieprawidłowe lub niezaufane przekierowanie eduVULCAN.")
                     }
-                    if (isLoginRedirect(nextUrlStr, "")) {
-                        throw EduVulcanSessionExpiredException("Sesja eduVULCAN wygasła – wymagane ponowne logowanie.")
+                    if (resolved == currentUrl && isLoginPage(currentUrl) && res.headers("Set-Cookie").isEmpty()) {
+                        // Przerwij pętlę logowania. Zwykłe zapytanie API może jeszcze skorzystać z SSO.
+                        if (includeXRequestedWith && !verifyingSso) {
+                            throw EduVulcanSessionExpiredException("Dziennik eduVULCAN wymaga odnowienia przez SSO.")
+                        }
+                        throw IOException("Pętla przekierowań podczas odnowienia sesji eduVULCAN.")
                     }
+                    currentReferer = currentUrl
                     currentUrl = resolved
                     return@use
                 }
                 val body = res.body?.string().orEmpty()
-                if (isLoginRedirect(currentUrl.toString(), body)) {
+                if (looksLikeAutoSubmitOidcForm(body)) {
+                    if (verifyingSso) throw IOException(ERR_OIDC_WEBVIEW_NEEDED)
+                    if (includeXRequestedWith) {
+                        throw EduVulcanSessionExpiredException("Sesja dziennika eduVULCAN wymaga odnowienia przez SSO.")
+                    }
+                } else if (isLoginBody(body) || (res.isSuccessful && isLoginPage(currentUrl))) {
                     throw EduVulcanSessionExpiredException("Sesja eduVULCAN wygasła – wymagane ponowne logowanie.")
                 }
                 return EduVulcanHttpResult(code = code, finalUrl = currentUrl.toString(), body = body)
@@ -1494,8 +1483,10 @@ open class VulcanApiClient @Inject constructor(
         baseUrl: String,
         cookieStore: EduVulcanSessionCookieStore,
         accountKey: String? = null,
-        forceNetwork: Boolean = false
+        forceNetwork: Boolean = false,
+        ssoStudentKey: String? = null
     ): JSONObject {
+        val verifyingSso = ssoStudentKey != null
         if (!forceNetwork && accountKey != null) {
             val cached = verifiedContextByAccount[accountKey]
             if (cached != null && cached.baseUrl == baseUrl &&
@@ -1513,7 +1504,8 @@ open class VulcanApiClient @Inject constructor(
                 url = ctxUrl,
                 cookieStore = cookieStore,
                 accept = "application/json",
-                referer = "$baseUrl/App"
+                referer = "$baseUrl/App",
+                verifyingSso = verifyingSso
             )
         } catch (expired: EduVulcanSessionExpiredException) {
             if (accountKey != null) verifiedContextByAccount.remove(accountKey)
@@ -1534,7 +1526,23 @@ open class VulcanApiClient @Inject constructor(
         val students = json?.optJSONArray("uczniowie") ?: json?.optJSONArray("Uczniowie")
         if (json == null || students == null) {
             if (accountKey != null) verifiedContextByAccount.remove(accountKey)
-            throw EduVulcanSessionExpiredException("Sesja eduVULCAN jest nieaktywna.")
+            // Pusta wartość listy uczniów pozwala spróbować SSO, lecz sama nie potwierdza
+            // wygaśnięcia logowania do portalu, podobnie jak odpowiedź serwisowa HTML.
+            if (!verifyingSso && json != null &&
+                listOf("uczniowie", "Uczniowie").any { json.has(it) && json.isNull(it) }
+            ) {
+                throw EduVulcanSessionExpiredException("Dziennik eduVULCAN wymaga odnowienia przez SSO.")
+            }
+            throw IOException("Nieprawidłowa odpowiedź kontekstu eduVULCAN.")
+        }
+        if (!ssoStudentKey.isNullOrBlank() && students.length() > 0) {
+            val matchesAccount = (0 until students.length()).any { i ->
+                val student = students.optJSONObject(i) ?: return@any false
+                student.optString("key").ifBlank { student.optString("Key") }.trim() == ssoStudentKey
+            }
+            if (!matchesAccount) {
+                throw EduVulcanSessionExpiredException("Wybierz właściwy profil ucznia w oknie logowania eduVULCAN.")
+            }
         }
         if (accountKey != null) {
             verifiedContextByAccount[accountKey] = CachedContext(baseUrl, json, System.currentTimeMillis())
@@ -1578,28 +1586,21 @@ open class VulcanApiClient @Inject constructor(
         }
     }
 
-    private fun isLoginRedirect(finalUrl: String, body: String): Boolean {
-        val lowerUrl = finalUrl.lowercase(Locale.ROOT)
-        if (lowerUrl.contains("/logowanie") ||
-            lowerUrl.contains("logowanie.eduvulcan.") ||
-            lowerUrl.contains("/account/login") ||
-            lowerUrl.contains("/end/nieaktywnyuczen") ||
-            Regex("""(?:^|/)login(?:\.aspx)?(?:[/?#]|$)""").containsMatchIn(lowerUrl)
-        ) return true
-        if (body.contains("id=\"UserName\"", ignoreCase = true) ||
-            body.contains("name=\"UserName\"", ignoreCase = true) ||
-            body.contains("id=\"Password\"", ignoreCase = true) ||
-            body.contains("name=\"Password\"", ignoreCase = true) ||
-            body.contains("captcha-wrapper", ignoreCase = true) ||
-            body.contains("Twoja sesja wygasła", ignoreCase = true)
-        ) return true
-        return false
-    }
+    private fun isLoginPage(url: HttpUrl): Boolean =
+        LOGIN_PATH.containsMatchIn(url.encodedPath)
+
+    private fun isLoginBody(body: String): Boolean =
+        body.trimStart().startsWith('<') &&
+            (LOGIN_INPUT.containsMatchIn(body) ||
+                body.contains("captcha-wrapper", ignoreCase = true) ||
+                body.contains("sesja wygasła", ignoreCase = true))
 
     companion object {
         internal const val ERR_OIDC_WEBVIEW_NEEDED = "OIDC_FORM_NEEDS_WEBVIEW"
         private const val CONTEXT_CACHE_TTL_MS = 60_000L
         private const val REQUEST_MIN_GAP_MS = 120L
+        private val LOGIN_PATH = Regex("""/(?:logowanie|login(?:\.aspx)?|end/nieaktywnyuczen)/?$""", RegexOption.IGNORE_CASE)
+        private val LOGIN_INPUT = Regex("""<input\b[^>]*\b(?:id|name)\s*=\s*["']?(?:username|password)["'\s/>]""", RegexOption.IGNORE_CASE)
     }
 
     private fun stripHtml(raw: String): String {

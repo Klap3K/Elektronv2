@@ -8,9 +8,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import pl.zse.bydgoszcz.elektron.data.remote.vulcan.EduVulcanSessionExpiredException
 import pl.zse.bydgoszcz.elektron.presentation.common.currentDateFlow
 import pl.zse.bydgoszcz.elektron.domain.model.EduVulcanSession
 import pl.zse.bydgoszcz.elektron.domain.model.SchoolEvent
@@ -46,6 +48,9 @@ class CalendarViewModel @Inject constructor(
     val lastSyncError: StateFlow<String?> = repository.lastSyncError
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    val eduVulcanReauthRequired: StateFlow<Boolean> = repository.eduVulcanReauthRequired
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     @OptIn(ExperimentalCoroutinesApi::class)
     val upcomingEvents: StateFlow<List<SchoolEvent>> = currentDateFlow()
         .flatMapLatest { repository.observeUpcomingEvents(limit = 30) }
@@ -76,11 +81,12 @@ class CalendarViewModel @Inject constructor(
         _isRegistering.value = true
         viewModelScope.launch {
             try {
-                val res = repository.connectEduVulcan(session)
-                res.onSuccess { acc ->
-                    _userMessage.value = "Połączono z eduVULCAN! Uczeń: ${acc.pupilName}"
-                }.onFailure { err ->
-                    _userMessage.value = "Błąd zapisu sesji eduVULCAN: ${err.localizedMessage ?: "nieznany błąd"}"
+                val result = repository.connectEduVulcan(session)
+                _userMessage.value = when {
+                    result.isFailure || repository.eduVulcanReauthRequired.first() ->
+                        "Nie udało się połączyć z eduVULCAN."
+                    repository.lastSyncError.first() != null -> EDU_VULCAN_SYNC_WARNING
+                    else -> "Połączono z eduVULCAN."
                 }
             } finally {
                 _isRegistering.value = false
@@ -158,13 +164,17 @@ class CalendarViewModel @Inject constructor(
     fun sync() {
         if (_isSyncing.value) return
         _isSyncing.value = true
+        _userMessage.value = null
         viewModelScope.launch {
             try {
                 val result = repository.sync()
-                result.onSuccess { count ->
-                    _userMessage.value = "Zsynchronizowano $count sprawdzianów oraz statystyki frekwencji."
-                }.onFailure { e ->
-                    _userMessage.value = "Błąd synchronizacji: ${e.localizedMessage ?: "brak połączenia"}"
+                _userMessage.value = when {
+                    repository.eduVulcanReauthRequired.first() -> null
+                    result.exceptionOrNull() is EduVulcanSessionExpiredException ->
+                        EDU_VULCAN_SYNC_WARNING
+                    result.isFailure -> "Synchronizacja nieudana. Spróbuj ponownie."
+                    repository.lastSyncError.first() != null -> EDU_VULCAN_SYNC_WARNING
+                    else -> "Synchronizacja zakończona."
                 }
             } finally {
                 _isSyncing.value = false

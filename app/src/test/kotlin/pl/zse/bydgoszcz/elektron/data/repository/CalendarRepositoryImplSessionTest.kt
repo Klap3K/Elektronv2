@@ -299,6 +299,114 @@ class CalendarRepositoryImplSessionTest {
     }
 
     @Test
+    fun expiredSsoRequiresSignInAfterRestartUntilReconnected() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val expired = AtomicBoolean(false)
+        val diary = chattyDiaryInterceptor()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            if (!expired.get()) return@addInterceptor diary.intercept(chain)
+            val response = Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+            if (chain.request().url.encodedPath == "/logowanie") {
+                response.code(200).message("OK")
+                    .body("""<form><input name="UserName"><input name="Password"></form>""".toResponseBody()).build()
+            } else {
+                response.code(302).message("Found").header("Location", "https://eduvulcan.pl/logowanie")
+                    .body("".toResponseBody()).build()
+            }
+        }.build()
+        val repo = newRepo(context, http, VulcanApiClient(http))
+        repo.connectEduVulcan(session("EfebSso=initial")).getOrThrow()
+        assertFalse(repo.eduVulcanReauthRequired.first())
+        expired.set(true)
+        assertTrue(repo.sync().exceptionOrNull() is EduVulcanSessionExpiredException)
+        val restarted = newRepo(context, http, VulcanApiClient(http))
+        assertTrue(restarted.eduVulcanReauthRequired.first())
+        assertNotNull(restarted.vulcanAccount.first())
+        expired.set(false)
+        restarted.connectEduVulcan(session("EfebSso=fresh")).getOrThrow()
+        assertFalse(restarted.eduVulcanReauthRequired.first())
+    }
+
+    @Test
+    fun interruptedSsoPreservesRotatedCookieForRetryAfterProcessDeath() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val phase = AtomicInteger(0)
+        val diary = chattyDiaryInterceptor()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val response = Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .body("".toResponseBody())
+            when {
+                phase.get() == 0 -> diary.intercept(chain)
+                phase.get() == 2 && request.url.host == "eduvulcan.pl" -> {
+                    assertEquals("portal=new", request.header("Cookie"))
+                    response.code(302).message("Found")
+                        .header("Location", "https://uczen.eduvulcan.pl/bydgoszcz/App").build()
+                }
+                phase.get() == 2 && request.url.encodedPath.endsWith("/App") ->
+                    response.code(200).message("OK")
+                        .addHeader("Set-Cookie", "diary=renewed; Path=/bydgoszcz; Secure; HttpOnly").build()
+                phase.get() == 2 && request.header("Cookie") == "diary=renewed" -> diary.intercept(chain)
+                request.url.host == "eduvulcan.pl" -> response.code(503).message("Unavailable")
+                    .addHeader("Set-Cookie", "portal=new; Path=/; Secure; HttpOnly").build()
+                else -> response.code(401).message("Unauthorized").build()
+            }
+        }.build()
+        val repo = newRepo(context, http, VulcanApiClient(http))
+        repo.connectEduVulcan(session("@scope=eduvulcan.pl|/|1; portal=old")).getOrThrow()
+        phase.set(1)
+        val error = runCatching { repo.keepAliveEduVulcanSession() }.exceptionOrNull()
+        assertTrue(error is IOException && error !is EduVulcanSessionExpiredException)
+        val restarted = newRepo(context, http, VulcanApiClient(http))
+        assertFalse(restarted.eduVulcanReauthRequired.first())
+        assertTrue(restarted.vulcanAccount.first()!!.cookiesHeader.contains("portal=new"))
+        phase.set(2)
+        restarted.sync().getOrThrow()
+        val saved = restarted.vulcanAccount.first()!!.cookiesHeader
+        assertTrue(saved.contains("diary=renewed"))
+        assertTrue(saved.contains("portal=new"))
+        assertFalse(restarted.eduVulcanReauthRequired.first())
+    }
+
+    @Test
+    fun serverDeletingLastCookieDoesNotCountAsSuccessfulRefresh() = runBlocking {
+        val http = OkHttpClient.Builder().addInterceptor(chattyDiaryInterceptor()).build()
+        val api = VulcanApiClient(http)
+        val repo = newRepo(ApplicationProvider.getApplicationContext(), http, api)
+        val account = repo.connectEduVulcan(session("EfebSso=initial")).getOrThrow()
+        api.updateCachedCookies(account, "@scope=empty")
+
+        val result = repo.refreshEduVulcanSession(account.cookiesHeader)
+
+        assertTrue(result.exceptionOrNull() is EduVulcanSessionExpiredException)
+        assertTrue(repo.eduVulcanReauthRequired.first())
+        assertEquals("@scope=empty", repo.vulcanAccount.first()!!.cookiesHeader)
+    }
+
+    @Test
+    fun diaryRejectingRenewedSessionDoesNotLeaveAccountConnected() = runBlocking {
+        val refused = AtomicBoolean(false)
+        val diary = chattyDiaryInterceptor()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val req = chain.request()
+            if (!refused.get() || req.url.host == "eduvulcan.pl" || req.url.encodedPath.endsWith("/api/Context")) {
+                diary.intercept(chain)
+            } else {
+                Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(401)
+                    .message("Unauthorized").body("".toResponseBody()).build()
+            }
+        }.build()
+        val repo = newRepo(ApplicationProvider.getApplicationContext(), http, VulcanApiClient(http))
+        repo.connectEduVulcan(session("EfebSso=initial")).getOrThrow()
+        refused.set(true)
+        assertTrue(repo.sync().exceptionOrNull() is EduVulcanSessionExpiredException)
+        assertTrue(repo.eduVulcanReauthRequired.first())
+        refused.set(false)
+        repo.sync().getOrThrow()
+        assertFalse(repo.eduVulcanReauthRequired.first())
+    }
+
+    @Test
     fun concurrentSessionRefreshPerformsSingleSsoRefresh() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val okHttp = OkHttpClient.Builder().addInterceptor(chattyDiaryInterceptor()).build()

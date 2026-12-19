@@ -414,14 +414,13 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
-    /** Pull-to-refresh: pełna synchronizacja przez koordynator i odświeżenie frekwencji. */
+    /** Pełne pobranie z dziennika obejmuje też frekwencję i ewentualne odnowienie SSO. */
     fun refresh() {
         if (refreshing.value) return
         refreshing.value = true
         viewModelScope.launch {
             try {
                 coordinator.sync(SyncRequest.full())
-                attendanceRepo.sync()
             } finally {
                 refreshing.value = false
             }

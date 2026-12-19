@@ -14,6 +14,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -39,6 +40,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import pl.zse.bydgoszcz.elektron.domain.model.EduVulcanSession
 import pl.zse.bydgoszcz.elektron.domain.model.VulcanAccount
 import pl.zse.bydgoszcz.elektron.presentation.common.theme.LocalSwissColors
+import pl.zse.bydgoszcz.elektron.presentation.calendar.EDU_VULCAN_CACHED_DATA_AVAILABLE
+import pl.zse.bydgoszcz.elektron.presentation.calendar.EDU_VULCAN_SESSION_EXPIRED
+import pl.zse.bydgoszcz.elektron.presentation.calendar.EDU_VULCAN_SIGN_IN_AGAIN
+import pl.zse.bydgoszcz.elektron.presentation.calendar.EDU_VULCAN_SYNC_WARNING
 import pl.zse.bydgoszcz.elektron.presentation.calendar.EduVulcanLoginDialog
 import pl.zse.bydgoszcz.elektron.presentation.common.GroupedSection
 import pl.zse.bydgoszcz.elektron.service.EduVulcanAppBridge
@@ -54,6 +59,7 @@ internal fun CalendarSection(
     isSyncing: Boolean,
     lastSyncEpochSeconds: Long?,
     lastSyncError: String?,
+    eduVulcanReauthRequired: Boolean,
     attendanceTargetPercent: Int = 75,
     onSetAttendanceTargetPercent: (Int) -> Unit = {},
     onConnectEduVulcan: (EduVulcanSession) -> Unit,
@@ -64,8 +70,10 @@ internal fun CalendarSection(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val reauthAccount = vulcanAccount?.takeIf { it.isEduVulcan && eduVulcanReauthRequired }
 
     var showEduVulcanLoginDialog by remember { mutableStateOf(false) }
+    var loginReauthAccount by remember { mutableStateOf<VulcanAccount?>(null) }
     var showGradesDialog by remember { mutableStateOf(false) }
     var showExamsDialog by remember { mutableStateOf(false) }
     var showTargetThresholdDialog by remember { mutableStateOf(false) }
@@ -100,9 +108,9 @@ internal fun CalendarSection(
                 supporting = "${vulcanAccount.schoolName} (${vulcanAccount.symbol})$loginInfo",
                 trailing = {
                     Icon(
-                        imageVector = Icons.Outlined.CheckCircle,
-                        contentDescription = "Połączono",
-                        tint = LocalSwissColors.current.safe,
+                        imageVector = if (reauthAccount != null) Icons.Outlined.WarningAmber else Icons.Outlined.CheckCircle,
+                        contentDescription = if (reauthAccount != null) null else "Połączono",
+                        tint = if (reauthAccount != null) LocalSwissColors.current.signal else LocalSwissColors.current.safe,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -115,18 +123,37 @@ internal fun CalendarSection(
                 val instant = Instant.ofEpochSecond(it)
                 val formatter = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
                     .withZone(ZoneId.systemDefault())
-                "Ostatnia synchronizacja: " + formatter.format(instant)
+                "Ostatnie pobranie danych: " + formatter.format(instant)
             }
 
-            ActionRow(
-                label = syncLabel,
-                supporting = lastSyncFormatted,
-                enabled = !isSyncing,
-                trailing = if (isSyncing) {
-                    @Composable { CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp) }
-                } else null,
-                onClick = onSync
-            )
+            if (reauthAccount != null) {
+                Text(
+                    text = "$EDU_VULCAN_SESSION_EXPIRED $EDU_VULCAN_CACHED_DATA_AVAILABLE",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = LocalSwissColors.current.signal,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+                ActionRow(
+                    label = if (isRegistering) "Odnawianie sesji eduVULCAN…" else EDU_VULCAN_SIGN_IN_AGAIN,
+                    supporting = lastSyncFormatted,
+                    enabled = !isRegistering && !isSyncing,
+                    trailingChevron = !isRegistering,
+                    onClick = {
+                        loginReauthAccount = reauthAccount
+                        showEduVulcanLoginDialog = true
+                    }
+                )
+            } else {
+                ActionRow(
+                    label = syncLabel,
+                    supporting = lastSyncFormatted,
+                    enabled = !isSyncing && !isRegistering,
+                    trailing = if (isSyncing) {
+                        @Composable { CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp) }
+                    } else null,
+                    onClick = onSync
+                )
+            }
 
             RowDivider()
             ActionRow(
@@ -148,6 +175,7 @@ internal fun CalendarSection(
             ActionRow(
                 label = "Zmień konto / wybierz inny profil",
                 trailingChevron = true,
+                enabled = !isRegistering && !isSyncing,
                 onClick = { showEduVulcanLoginDialog = true }
             )
 
@@ -155,6 +183,7 @@ internal fun CalendarSection(
             ActionRow(
                 label = "Odłącz konto eduVULCAN",
                 destructive = true,
+                enabled = !isRegistering,
                 onClick = onDisconnectVulcan
             )
         } else {
@@ -234,9 +263,9 @@ internal fun CalendarSection(
             onClick = { showUrlDialog = true }
         )
 
-        lastSyncError?.let { err ->
+        if (lastSyncError != null && reauthAccount == null) {
             Text(
-                text = err,
+                text = EDU_VULCAN_SYNC_WARNING,
                 style = MaterialTheme.typography.bodySmall,
                 color = LocalSwissColors.current.signal,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
@@ -316,22 +345,19 @@ internal fun CalendarSection(
         )
     }
 
-    // --- Dialog logowania hasłem do eduVULCAN ---
     if (showEduVulcanLoginDialog) {
-        val reauthMsg = if (lastSyncError?.contains("sesja", ignoreCase = true) == true ||
-            lastSyncError?.contains("wygasła", ignoreCase = true) == true
-        ) {
-            "Twoja sesja eduVULCAN wygasła. Zaloguj się ponownie, aby wznowić synchronizację ocen i frekwencji."
-        } else null
-
         EduVulcanLoginDialog(
-            onDismiss = { showEduVulcanLoginDialog = false },
+            onDismiss = {
+                showEduVulcanLoginDialog = false
+                loginReauthAccount = null
+            },
             onSessionConnected = { session ->
                 showEduVulcanLoginDialog = false
+                loginReauthAccount = null
                 onConnectEduVulcan(session)
             },
-            initialErrorMessage = reauthMsg,
-            initialUsername = vulcanAccount?.loginUsername.orEmpty()
+            initialUsername = vulcanAccount?.loginUsername.orEmpty(),
+            reauthenticateAccount = loginReauthAccount
         )
     }
 

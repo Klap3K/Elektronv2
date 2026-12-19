@@ -76,6 +76,7 @@ import pl.zse.bydgoszcz.elektron.presentation.common.NumberFormatting
 import pl.zse.bydgoszcz.elektron.presentation.common.theme.LocalSwissColors
 import pl.zse.bydgoszcz.elektron.presentation.common.theme.SwissType
 import pl.zse.bydgoszcz.elektron.presentation.calendar.CalendarViewModel
+import pl.zse.bydgoszcz.elektron.presentation.calendar.EDU_VULCAN_SIGN_IN_AGAIN
 import pl.zse.bydgoszcz.elektron.presentation.grades.GradesViewModel
 import pl.zse.bydgoszcz.elektron.presentation.journal.JournalTab
 import pl.zse.bydgoszcz.elektron.presentation.transit.TransitViewModel
@@ -105,6 +106,8 @@ fun DashboardScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val overallAvg by gradesViewModel.overallAverage.collectAsStateWithLifecycle()
     val subjectSummaries by gradesViewModel.subjectSummaries.collectAsStateWithLifecycle()
+    val needsReauth by calendarViewModel.eduVulcanReauthRequired.collectAsStateWithLifecycle()
+    val diaryAccount by calendarViewModel.vulcanAccount.collectAsStateWithLifecycle()
     val upcomingEvents by calendarViewModel.upcomingEvents.collectAsStateWithLifecycle()
     val swiss = LocalSwissColors.current
     val context = LocalContext.current
@@ -245,10 +248,11 @@ fun DashboardScreen(
                                                 kicker = "ŚREDNIA OCEN",
                                                 stat = overallAvg?.let { NumberFormatting.format("%.2f", it) } ?: "—",
                                                 statColor = swiss.inkPrimary,
-                                                subtitle = if (subjectSummaries.isNotEmpty()) {
-                                                    "${subjectSummaries.size} przedmiotów"
-                                                } else {
-                                                    "Połącz eduVULCAN"
+                                                subtitle = when {
+                                                    needsReauth -> EDU_VULCAN_SIGN_IN_AGAIN
+                                                    subjectSummaries.isNotEmpty() -> "${subjectSummaries.size} przedmiotów"
+                                                    diaryAccount != null -> "Brak ocen"
+                                                    else -> "Połącz eduVULCAN"
                                                 },
                                                 onClick = { onOpenJournal(JournalTab.GRADES) }
                                             )
