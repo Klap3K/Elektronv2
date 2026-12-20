@@ -17,11 +17,48 @@ class EduVulcanGradesParsingTest {
 
     @Test
     fun rejectIncompleteGradeResponsesButAcceptEmptyList() {
-        fun parse(body: String) = client.parseEduVulcanGradesJson(body, "1", 1, true, 0)
+        fun parse(body: String) = client.parseEduVulcanGradesJson(body, "1", 1, true, 0, requireComplete = true)
         assertTrue(parse("[]").isEmpty())
-        for (body in listOf("", "[", "{}", """{"oceny":null}""")) {
+        for (body in listOf(
+            "", "[", "{}", """{"oceny":null}""", "[null]", "[{}]",
+            """[{"przedmiot":"Chemia","ocenaRoczna":"5"},false]""",
+            """[{"przedmiot":"Chemia","kolumny":[{"oceny":[null]}]}]""",
+            """[{"przedmiot":"Chemia","OcenyCzastkowe":[{}]}]""",
+            """[{"przedmiot":"Chemia","OcenyCzastkowe":"błąd"}]"""
+        )) {
             assertTrue(runCatching { parse(body) }.exceptionOrNull() is java.io.IOException)
         }
+    }
+
+    @Test
+    fun wrappedClassificationAcceptsAlternativeKeysAfterNullAndRespectsHiddenAverage() {
+        val body = """{"Data":{
+            "Ustawienia":{"IsSredniaAndPunkty":false},
+            "OcenyPrzedmioty":[{"PrzedmiotNazwa":"Fizyka","Srednia":"3,5",
+                "ocenaOkresowa":null,"ocenaKoncowa":"4",
+                "ocenaRoczna":null,"OcenaRoczna":"5"}]
+        }}"""
+        val grade = client.parseEduVulcanGradesJson(body, "p2", 2, true, 0).single()
+        assertEquals("4", grade.finalGrade)
+        assertEquals("5", grade.annualFinalGrade)
+        assertEquals(null, grade.apiSubjectAverage)
+    }
+
+    @Test
+    fun nullFieldsDoNotMaskLegacyGradeAndClassification() {
+        val body = """[{"przedmiot":"Chemia","ocenaOkresowa":null,"ocenaKoncowa":"5",
+            "OcenyCzastkowe":[{"Wpis":null,"wpis":"4+"}]}]"""
+        val grade = client.parseEduVulcanGradesJson(body, "p1", 1, true, 0).single()
+        assertEquals("4+", grade.value)
+        assertEquals("5", grade.finalGrade)
+    }
+
+    @Test
+    fun gradeWeightsSupportCommaAndIgnoreNonFiniteValues() {
+        val body = """[{"przedmiot":"Chemia","kolumny":[{"waga":"2,5","oceny":[
+            {"wpis":"5","waga":"Infinity"},{"wpis":"4","waga":"1,5"}]}]}]"""
+        val grades = client.parseEduVulcanGradesJson(body, "p1", 1, true, 0, requireComplete = true)
+        assertEquals(listOf(2.5, 1.5), grades.map { it.weight })
     }
 
     @Test

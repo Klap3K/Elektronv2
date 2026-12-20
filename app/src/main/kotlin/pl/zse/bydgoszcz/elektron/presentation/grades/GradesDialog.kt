@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
@@ -55,7 +56,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
@@ -69,6 +69,7 @@ import kotlinx.coroutines.launch
 import pl.zse.bydgoszcz.elektron.domain.model.ClassificationAverages
 import pl.zse.bydgoszcz.elektron.domain.model.GradeCalculator
 import pl.zse.bydgoszcz.elektron.domain.model.StudentGrade
+import pl.zse.bydgoszcz.elektron.presentation.common.LocalPersonalization
 import pl.zse.bydgoszcz.elektron.domain.model.SubjectClassificationSummary
 import pl.zse.bydgoszcz.elektron.domain.model.SubjectGradesSummary
 import pl.zse.bydgoszcz.elektron.domain.model.VirtualGrade
@@ -164,7 +165,7 @@ fun GradesDialog(
                             Text(
                                 text = "Oceny i średnia",
                                 style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.SemiBold
                             )
                             Text(
                                 text = if (vulcanAccount != null) {
@@ -238,21 +239,18 @@ fun GradesDialog(
                                     Text(
                                         text = overallAvg?.let { NumberFormatting.format("%.2f", it) } ?: "—",
                                         style = MaterialTheme.typography.headlineMedium,
-                                        fontWeight = FontWeight.ExtraBold,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                     if (overallSimAvg != null && overallSimAvg != overallAvg) {
                                         Spacer(Modifier.width(6.dp))
-                                        Text(
-                                            text = "➔",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.tertiary
-                                        )
+                                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Zmiana na",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
                                         Text(
                                             text = NumberFormatting.format("%.2f", overallSimAvg),
                                             style = MaterialTheme.typography.headlineMedium,
-                                            fontWeight = FontWeight.ExtraBold,
+                                            fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.tertiary
                                         )
                                     }
@@ -273,7 +271,7 @@ fun GradesDialog(
                                             text = "Wyczyść wszystko",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.error,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.SemiBold,
                                             modifier = Modifier.clickable { viewModel.clearVirtualGrades() }
                                         )
                                     }
@@ -396,7 +394,7 @@ fun GradesDialog(
                         scope.launch { listState.scrollToItem(index) }
                     }) { open ->
                         OutlinedButton(onClick = open, modifier = Modifier.fillMaxWidth()) {
-                            val selected = expandedSubject?.takeIf { it in subjects }
+                            val selected = expandedSubject?.takeIf { it in subjects }?.let { LocalPersonalization.current.journalSubjectName(it) }
                             Text(
                                 text = "Symulator • ${selected ?: "Wybierz przedmiot"}",
                                 modifier = Modifier.weight(1f),
@@ -467,7 +465,7 @@ private fun ClassificationDialogContent(
                     Text(
                         text = averages.annualFinalAverage?.let { NumberFormatting.format("%.2f", it) } ?: "—",
                         style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -480,7 +478,7 @@ private fun ClassificationDialogContent(
                     Text(
                         text = averages.annualProposedAverage?.let { NumberFormatting.format("%.2f", it) } ?: "—",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
@@ -539,9 +537,9 @@ private fun ClassificationDialogContent(
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = item.subject,
+                            text = LocalPersonalization.current.journalSubjectName(item.subject),
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
                         )
                         item.periodGrades.forEach { pg ->
                             Row(
@@ -572,7 +570,7 @@ private fun ClassificationDialogContent(
                             Text(
                                 text = "Prop: ${item.annualProposedGrade ?: "—"}  •  Roczna: ${item.annualFinalGrade ?: "—"}",
                                 style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -615,9 +613,9 @@ private fun SubjectGradesRow(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = summary.subject,
+                        text = LocalPersonalization.current.journalSubjectName(summary.subject),
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.SemiBold
                     )
                     val metaParts = buildList {
                         summary.proposedGrade?.let { add("Proponowana: $it") }
@@ -638,15 +636,11 @@ private fun SubjectGradesRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val displayAvg = simulatedAvg ?: summary.average
                     if (displayAvg != null) {
-                        val avgColor = when {
-                            displayAvg >= 4.75 -> Color(0xFF2E7D32)
-                            displayAvg >= 3.5 -> MaterialTheme.colorScheme.primary
-                            displayAvg >= 2.0 -> Color(0xFFEF6C00)
-                            else -> MaterialTheme.colorScheme.error
-                        }
+                        val avgColor = if (displayAvg < 2.0) MaterialTheme.colorScheme.tertiary
+                            else MaterialTheme.colorScheme.onSurface
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = avgColor.copy(alpha = 0.15f)
+                            color = avgColor.copy(alpha = 0.06f)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -660,23 +654,20 @@ private fun SubjectGradesRow(
                                         textDecoration = TextDecoration.LineThrough
                                     )
                                     Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        text = "➔",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.secondary
-                                    )
+                                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Zmiana na",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
                                     Text(
                                         text = NumberFormatting.format("%.2f", simulatedAvg),
                                         style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = avgColor
                                     )
                                 } else {
                                     Text(
                                         text = NumberFormatting.format("Śr: %.2f", displayAvg),
                                         style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = avgColor
                                     )
                                 }
@@ -731,7 +722,7 @@ private fun SubjectGradesRow(
                                 Text(
                                     text = "✨ Symulator „Co jeśli”",
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 if (virtualGrades.isNotEmpty()) {
@@ -776,7 +767,7 @@ private fun SubjectGradesRow(
                                         Text(
                                             text = "${w.toInt()}",
                                             style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                             color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                         )
@@ -800,7 +791,7 @@ private fun SubjectGradesRow(
                                         Text(
                                             text = "+$gradeVal",
                                             style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.SemiBold
                                         )
                                     }
                                 }
@@ -931,7 +922,7 @@ private fun VirtualGradeBadgeChip(
             Text(
                 text = "✨ ${virtualGrade.value}",
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onTertiaryContainer
             )
             val wInt = virtualGrade.weight.toInt()
@@ -955,23 +946,13 @@ private fun VirtualGradeBadgeChip(
 @Composable
 private fun GradeBadgeChip(grade: StudentGrade) {
     val num = grade.numericValue
-    val bgColor = when {
-        grade.isSuperseded -> MaterialTheme.colorScheme.surfaceVariant
-        num == null -> MaterialTheme.colorScheme.secondaryContainer
-        num >= 5.0 -> Color(0xFF2E7D32).copy(alpha = 0.18f)
-        num >= 4.0 -> Color(0xFF1565C0).copy(alpha = 0.18f)
-        num >= 3.0 -> Color(0xFFF9A825).copy(alpha = 0.22f)
-        num >= 2.0 -> Color(0xFFEF6C00).copy(alpha = 0.20f)
-        else -> Color(0xFFC62828).copy(alpha = 0.20f)
-    }
+    val scheme = MaterialTheme.colorScheme
+    val needsAttention = !grade.isSuperseded && num != null && num < 2.0
+    val bgColor = if (needsAttention) scheme.tertiaryContainer else scheme.surfaceVariant
     val textColor = when {
-        grade.isSuperseded -> MaterialTheme.colorScheme.onSurfaceVariant
-        num == null -> MaterialTheme.colorScheme.onSecondaryContainer
-        num >= 5.0 -> Color(0xFF2E7D32)
-        num >= 4.0 -> Color(0xFF1565C0)
-        num >= 3.0 -> Color(0xFFF57F17)
-        num >= 2.0 -> Color(0xFFE65100)
-        else -> Color(0xFFC62828)
+        grade.isSuperseded -> scheme.onSurfaceVariant
+        needsAttention -> scheme.tertiary
+        else -> scheme.onSurface
     }
 
     Box(
@@ -983,7 +964,7 @@ private fun GradeBadgeChip(grade: StudentGrade) {
         Text(
             text = grade.value,
             style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             color = textColor,
             textDecoration = if (grade.isSuperseded) TextDecoration.LineThrough else TextDecoration.None
         )
@@ -1031,7 +1012,7 @@ private fun SubjectPicker(
         ) {
             subjects.forEach { subject ->
                 DropdownMenuItem(
-                    text = { Text(subject) },
+                    text = { Text(LocalPersonalization.current.journalSubjectName(subject)) },
                     onClick = {
                         expanded = false
                         onSelect(subject)

@@ -145,7 +145,7 @@ internal fun TransitSection(
     val ready = settings.ready && !settings.failed && !saving
     GroupedSection("Odjazdy", icon = Icons.Outlined.DirectionsBus,
         footer = if (prefs.showOnDashboard) "Karta pojawia się od początku ostatniej lekcji do godziny po zajęciach." else null) {
-        SwitchRow("Zakładka Odjazdy", prefs.visible, enabled = ready, supporting = "Na dolnym pasku", onChange = onTab)
+        SwitchRow("Odjazdy w menu", prefs.visible, enabled = ready, supporting = "Skrót w sekcji Więcej", onChange = onTab)
         RowDivider()
         SwitchRow("Karta na stronie głównej", prefs.showOnDashboard, enabled = ready, supporting = "Najbliższe połączenie po lekcjach", onChange = onCard)
         if (prefs.visible || prefs.showOnDashboard) {

@@ -1,5 +1,8 @@
 package pl.zse.bydgoszcz.elektron.presentation.subjects
 
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.slateBackground
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import pl.zse.bydgoszcz.elektron.presentation.common.DelayedLoading
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -61,13 +64,12 @@ import pl.zse.bydgoszcz.elektron.presentation.common.pressable
 fun SubjectsScreen(onClose: () -> Unit, viewModel: SubjectsViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    val saveError by viewModel.saveError.collectAsStateWithLifecycle()
-    val saving by viewModel.saving.collectAsStateWithLifecycle()
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = MaterialTheme.colorScheme.background,
+        modifier = Modifier.slateBackground().nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             LargeTopAppBar(
                 title = { Text("Przedmioty") },
@@ -115,14 +117,29 @@ fun SubjectsScreen(onClose: () -> Unit, viewModel: SubjectsViewModel = hiltViewM
 
     val current = state.items.firstOrNull { it.key == editing }
     if (current != null) {
-        EditSubjectDialog(
-            item = current,
-            error = saveError, saving = saving,
-            onSave = { name, color -> viewModel.save(current.key, name, color) { editing = null } },
-            onReset = { viewModel.reset(current.key) { editing = null } },
-            onDismiss = { if (!saving) { editing = null; viewModel.saveError.value = null } }
-        )
+        SubjectEditor(current, viewModel) { editing = null }
     }
+}
+
+@Composable
+internal fun SubjectEditor(
+    item: SubjectsViewModel.Item,
+    viewModel: SubjectsViewModel = hiltViewModel(),
+    onClose: () -> Unit
+) {
+    val error by viewModel.saveError.collectAsStateWithLifecycle()
+    val saving by viewModel.saving.collectAsStateWithLifecycle()
+    EditSubjectDialog(
+        item = item, error = error, saving = saving,
+        onSave = { name, color -> viewModel.save(item.key, name, color, onClose) },
+        onReset = { viewModel.reset(item.key, onClose) },
+        onDismiss = {
+            if (!saving) {
+                viewModel.saveError.value = null
+                onClose()
+            }
+        }
+    )
 }
 
 @Composable
@@ -168,7 +185,7 @@ private fun EditSubjectDialog(
         onDismissRequest = onDismiss,
         title = { Text(item.key) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 OutlinedTextField(
                     enabled = !saving,
@@ -178,7 +195,9 @@ private fun EditSubjectDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(Modifier.height(16.dp))
+                TextButton(onClick = { name = item.key }, enabled = !saving && name != item.key) {
+                    Text("Przywróć nazwę szkolną")
+                }
                 Text("Kolor", style = MaterialTheme.typography.labelLarge)
                 Spacer(Modifier.height(8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -193,7 +212,7 @@ private fun EditSubjectDialog(
         confirmButton = { TextButton(enabled = !saving, onClick = { onSave(name, color) }) { Text("Zapisz") } },
         dismissButton = {
             Row {
-                if (!item.style.isDefault) TextButton(onClick = onReset) { Text("Przywróć") }
+                if (!item.style.isDefault) TextButton(onClick = onReset) { Text("Resetuj wszystko") }
                 TextButton(onClick = onDismiss) { Text("Anuluj") }
             }
         }
@@ -203,7 +222,7 @@ private fun EditSubjectDialog(
 @Composable
 private fun ColorChoice(color: Long?, selected: Boolean, label: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(36.dp).clip(CircleShape).pressable(onClick = onClick)
+        Modifier.size(48.dp).clip(CircleShape).pressable(onClick = onClick)
             .semantics { contentDescription = label; this.selected = selected },
         contentAlignment = Alignment.Center
     ) {

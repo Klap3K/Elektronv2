@@ -1,5 +1,6 @@
 package pl.zse.bydgoszcz.elektron.presentation.substitutions
 
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.slateBackground
 import android.content.Intent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.filled.Share
@@ -100,8 +101,9 @@ fun SubstitutionsScreen(
     val visibleItems = groups.flatMap { it.items } + if (showOtherGroups) otherGroups else emptyList()
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = MaterialTheme.colorScheme.background,
+        modifier = Modifier.slateBackground().nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
         topBar = {
             LargeTitleBar(

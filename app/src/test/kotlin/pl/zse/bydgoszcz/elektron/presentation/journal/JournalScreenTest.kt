@@ -5,6 +5,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertTrue
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -30,6 +36,23 @@ import pl.zse.bydgoszcz.elektron.testutil.FakeSettings
 @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h891dp")
 class JournalScreenTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    fun narrowJournalKeepsEveryTabVisibleWithoutSwiping() {
+        val active = mutableStateOf(JournalTab.GRADES)
+        compose.setContent {
+            MaterialTheme { JournalTabs(active.value) { active.value = it } }
+        }
+        val bounds = JournalTab.entries.map { tab ->
+            val node = compose.onNodeWithText(tab.label).assertIsDisplayed()
+            node.performClick().assertIsSelected()
+            node.getUnclippedBoundsInRoot()
+        }
+        assertTrue(bounds.all { it.left >= 0.dp && it.right <= 320.dp && it.bottom - it.top >= 48.dp })
+        assertTrue(bounds[0].right < bounds[1].left && bounds[2].right < bounds[3].left)
+        assertTrue(bounds[0].bottom < bounds[2].top)
+    }
 
     @Test
     fun attendanceSyncReportsExpiredSessionAcrossTabsAndKeepsCachedGradesVisible() {
@@ -83,7 +106,7 @@ class JournalScreenTest {
 
         compose.onNodeWithText("Wiadomości").performClick()
         compose.onNodeWithText(EDU_VULCAN_SIGN_IN_AGAIN).assertExists()
-        compose.onNodeWithText("KONTO EDUVULCAN AKTYWNE").assertDoesNotExist()
+        compose.onNodeWithText("Konto eduVULCAN jest aktywne").assertDoesNotExist()
 
         compose.runOnIdle { calendar.eduVulcanReauthRequired.value = false }
         compose.onNodeWithText(EDU_VULCAN_SIGN_IN_AGAIN).assertDoesNotExist()

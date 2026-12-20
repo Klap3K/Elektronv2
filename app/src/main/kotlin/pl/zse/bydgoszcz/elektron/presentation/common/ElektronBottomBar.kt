@@ -1,15 +1,11 @@
 package pl.zse.bydgoszcz.elektron.presentation.common
 
-import androidx.compose.animation.AnimatedContent
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.glassFill
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.indication
@@ -25,6 +21,9 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.runtime.*
@@ -94,154 +93,64 @@ fun bottomDestinationsForTransit(enabled: Boolean, order: List<String> = emptyLi
 fun visibleBottomDestinations(hidden: Set<String>, showTransit: Boolean, order: List<String> = emptyList()): List<BottomDestination> =
     bottomDestinationsForTransit(showTransit, order).filter { it.route == ElektronRoutes.SETTINGS || it.route !in hidden }
 
-/**
- * Pływający Split Dock (3+1) w stylu Swiss Signal OLED v2:
- * - Lewa kapsuła: Start | Plan | Dziennik z płynnie przesuwającą się białą pigułką aktywnej zakładki.
- * - Prawy niezależny przycisk Menu (animuje ikonę siatki w X) z opcjonalną koralową kropką powiadomień.
- */
 @Composable
-fun SplitFloatingDock(
+internal fun MainNavigation(
     currentRoute: String,
     menuOpen: Boolean,
     hasUnreadBadge: Boolean,
     onSelectRoute: (String) -> Unit,
     onToggleMenu: () -> Unit,
-    modifier: Modifier = Modifier
+    rail: Boolean,
+    modifier: Modifier = Modifier,
+    hidden: Set<String> = emptySet()
 ) {
-    val swiss = LocalSwissColors.current
-    val items = remember {
+    val colors = LocalSwissColors.current
+    val items = remember(hidden) {
         listOf(
             BottomDestination(ElektronRoutes.DASHBOARD, "Start", Icons.Outlined.Home, Icons.Filled.Home),
             BottomDestination(ElektronRoutes.TIMETABLE, "Plan", Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth),
-            BottomDestination(ElektronRoutes.JOURNAL, "Dziennik", Icons.AutoMirrored.Outlined.MenuBook, Icons.AutoMirrored.Filled.MenuBook)
-        )
+            BottomDestination(ElektronRoutes.JOURNAL, "Dziennik", Icons.AutoMirrored.Outlined.MenuBook, Icons.AutoMirrored.Filled.MenuBook),
+            BottomDestination("menu", "Więcej", Icons.Rounded.GridView, Icons.Rounded.Close)
+        ).filterNot { it.route != "menu" && it.route in hidden }
     }
-    val selectedIndex = items.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        // Lewa kapsuła (3 główne zakładki)
-        BoxWithConstraints(
-            modifier = Modifier
-                .weight(1f)
-                .height(60.dp)
-                .shadow(16.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
-                .clip(CircleShape)
-                .background(swiss.dockGlass)
-                .border(1.dp, swiss.dockBorder, CircleShape)
-                .padding(5.dp)
-        ) {
-            val slotWidth = maxWidth / items.size
-            val indicatorOffset by animateDpAsState(
-                targetValue = slotWidth * selectedIndex,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
-                label = "dockPillOffset"
-            )
-            // Płynnie przesuwająca się biała pigułka aktywnej zakładki.
-            // Offset w wersji lambda: wartość animacji czytana jest dopiero w fazie układu,
-            // więc dock nie rekomponuje się w każdej klatce przesuwania pigułki.
-            Box(
-                Modifier
-                    .offset { androidx.compose.ui.unit.IntOffset(indicatorOffset.roundToPx(), 0) }
-                    .width(slotWidth)
-                    .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(swiss.heroBg)
-            )
-            Row(Modifier.fillMaxSize()) {
-                items.forEachIndexed { index, dest ->
-                    val selected = index == selectedIndex
-                    val tint by animateColorAsState(
-                        targetValue = if (selected) swiss.inkOnLight else swiss.inkSecondary,
-                        label = "dockItemTint"
-                    )
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                role = Role.Tab
-                            ) { onSelectRoute(dest.route) }
-                            .semantics {
-                                this.selected = selected
-                                contentDescription = dest.label
-                            }
-                            .padding(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            if (selected) dest.selectedIcon else dest.icon,
-                            contentDescription = null,
-                            tint = tint,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            dest.label,
-                            color = tint,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
+    val content: @Composable (Modifier) -> Unit = { itemModifier ->
+        items.forEach { item ->
+            val menu = item.route == "menu"
+            val active = if (menuOpen) menu else currentRoute == item.route
+            val tint = if (active) colors.accent else colors.inkSecondary
+            Column(
+                itemModifier.clip(MaterialTheme.shapes.small)
+                    .background(if (active) colors.accentTint else Color.Transparent)
+                    .selectable(active, role = Role.Tab) {
+                        if (menu) onToggleMenu() else onSelectRoute(item.route)
+                    }.padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Box {
+                    Icon(if (active) item.selectedIcon else item.icon, null, tint = tint, modifier = Modifier.size(24.dp))
+                    if (menu && hasUnreadBadge) {
+                        Box(Modifier.align(Alignment.TopEnd).size(8.dp).background(colors.signal, CircleShape)
+                            .semantics { contentDescription = "Nadchodzące zastępstwa" })
                     }
                 }
+                Text(if (menu && menuOpen) "Zamknij" else item.label, style = MaterialTheme.typography.labelMedium,
+                    textAlign = TextAlign.Center, color = tint)
             }
         }
-
-        // Prawy niezależny przycisk Menu (siatka <-> X)
-        val menuBg by animateColorAsState(
-            targetValue = if (menuOpen) swiss.heroBg else swiss.dockGlass,
-            label = "menuBtnBg"
-        )
-        val menuTint by animateColorAsState(
-            targetValue = if (menuOpen) swiss.inkOnLight else swiss.inkPrimary,
-            label = "menuBtnTint"
-        )
-        Box(
-            modifier = Modifier
-                .size(60.dp)
-                .shadow(16.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
-                .clip(CircleShape)
-                .background(menuBg)
-                .border(1.dp, if (menuOpen) swiss.heroBg else swiss.dockBorder, CircleShape)
-                .pressable(onClickLabel = if (menuOpen) "Zamknij menu" else "Otwórz menu") { onToggleMenu() },
-            contentAlignment = Alignment.Center
-        ) {
-            AnimatedContent(
-                targetState = menuOpen,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "menuIconAnim"
-            ) { open ->
-                Icon(
-                    imageVector = if (open) Icons.Rounded.Close else Icons.Rounded.GridView,
-                    contentDescription = if (open) "Zamknij" else "Menu",
-                    tint = menuTint,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-            if (hasUnreadBadge && !menuOpen) {
-                Box(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 13.dp, end = 13.dp)
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(swiss.signal)
-                )
-            }
-        }
+    }
+    if (rail) {
+        Column(
+            modifier.fillMaxHeight().width(96.dp).background(colors.glassFill).systemBarsPadding()
+                .verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) { content(Modifier.fillMaxWidth().heightIn(min = 64.dp)) }
+    } else {
+        Row(
+            modifier.fillMaxWidth().background(colors.glassFill).navigationBarsPadding()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) { content(Modifier.weight(1f).heightIn(min = 60.dp)) }
     }
 }
 

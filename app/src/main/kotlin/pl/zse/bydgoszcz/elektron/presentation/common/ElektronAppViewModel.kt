@@ -47,7 +47,7 @@ class ElektronAppViewModel @Inject constructor(
 
     data class AppState(
         val themeMode: ThemeMode = ThemeMode.SYSTEM,
-        val oledSurfaceMode: OledSurfaceMode = OledSurfaceMode.OLED,
+        val oledSurfaceMode: OledSurfaceMode = OledSurfaceMode.GRAPHITE,
         val dynamicColor: Boolean = false,
         val accent: AccentSetting = AccentSetting(),
         val selectedClassId: String? = null,

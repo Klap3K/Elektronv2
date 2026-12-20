@@ -10,8 +10,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -24,8 +22,8 @@ fun TransitVisibilitySection(viewModel: TransitViewModel) {
     val saving by viewModel.saving.collectAsStateWithLifecycle()
     val error by viewModel.settingsError.collectAsStateWithLifecycle()
     // Zakładka Odjazdy ma własny przełącznik w sekcji Odjazdy.
-    GroupedSection("Pasek nawigacji", icon = androidx.compose.material.icons.Icons.Outlined.SpaceDashboard,
-        footer = "Przytrzymaj ikonę na dolnym pasku i przeciągnij ją, aby zmienić kolejność. Ukryte ikony nie usuwają pozostałych sekcji z przesuwanych ekranów.") {
+    GroupedSection("Skróty", icon = androidx.compose.material.icons.Icons.Outlined.SpaceDashboard,
+        footer = "Start i Plan możesz przenieść z paska do Więcej. Tutaj wybierasz też widoczność Zastępstw i Ogłoszeń w menu.") {
         bottomDestinationsForTransit(true).filter { it.route != "settings" && it.route != "transit" }.forEachIndexed { index, destination ->
             if (index > 0) pl.zse.bydgoszcz.elektron.presentation.settings.RowDivider()
             val checked = destination.route !in state.preferences.hiddenTabs
@@ -91,7 +89,10 @@ internal fun StopPicker(viewModel: TransitViewModel, origin: Boolean = false, on
                 if (origin) TextButton(onClick = { viewModel.selectOrigin(null, onDismiss) }, enabled = !saving) {
                     Text("Automatycznie wybierz najbliższy")
                 }
-                if (origin) Text("Przystanki do 1 km od szkoły", style = MaterialTheme.typography.bodySmall)
+                if (origin) {
+                    Text("Przystanki do 1 km od szkoły", style = MaterialTheme.typography.bodySmall)
+                }
+
                 OutlinedTextField(value = query, onValueChange = { viewModel.query.value = it.take(200) },
                     label = { Text("Szukaj przystanku") }, placeholder = { Text("Wpisz nazwę, np. Rondo Jagiellonów") },
                     singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), enabled = !saving,

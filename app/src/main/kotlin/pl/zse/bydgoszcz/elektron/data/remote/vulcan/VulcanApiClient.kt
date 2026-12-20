@@ -893,33 +893,15 @@ open class VulcanApiClient @Inject constructor(
             val contextJson = warmUpAndVerifyContext(baseUrl, cookieStore, accountKey = accountKey)
 
             // Wyznacz idDziennik z konta lub z /api/Context
-            var idDziennik = account.pupilId
-            if (idDziennik <= 0) {
-                val uczniowie = contextJson.optJSONArray("uczniowie") ?: contextJson.optJSONArray("Uczniowie")
-                if (uczniowie != null) {
-                    for (i in 0 until uczniowie.length()) {
-                        val u = uczniowie.optJSONObject(i) ?: continue
-                        val uKey = u.optString("key").ifBlank { u.optString("Key") }
-                        if (uKey == key || idDziennik <= 0) {
-                            val idDz = listOf("idDziennik", "IdDziennik", "idDziennikUcznia", "IdDziennikUcznia")
-                                .firstNotNullOfOrNull { kName ->
-                                    if (u.has(kName)) {
-                                        val num = u.optInt(kName, 0)
-                                        if (num > 0) num else u.optString(kName).toIntOrNull()?.takeIf { it > 0 }
-                                    } else null
-                                } ?: 0
-                            if (idDz > 0) {
-                                idDziennik = idDz
-                                if (uKey == key) break
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (idDziennik <= 0) {
-                return Result.failure(IOException("Brak identyfikatora dziennika (idDziennik) dla tego ucznia w eduVULCAN."))
-            }
+            val idDziennik = account.pupilId.takeIf { it > 0 } ?: run {
+                val students = contextJson.optJSONArray("uczniowie") ?: contextJson.optJSONArray("Uczniowie")
+                // Po zmianie profilu nie wolno podstawić identyfikatora innego ucznia.
+                val student = (0 until (students?.length() ?: 0)).asSequence()
+                    .mapNotNull { students?.optJSONObject(it) }
+                    .singleOrNull { it.gradeField("key", "Key") == key }
+                listOf("idDziennik", "IdDziennik", "idDziennikUcznia", "IdDziennikUcznia")
+                    .firstNotNullOfOrNull { name -> student?.optInt(name, 0)?.takeIf { it > 0 } }
+            } ?: return Result.failure(IOException("Brak identyfikatora dziennika dla wybranego ucznia w eduVULCAN."))
 
             // 1. Pobierz okresy klasyfikacyjne (/api/OkresyKlasyfikacyjne?key=...&idDziennik=...)
             val periodsUrl = apiUrl("$baseUrl/api/OkresyKlasyfikacyjne")
@@ -946,30 +928,26 @@ open class VulcanApiClient @Inject constructor(
                 return Result.success(emptyList())
             }
 
+            // Nie pomijaj uszkodzonego okresu. Synchronizacja zastępuje wszystkie okresy naraz.
+            val periods = List(periodsArray.length()) { i ->
+                val period = periodsArray.optJSONObject(i)
+                val id = period?.gradeField("id", "Id")
+                if (period == null || id == null) throw IOException("Brak identyfikatora okresu klasyfikacyjnego.")
+                id to period
+            }
             val today = LocalDate.now()
-            var activePeriodId: String? = null
-            for (i in 0 until periodsArray.length()) {
-                val p = periodsArray.optJSONObject(i) ?: continue
-                val pId = (p.opt("id") ?: p.opt("Id"))?.toString() ?: continue
-                val fromDate = parseDateOrNull(p.optString("dataOd").ifBlank { p.optString("DataOd") })
-                val toDate = parseDateOrNull(p.optString("dataDo").ifBlank { p.optString("DataDo") })
-                if (fromDate != null && toDate != null && !today.isBefore(fromDate) && !today.isAfter(toDate)) {
-                    activePeriodId = pId
-                    break
-                }
-            }
-            if (activePeriodId == null) {
-                val lastObj = periodsArray.optJSONObject(periodsArray.length() - 1)
-                activePeriodId = (lastObj?.opt("id") ?: lastObj?.opt("Id"))?.toString()
-            }
+            val activePeriodId = periods.firstOrNull { (_, period) ->
+                val from = parseDateOrNull(period.gradeField("dataOd", "DataOd"))
+                val to = parseDateOrNull(period.gradeField("dataDo", "DataDo"))
+                from != null && to != null && !today.isBefore(from) && !today.isAfter(to)
+            }?.first ?: periods.last().first
 
             val nowSeconds = System.currentTimeMillis() / 1000
             val allGrades = mutableListOf<StudentGrade>()
 
             // 2. Dla każdego okresu klasyfikacyjnego pobierz oceny (/api/Oceny?key=...&idOkresKlasyfikacyjny=...&idDziennik=...)
-            for (i in 0 until periodsArray.length()) {
-                val p = periodsArray.optJSONObject(i) ?: continue
-                val periodId = (p.opt("id") ?: p.opt("Id"))?.toString()?.takeIf { it.isNotBlank() } ?: continue
+            for ((i, entry) in periods.withIndex()) {
+                val (periodId, p) = entry
                 val periodNum = p.optInt("numerOkresu", p.optInt("NumerOkresu", i + 1))
                 val isActive = periodId == activePeriodId
 
@@ -1003,7 +981,8 @@ open class VulcanApiClient @Inject constructor(
                     periodId = periodId,
                     periodNumber = periodNum,
                     isActivePeriod = isActive,
-                    nowSeconds = nowSeconds
+                    nowSeconds = nowSeconds,
+                    requireComplete = true
                 )
                 allGrades.addAll(parsedPeriodGrades)
             }
@@ -1018,108 +997,92 @@ open class VulcanApiClient @Inject constructor(
         }
     }
 
+    // Android zwraca napis „null” dla JSONObject.NULL w optString. Sprawdź kolejne warianty klucza.
+    private fun JSONObject.gradeField(vararg names: String): String? =
+        names.firstNotNullOfOrNull { name ->
+            val value = opt(name)
+            if (value is String || value is Number) value.toString().trim().takeIf { it.isNotEmpty() && it != "null" }
+            else null
+        }
+
     internal fun parseEduVulcanGradesJson(
         jsonStr: String,
         periodId: String,
         periodNumber: Int,
         isActivePeriod: Boolean,
-        nowSeconds: Long
+        nowSeconds: Long,
+        requireComplete: Boolean = false
     ): List<StudentGrade> {
         val trimmed = jsonStr.trim()
         val result = mutableListOf<StudentGrade>()
-        // Każdy okres musi być kompletny przed zastąpieniem ocen w bazie.
         fun invalidGrades(): Nothing = throw IOException("Nieprawidłowa odpowiedź z ocenami eduVULCAN.")
 
+        // Przy zastępowaniu bazy nie wolno pominąć uszkodzonej części odpowiedzi.
+        fun JSONArray.row(index: Int): JSONObject? =
+            optJSONObject(index) ?: if (requireComplete) invalidGrades() else null
+
+        fun JSONObject.rows(vararg names: String): JSONArray? = names.firstNotNullOfOrNull { name ->
+            if (isNull(name)) null
+            else optJSONArray(name) ?: if (requireComplete) invalidGrades() else null
+        }
+
+        fun JSONObject.gradeWeight(fallback: Double): Double =
+            gradeField("waga", "Waga")?.replace(',', '.')?.toDoubleOrNull()
+                ?.takeIf { it.isFinite() && it > 0.0 } ?: fallback
+
+        fun JSONObject.gradeValue(): String? {
+            val keys = arrayOf("wpis", "Wpis", "wartosc", "Wartosc")
+            if (requireComplete && keys.none { has(it) }) invalidGrades()
+            return gradeField(*keys)
+        }
+
         var srednieWlaczone = true
-        val przedmiotyArr: JSONArray? = if (trimmed.startsWith("[")) {
+        val przedmiotyArr = if (trimmed.startsWith("[")) {
             runCatching { JSONArray(trimmed) }.getOrNull()
         } else {
             val root = runCatching { JSONObject(trimmed) }.getOrNull() ?: invalidGrades()
-            srednieWlaczone = root.optJSONObject("ustawienia")?.optBoolean("isSredniaAndPunkty", true)
-                ?: root.optJSONObject("Ustawienia")?.optBoolean("isSredniaAndPunkty", true)
-                ?: true
-
-            root.optJSONArray("ocenyPrzedmioty")
-                ?: root.optJSONArray("OcenyPrzedmioty")
-                ?: root.optJSONArray("oceny")
-                ?: root.optJSONArray("Oceny")
-                ?: root.optJSONObject("data")?.optJSONArray("Oceny")
-                ?: root.optJSONObject("data")?.optJSONArray("oceny")
-                ?: root.optJSONObject("data")?.optJSONArray("ocenyPrzedmioty")
-                ?: root.optJSONObject("Data")?.optJSONArray("Oceny")
-                ?: root.optJSONObject("Data")?.optJSONArray("oceny")
-        }
-
-        if (przedmiotyArr == null) invalidGrades()
+            val envelopes = listOfNotNull(root, root.optJSONObject("data"), root.optJSONObject("Data"))
+            val settings = envelopes.firstNotNullOfOrNull { it.optJSONObject("ustawienia") ?: it.optJSONObject("Ustawienia") }
+            srednieWlaczone = settings?.optBoolean("isSredniaAndPunkty", settings.optBoolean("IsSredniaAndPunkty", true)) ?: true
+            envelopes.firstNotNullOfOrNull { it.rows("ocenyPrzedmioty", "OcenyPrzedmioty", "oceny", "Oceny") }
+        } ?: invalidGrades()
 
         for (s in 0 until przedmiotyArr.length()) {
-            val pItem = przedmiotyArr.optJSONObject(s) ?: continue
-            val subjectName = listOf("przedmiotNazwa", "PrzedmiotNazwa", "przedmiot", "Przedmiot")
-                .asSequence()
-                .map { pItem.optString(it).trim() }
-                .firstOrNull { it.isNotBlank() && it != "null" }
-                .orEmpty()
-                .ifBlank { "Inne" }
-
-            val rawAvg = pItem.opt("srednia") ?: pItem.opt("Srednia") ?: pItem.opt("sredniaOcen") ?: pItem.opt("SredniaOcen")
-            val apiAvg = if (srednieWlaczone && rawAvg != null && rawAvg != JSONObject.NULL) {
-                rawAvg.toString().replace(',', '.').toDoubleOrNull()?.takeIf { it > 0.0 }
+            val pItem = przedmiotyArr.row(s) ?: continue
+            val subjectName = pItem.gradeField("przedmiotNazwa", "PrzedmiotNazwa", "przedmiot", "Przedmiot")
+                ?: if (requireComplete) invalidGrades() else "Inne"
+            val apiAvg = if (srednieWlaczone) {
+                pItem.gradeField("srednia", "Srednia", "sredniaOcen", "SredniaOcen")
+                    ?.replace(',', '.')?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
             } else null
 
-            val proposed = pItem.optString("proponowanaOcenaOkresowa")
-                .ifBlank { pItem.optString("ProponowanaOcenaOkresowa") }
-                .ifBlank { pItem.optString("ocenaProponowana") }
-                .ifBlank { pItem.optString("OcenaProponowana") }
-                .trim()
-                .takeIf { it.isNotBlank() && it != "null" }
-
-            val finalG = pItem.optString("ocenaOkresowa")
-                .ifBlank { pItem.optString("OcenaOkresowa") }
-                .ifBlank { pItem.optString("ocenaKoncowa") }
-                .ifBlank { pItem.optString("OcenaKoncowa") }
-                .trim()
-                .takeIf { it.isNotBlank() && it != "null" }
-
-            val annualProposed = pItem.optString("proponowanaOcenaRoczna")
-                .ifBlank { pItem.optString("ProponowanaOcenaRoczna") }
-                .trim()
-                .takeIf { it.isNotBlank() && it != "null" }
-
-            val annualFinal = pItem.optString("ocenaRoczna")
-                .ifBlank { pItem.optString("OcenaRoczna") }
-                .trim()
-                .takeIf { it.isNotBlank() && it != "null" }
+            val proposed = pItem.gradeField("proponowanaOcenaOkresowa", "ProponowanaOcenaOkresowa", "ocenaProponowana", "OcenaProponowana")
+            val finalG = pItem.gradeField("ocenaOkresowa", "OcenaOkresowa", "ocenaKoncowa", "OcenaKoncowa")
+            val annualProposed = pItem.gradeField("proponowanaOcenaRoczna", "ProponowanaOcenaRoczna")
+            val annualFinal = pItem.gradeField("ocenaRoczna", "OcenaRoczna")
 
             var addedForSubject = 0
 
             // Układ z kolumnami ocen cząstkowych
-            val kolumny = pItem.optJSONArray("kolumnyOcenyCzastkowe")
-                ?: pItem.optJSONArray("KolumnyOcenyCzastkowe")
-                ?: pItem.optJSONArray("kolumny")
-                ?: pItem.optJSONArray("Kolumny")
+            val kolumny = pItem.rows("kolumnyOcenyCzastkowe", "KolumnyOcenyCzastkowe", "kolumny", "Kolumny")
 
             if (kolumny != null) {
                 for (k in 0 until kolumny.length()) {
-                    val kol = kolumny.optJSONObject(k) ?: continue
-                    val idKolumny = (kol.opt("idKolumny") ?: kol.opt("IdKolumny") ?: kol.opt("id") ?: kol.opt("Id"))?.toString().orEmpty().ifBlank { "$k" }
+                    val kol = kolumny.row(k) ?: continue
+                    val idKolumny = kol.gradeField("idKolumny", "IdKolumny", "id", "Id") ?: "index$k"
                     val kat = (kol.optString("kategoriaKolumny").ifBlank { kol.optString("KategoriaKolumny") })
                         .ifBlank { kol.optString("kodKolumny").ifBlank { kol.optString("KodKolumny") } }
                         .trim().takeIf { it.isNotBlank() && it != "null" }
                     val nazwaKol = (kol.optString("nazwaKolumny").ifBlank { kol.optString("NazwaKolumny") })
                         .ifBlank { kol.optString("opis").ifBlank { kol.optString("Opis") } }
                         .trim().takeIf { it.isNotBlank() && it != "null" }
-                    val colWeight = (kol.optDouble("waga", kol.optDouble("Waga", 1.0))).let { if (it.isNaN() || it <= 0.0) 1.0 else it }
+                    val colWeight = kol.gradeWeight(1.0)
 
-                    val ocenyArr = kol.optJSONArray("oceny") ?: kol.optJSONArray("Oceny")
+                    val ocenyArr = kol.rows("oceny", "Oceny")
                     if (ocenyArr != null) {
                         for (oIdx in 0 until ocenyArr.length()) {
-                            val o = ocenyArr.optJSONObject(oIdx) ?: continue
-                            val wpis = o.optString("wpis")
-                                .ifBlank { o.optString("Wpis") }
-                                .ifBlank { o.optString("wartosc") }
-                                .ifBlank { o.optString("Wartosc") }
-                                .trim()
-                            if (wpis.isBlank() || wpis == "null") continue
+                            val o = ocenyArr.row(oIdx) ?: continue
+                            val wpis = o.gradeValue() ?: continue
 
                             val rawDate = o.optString("dataOceny")
                                 .ifBlank { o.optString("DataOceny") }
@@ -1129,7 +1092,7 @@ open class VulcanApiClient @Inject constructor(
                             val formattedDate = parseDateOrNull(rawDate)?.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
                                 ?: rawDate
 
-                            val weight = (if (o.has("waga")) o.optDouble("waga", colWeight) else if (o.has("Waga")) o.optDouble("Waga", colWeight) else colWeight).let { if (it.isNaN() || it <= 0.0) colWeight else it }
+                            val weight = o.gradeWeight(colWeight)
                             val teacher = o.optString("nauczycielImieNazwisko")
                                 .ifBlank { o.optString("NauczycielImieNazwisko") }
                                 .ifBlank { o.optString("nauczyciel") }
@@ -1169,13 +1132,12 @@ open class VulcanApiClient @Inject constructor(
             }
 
             // Starszy układ: OcenyCzastkowe bezpośrednio na przedmiocie
-            val ocenyCzastkowe = pItem.optJSONArray("OcenyCzastkowe") ?: pItem.optJSONArray("ocenyCzastkowe")
+            val ocenyCzastkowe = pItem.rows("OcenyCzastkowe", "ocenyCzastkowe")
             if (ocenyCzastkowe != null) {
                 for (oIdx in 0 until ocenyCzastkowe.length()) {
-                    val o = ocenyCzastkowe.optJSONObject(oIdx) ?: continue
-                    val wpis = o.optString("Wpis").ifBlank { o.optString("wpis") }.trim()
-                    if (wpis.isBlank() || wpis == "null") continue
-                    val weight = (if (o.has("Waga")) o.optDouble("Waga", 1.0) else o.optDouble("waga", 1.0)).let { if (it.isNaN() || it <= 0.0) 1.0 else it }
+                    val o = ocenyCzastkowe.row(oIdx) ?: continue
+                    val wpis = o.gradeValue() ?: continue
+                    val weight = o.gradeWeight(1.0)
                     val kat = (o.optString("KodKolumny").ifBlank { o.optString("kodKolumny") }).trim().takeIf { it.isNotBlank() && it != "null" }
                     val desc = (o.optString("NazwaKolumny").ifBlank { o.optString("nazwaKolumny") }).trim().takeIf { it.isNotBlank() && it != "null" }
                     val teacher = (o.optString("Nauczyciel").ifBlank { o.optString("nauczyciel") }).trim().takeIf { it.isNotBlank() && it != "null" }

@@ -1,14 +1,16 @@
 package pl.zse.bydgoszcz.elektron.presentation.navigation
 
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.glassEdge
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.glassFill
+import androidx.compose.material3.TextButton
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import pl.zse.bydgoszcz.elektron.presentation.common.interfaceEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,12 +19,12 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,10 +43,11 @@ import androidx.compose.material.icons.outlined.DirectionsTransit
 import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material.icons.outlined.HourglassTop
 import androidx.compose.material.icons.outlined.MailOutline
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,16 +59,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import pl.zse.bydgoszcz.elektron.R
 import pl.zse.bydgoszcz.elektron.domain.model.ClassroomDuty
 import pl.zse.bydgoszcz.elektron.domain.model.CountdownSettings
 import pl.zse.bydgoszcz.elektron.domain.model.SchoolClass
@@ -75,11 +75,14 @@ import pl.zse.bydgoszcz.elektron.presentation.common.theme.LocalSwissColors
 import pl.zse.bydgoszcz.elektron.presentation.common.theme.SwissType
 
 /**
- * Bento Command Sheet (Menu) wysuwane z prawego przycisku Split Floating Dock (3+1).
+ * Menu dodatkowych ekranów i narzędzi otwierane z zakładki Więcej.
  */
 @Composable
 fun BentoCommandSheet(
     visible: Boolean,
+    rail: Boolean,
+    hidden: Set<String>,
+    onPrimary: (String) -> Unit,
     classes: List<SchoolClass>,
     selectedClassId: String?,
     selectedClassShort: String?,
@@ -105,7 +108,7 @@ fun BentoCommandSheet(
     val swiss = LocalSwissColors.current
     BackHandler(enabled = visible) { onDismiss() }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().padding(start = if (rail) 96.dp else 0.dp)) {
         // Przyciemnione tło
         AnimatedVisibility(
             visible = visible,
@@ -115,7 +118,7 @@ fun BentoCommandSheet(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.72f))
+                    .background(Color.Black.copy(alpha = 0.62f))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -129,13 +132,17 @@ fun BentoCommandSheet(
             visible = visible,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .widthIn(max = 620.dp)
                 .statusBarsPadding()
                 .padding(top = 12.dp),
             enter = slideInVertically(
-                initialOffsetY = { it },
-                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
-            ) + fadeIn(),
-            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
+                initialOffsetY = { it / 12 },
+                animationSpec = tween(220, easing = interfaceEasing)
+            ) + fadeIn(tween(160, easing = interfaceEasing)),
+            exit = slideOutVertically(
+                targetOffsetY = { it / 12 },
+                animationSpec = tween(160, easing = interfaceEasing)
+            ) + fadeOut(tween(140, easing = interfaceEasing))
         ) {
             var dragOffset by remember { mutableFloatStateOf(0f) }
             val sheetShape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
@@ -144,12 +151,12 @@ fun BentoCommandSheet(
                     .fillMaxWidth()
                     .graphicsLayer { translationY = dragOffset.coerceAtLeast(0f) }
                     .clip(sheetShape)
-                    .background(swiss.bgSurface)
-                    .border(1.dp, swiss.borderSubtle, sheetShape)
+                    .background(if (swiss.isDark && android.os.Build.VERSION.SDK_INT >= 31) swiss.glassFill else swiss.bgSurface)
+                    .border(swiss.glassEdge ?: androidx.compose.foundation.BorderStroke(1.dp, swiss.borderSubtle), sheetShape)
                     .pointerInput(Unit) {
                         detectVerticalDragGestures(
                             onDragEnd = {
-                                if (dragOffset > 140f) onDismiss()
+                                if (dragOffset > 64.dp.toPx()) onDismiss()
                                 dragOffset = 0f
                             },
                             onDragCancel = { dragOffset = 0f },
@@ -159,9 +166,9 @@ fun BentoCommandSheet(
                         )
                     }
                     .navigationBarsPadding()
-                    .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 92.dp)
+                    .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 24.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Drag handle
                 Box(
@@ -179,81 +186,27 @@ fun BentoCommandSheet(
                     )
                 }
 
-                // Nagłówek arkusza: logo + nazwa + aktywna klasa
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Image(
-                            painter = painterResource(R.drawable.ic_logo),
-                            contentDescription = null,
-                            colorFilter = ColorFilter.tint(swiss.inkPrimary),
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text("ELEKTRON-VULCAN", style = SwissType.kicker, color = swiss.inkMuted)
-                            Text(
-                                "Centrum poleceń",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = swiss.inkPrimary
-                            )
-                        }
-                    }
-                    selectedClassShort?.let { cls ->
-                        Surface(
-                            shape = CircleShape,
-                            color = swiss.bgSurfaceElevated,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, swiss.borderSubtle)
-                        ) {
-                            Text(
-                                cls,
-                                style = SwissType.monoBadge,
-                                color = swiss.inkPrimary,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
-                        }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Więcej", style = MaterialTheme.typography.headlineMedium,
+                        color = swiss.inkPrimary, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { onDismiss(); onOpenSettings() }) { Text("Ustawienia") }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Outlined.Close, contentDescription = "Zamknij menu", tint = swiss.inkSecondary)
                     }
                 }
 
-                // Szybki przełącznik klasy (siatka 4x2 z możliwością rozwinięcia wszystkich klas)
+                // Szybki przełącznik klasy
                 if (classes.isNotEmpty()) {
                     var showAllClasses by remember { mutableStateOf(false) }
-                    val displayedClasses = remember(classes, selectedClassId, showAllClasses) {
-                        if (showAllClasses || classes.size <= 8) {
-                            classes
-                        } else {
-                            val top = classes.take(8)
-                            val sel = classes.firstOrNull { it.id == selectedClassId }
-                            if (sel != null && top.none { it.id == sel.id }) {
-                                listOf(sel) + classes.filter { it.id != sel.id }.take(7)
-                            } else {
-                                top
-                            }
-                        }
+                    Row(Modifier.fillMaxWidth().clickable { showAllClasses = !showAllClasses }
+                        .padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(selectedClassShort?.let { "Klasa $it" } ?: "Wybierz klasę",
+                            Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = swiss.inkPrimary)
+                        Text(if (showAllClasses) "Zwiń" else "Zmień klasę", color = swiss.accent,
+                            style = MaterialTheme.typography.labelLarge)
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("PRZEŁĄCZ KLASĘ", style = SwissType.kicker, color = swiss.inkMuted)
-                            if (classes.size > 8) {
-                                Text(
-                                    text = if (showAllClasses) "Zwiń ▴" else "Wszystkie (${classes.size}) ▾",
-                                    style = SwissType.monoBadge,
-                                    color = swiss.inkSecondary,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable { showAllClasses = !showAllClasses }
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
+                    if (showAllClasses) {
+                        val displayedClasses = classes
                         val rows = remember(displayedClasses) { displayedClasses.chunked(4) }
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             rows.forEach { rowClasses ->
@@ -266,7 +219,7 @@ fun BentoCommandSheet(
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .height(36.dp)
+                                                .height(48.dp)
                                                 .clip(RoundedCornerShape(10.dp))
                                                 .background(if (isSelected) swiss.heroBg else swiss.bgSurfaceElevated)
                                                 .border(
@@ -283,8 +236,8 @@ fun BentoCommandSheet(
                                             Text(
                                                 schoolClass.shortName,
                                                 style = SwissType.monoTime,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (isSelected) swiss.inkOnLight else swiss.inkPrimary,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (isSelected) swiss.heroInk else swiss.inkPrimary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -299,32 +252,34 @@ fun BentoCommandSheet(
                     }
                 }
 
-                // Siatka modułów Bento (2x2)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("MODUŁY", style = SwissType.kicker, color = swiss.inkMuted)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        BentoModuleTile(
-                            modifier = Modifier.weight(1f),
+                    Text("Szkoła", style = MaterialTheme.typography.titleMedium, color = swiss.inkPrimary)
+                    if (ElektronRoutes.DASHBOARD in hidden) {
+                        TextButton(onClick = { onPrimary(ElektronRoutes.DASHBOARD) }) { Text("Start") }
+                    }
+                    if (ElektronRoutes.TIMETABLE in hidden) {
+                        TextButton(onClick = { onPrimary(ElektronRoutes.TIMETABLE) }) { Text("Plan lekcji") }
+                    }
+                    if (ElektronRoutes.SUBSTITUTIONS !in hidden) {
+                        ModuleRow(
                             icon = Icons.Outlined.EventBusy,
-                            badgeText = if (substitutionsCount > 0) "$substitutionsCount dziś" else null,
+                            badgeText = if (substitutionsCount > 0) "$substitutionsCount" else null,
                             badgeIsSignal = substitutionsCount > 0,
                             title = "Zastępstwa",
                             subtitle = if (substitutionsCount > 0) "Aktywne zmiany" else "Brak zmian",
                             onClick = { onDismiss(); onOpenSubstitutions() }
                         )
-                        BentoModuleTile(
-                            modifier = Modifier.weight(1f),
-                            icon = Icons.Outlined.MailOutline,
-                            badgeText = null,
-                            badgeIsSignal = false,
-                            title = "Wiadomości",
-                            subtitle = "Komunikaty konta",
-                            onClick = { onDismiss(); onOpenMessages() }
-                        )
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        BentoModuleTile(
-                            modifier = Modifier.weight(1f),
+                    ModuleRow(
+                        icon = Icons.Outlined.MailOutline,
+                        badgeText = null,
+                        badgeIsSignal = false,
+                        title = "Wiadomości",
+                        subtitle = "Informacje o dostępności wiadomości",
+                        onClick = { onDismiss(); onOpenMessages() }
+                    )
+                    if (ElektronRoutes.ANNOUNCEMENTS !in hidden) {
+                        ModuleRow(
                             icon = Icons.Outlined.Campaign,
                             badgeText = null,
                             badgeIsSignal = false,
@@ -332,65 +287,38 @@ fun BentoCommandSheet(
                             subtitle = "Aktualności ZSE",
                             onClick = { onDismiss(); onOpenAnnouncements() }
                         )
-                        BentoModuleTile(
-                            modifier = Modifier.weight(1f),
-                            icon = Icons.Outlined.CalendarMonth,
-                            badgeText = if (upcomingExamsCount > 0) "$upcomingExamsCount" else null,
-                            badgeIsSignal = upcomingExamsCount > 0,
-                            title = "Sprawdziany",
-                            subtitle = if (upcomingExamsCount > 0) "Nadchodzące testy" else "Terminarz iCal",
-                            onClick = { onDismiss(); onOpenExams() }
-                        )
                     }
+                    ModuleRow(
+                        icon = Icons.Outlined.CalendarMonth,
+                        badgeText = if (upcomingExamsCount > 0) "$upcomingExamsCount" else null,
+                        badgeIsSignal = upcomingExamsCount > 0,
+                        title = "Sprawdziany",
+                        subtitle = if (upcomingExamsCount > 0) "Najbliższe terminy" else "Terminarz",
+                        onClick = { onDismiss(); onOpenExams() }
+                    )
                     if (showTransit) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(swiss.bgSurfaceElevated)
-                                .border(1.dp, swiss.borderSubtle, RoundedCornerShape(16.dp))
-                                .pressable { onDismiss(); onOpenTransit() }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.DirectionsTransit, null, tint = swiss.inkPrimary, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(10.dp))
-                                Text("Odjazdy komunikacji", style = MaterialTheme.typography.titleSmall, color = swiss.inkPrimary)
-                            }
-                            Text("NA ŻYWO ›", style = SwissType.monoBadge, color = swiss.inkSecondary)
-                        }
-                    }
-                }
-
-                // Pasek szybkich narzędzi (3 kompaktowe chipy)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("NARZĘDZIA", style = SwissType.kicker, color = swiss.inkMuted)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        QuickToolChip(
-                            modifier = Modifier.weight(1f),
-                            icon = Icons.Outlined.AccessTime,
-                            label = "Dzwonki",
-                            onClick = onOpenBells
-                        )
-                        QuickToolChip(
-                            modifier = Modifier.weight(1f),
-                            icon = Icons.Outlined.CleaningServices,
-                            label = duty?.let { "#${it.currentDutyNumber1}/${it.currentDutyNumber2}" } ?: "Dyżurny",
-                            onClick = onOpenDuty
-                        )
-                        QuickToolChip(
-                            modifier = Modifier.weight(1f),
-                            icon = Icons.Outlined.HourglassTop,
-                            label = if (countdown.enabled) "${countdown.daysRemaining}d" else "Odliczanie",
-                            onClick = onOpenCountdown
+                        ModuleRow(
+                            icon = Icons.Outlined.DirectionsTransit,
+                            badgeText = null,
+                            badgeIsSignal = false,
+                            title = "Odjazdy",
+                            subtitle = "Połączenia ze szkoły",
+                            onClick = { onDismiss(); onOpenTransit() }
                         )
                     }
                 }
 
-                // Dolny pasek sterowania: Czysty OLED / Grafit + Ustawienia
-                Row(
+                Column {
+                    Text("Narzędzia", style = MaterialTheme.typography.titleMedium, color = swiss.inkPrimary)
+                    ToolRow(Icons.Outlined.AccessTime, "Dzwonki", onClick = onOpenBells)
+                    ToolRow(Icons.Outlined.CleaningServices, "Dyżurni",
+                        duty?.let { "${it.currentDutyNumber1} i ${it.currentDutyNumber2}" }, onOpenDuty)
+                    ToolRow(Icons.Outlined.HourglassTop, "Odliczanie",
+                        if (countdown.enabled) CountdownSettings.formatDays(countdown.daysRemaining) else null, onOpenCountdown)
+                }
+
+                // Wariant ciemnego tła
+                if (swiss.isDark) Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -398,7 +326,7 @@ fun BentoCommandSheet(
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp)
+                            .height(48.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(swiss.bgSurfaceElevated)
                             .border(1.dp, swiss.borderSubtle, RoundedCornerShape(14.dp))
@@ -412,26 +340,13 @@ fun BentoCommandSheet(
                             onClick = { onSurfaceModeChange(OledSurfaceMode.OLED) }
                         )
                         SurfaceSegmentBtn(
-                            label = "Grafit",
+                            label = "Dark Slate",
                             selected = !isOled,
                             modifier = Modifier.weight(1f),
                             onClick = { onSurfaceModeChange(OledSurfaceMode.GRAPHITE) }
                         )
                     }
-                    Row(
-                        modifier = Modifier
-                            .height(44.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(swiss.bgSurfaceElevated)
-                            .border(1.dp, swiss.borderSubtle, RoundedCornerShape(14.dp))
-                            .pressable { onDismiss(); onOpenSettings() }
-                            .padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(Icons.Outlined.Settings, null, tint = swiss.inkPrimary, modifier = Modifier.size(18.dp))
-                        Text("Ustawienia", style = MaterialTheme.typography.labelLarge, color = swiss.inkPrimary)
-                    }
+
                 }
             }
         }
@@ -439,8 +354,7 @@ fun BentoCommandSheet(
 }
 
 @Composable
-private fun BentoModuleTile(
-    modifier: Modifier = Modifier,
+private fun ModuleRow(
     icon: ImageVector,
     badgeText: String?,
     badgeIsSignal: Boolean,
@@ -448,90 +362,34 @@ private fun BentoModuleTile(
     subtitle: String,
     onClick: () -> Unit
 ) {
-    val swiss = LocalSwissColors.current
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(swiss.bgSurfaceElevated)
-            .border(1.dp, if (badgeIsSignal) swiss.signalBorder else swiss.borderSubtle, RoundedCornerShape(16.dp))
-            .pressable(onClick = onClick)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(icon, contentDescription = null, tint = swiss.inkPrimary, modifier = Modifier.size(20.dp))
-            if (badgeText != null) {
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (badgeIsSignal) swiss.signalTint else swiss.bgSurface)
-                        .border(1.dp, if (badgeIsSignal) swiss.signalBorder else swiss.borderSubtle, RoundedCornerShape(6.dp))
-                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        badgeText.uppercase(),
-                        style = SwissType.monoBadge,
-                        color = if (badgeIsSignal) swiss.signal else swiss.inkSecondary,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-            }
+    val colors = LocalSwissColors.current
+    Row(Modifier.fillMaxWidth().pressable(onClick = onClick).padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(icon, contentDescription = null, tint = colors.inkSecondary)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.inkSecondary)
         }
-        Column {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = swiss.inkPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = swiss.inkSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+        if (badgeText != null) {
+            Text(badgeText, color = if (badgeIsSignal) colors.signal else colors.inkSecondary,
+                style = MaterialTheme.typography.labelLarge)
         }
     }
 }
 
 @Composable
-private fun QuickToolChip(
-    modifier: Modifier = Modifier,
+private fun ToolRow(
     icon: ImageVector,
     label: String,
+    value: String? = null,
     onClick: () -> Unit
 ) {
-    val swiss = LocalSwissColors.current
-    Row(
-        modifier = modifier
-            .height(40.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(swiss.bgSurfaceElevated)
-            .border(1.dp, swiss.borderSubtle, RoundedCornerShape(12.dp))
-            .pressable(onClick = onClick)
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
-    ) {
-        Icon(icon, contentDescription = null, tint = swiss.inkSecondary, modifier = Modifier.size(15.dp))
-        Spacer(Modifier.width(5.dp))
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = swiss.inkPrimary,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
-        )
+    val colors = LocalSwissColors.current
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(icon, contentDescription = null, tint = colors.inkSecondary)
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = colors.inkPrimary)
+        if (value != null) Text(value, style = MaterialTheme.typography.labelLarge, color = colors.inkSecondary)
     }
 }
 
@@ -547,7 +405,7 @@ private fun SurfaceSegmentBtn(
         modifier = modifier
             .fillMaxSize()
             .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) swiss.heroBg else Color.Transparent)
+            .background(if (selected) swiss.accentTint else Color.Transparent)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -558,8 +416,8 @@ private fun SurfaceSegmentBtn(
         Text(
             label,
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) swiss.inkOnLight else swiss.inkSecondary,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) swiss.accent else swiss.inkSecondary,
             textAlign = TextAlign.Center,
             maxLines = 1,
             softWrap = false

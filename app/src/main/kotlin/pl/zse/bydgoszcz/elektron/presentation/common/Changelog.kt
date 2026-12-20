@@ -5,6 +5,12 @@ object Changelog {
     data class Entry(val versionCode: Int, val versionName: String, val items: List<String>)
 
     val entries: List<Entry> = listOf(
+        Entry(66, "2.4.0", listOf(
+            "W planie tygodnia dotknij daty, aby zobaczyć lekcje. Odwołane zajęcia nie wydłużają dnia w podsumowaniu.",
+            "W Dzienniku sprawdzisz oceny semestralne i roczne oraz ich średnie. Poprawiliśmy też import ocen z eduVULCAN.",
+            "Nazwę i kolor przedmiotu zmienisz w szczegółach lekcji lub ustawieniach.",
+            "Odświeżyliśmy motyw grafitowy, widżety i menu Więcej. Na szerokich ekranach nawigację znajdziesz z boku."
+        )),
         Entry(59, "2.2.6", listOf(
             "Widżet Plan dnia: kolejne lekcje tego samego przedmiotu łączą się w jeden blok z numerami (np. 2.3) i godzinami, a zwolnienia do domu w jeden cienki pasek z numerami (np. 6.7.8) i godziną końca lekcji",
             "Niezawodna sesja eduVULCAN: nowa wartość ciasteczka z serwera zawsze wygrywa ze starą kopią, wylogowanie usuwa ciasteczko niezależnie od ścieżki, a równoległe synchronizacje nie unieważniają się nawzajem",

@@ -448,6 +448,40 @@ class IndependentHttpAuditTest {
     }
 
     @Test
+    fun `missing diary id is resolved only for the selected student`() {
+        val requested = mutableListOf<String?>()
+        val client = api { req, _ ->
+            if (req.url.encodedPath.endsWith("/api/Context")) {
+                response(req, 200, """{"uczniowie":[{"key":"other","idDziennik":7},{"Key":"k1","IdDziennik":42}]}""")
+            } else {
+                requested.add(req.url.queryParameter("idDziennik"))
+                response(req, 200, "[]")
+            }
+        }
+        val selected = account().copy(pupilId = 0)
+        assertTrue(client.fetchEduVulcanGrades(selected.copy(studentKey = "missing")).isFailure)
+        assertTrue(requested.isEmpty())
+        assertTrue(client.fetchEduVulcanGrades(selected).isSuccess)
+        assertEquals(listOf("42"), requested)
+    }
+
+    @Test
+    fun `invalid second period cannot replace cached grades with a partial import`() {
+        for (periods in listOf("""[{"id":1},{"id":null}]""", """[{"id":1},{"id":2}]""")) {
+            val client = api { req, _ ->
+                when {
+                    req.url.encodedPath.endsWith("/api/Context") -> response(req, 200, contextJson)
+                    req.url.encodedPath.endsWith("/api/OkresyKlasyfikacyjne") -> response(req, 200, periods)
+                    req.url.queryParameter("idOkresKlasyfikacyjny") == "1" ->
+                        response(req, 200, """[{"przedmiot":"Chemia","ocenaOkresowa":"4"}]""")
+                    else -> response(req, 200, """[{"przedmiot":"Chemia","OcenyCzastkowe":"błąd"}]""")
+                }
+            }
+            assertTrue(client.fetchEduVulcanGrades(account()).exceptionOrNull() is IOException)
+        }
+    }
+
+    @Test
     fun `malformed classification periods are a format error, not expired session`() {
         val client = api { req, _ ->
             when {

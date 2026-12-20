@@ -6,16 +6,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-/**
- * Swiss Signal OLED v2 Design Tokens (Nothing OS / Dieter Rams):
- * czysta czerń OLED (#000000) albo Grafit (#0B0B0D), ostra biel (#F5F5F7),
- * zdyscyplinowany koralowy sygnał (#FF4D2E) i stonowana zieleń zapasu (#34D399).
- *
- * Kontrast: [inkPrimary] i [inkSecondary] przekraczają 7:1, a [inkMuted] (mikro-etykiety
- * 10.5 sp) oraz kolory semantyczne [signal]/[safe] używane jako tekst mają >= 4.5:1
- * (WCAG AA dla zwykłego tekstu). Do celowo przygaszonych elementów (wyłączone opcje,
- * dekoracyjne ikony) służy [inkDisabled] — nie używaj go do tekstu, który trzeba przeczytać.
- */
 @Immutable
 data class SwissColors(
     val bgBase: Color,
@@ -46,34 +36,36 @@ data class SwissColors(
 
 val OledSwissColors = SwissColors(
     bgBase = Color(0xFF000000),
-    bgSurface = Color(0xFF0D0D0F),
-    bgSurfaceElevated = Color(0xFF16161A),
-    inkPrimary = Color(0xFFF5F5F7),
-    inkSecondary = Color(0xFFA1A1AA),
-    // 6.1:1 na czerni, 5.3:1 na #16161A, 4.9:1 na #1E1E24 — mikro-etykiety 10.5 sp czytelne (WCAG AA).
-    inkMuted = Color(0xFF8A8A93),
+    bgSurface = Color(0xFF1B2027),
+    bgSurfaceElevated = Color(0xFF282F38),
+    inkPrimary = Color(0xFFF3F5F7),
+    inkSecondary = Color(0xFF9AA3AE),
+    inkMuted = Color(0xFF9AA3AE),
     inkDisabled = Color(0xFF63636B),
     inkOnLight = Color(0xFF000000),
-    heroBg = Color(0xFFF5F5F7),
+    heroBg = Color(0xFFF3F5F7),
+    accent = Color(0xFFF3F5F7),
+    accentTint = Color(0x1AFFFFFF),
+    accentBorder = Color(0x38FFFFFF),
     heroInk = Color(0xFF000000),
     heroInkSecondary = Color(0xFF44444C),
-    signal = Color(0xFFFF4D2E),
-    signalTint = Color(0x1FFF4D2E),
-    signalBorder = Color(0x61FF4D2E),
-    safe = Color(0xFF34D399),
+    signal = Color(0xFFC49A5B),
+    signalTint = Color(0x14C49A5B),
+    signalBorder = Color(0x61C49A5B),
+    safe = Color(0xFFF3F5F7),
     borderSubtle = Color(0x14FFFFFF),
     borderActive = Color(0x47FFFFFF),
-    dockGlass = Color(0xEB101014),
+    dockGlass = Color(0xEB1B2027),
     dockBorder = Color(0x1FFFFFFF),
     isDark = true,
     isPureOled = true
 )
 
 val GraphiteSwissColors = OledSwissColors.copy(
-    bgBase = Color(0xFF0B0B0D),
-    bgSurface = Color(0xFF141418),
-    bgSurfaceElevated = Color(0xFF1E1E24),
-    dockGlass = Color(0xEB18181D),
+    bgBase = Color(0xFF0D1117),
+    bgSurface = Color(0xFF21262D),
+    bgSurfaceElevated = Color(0xFF2B323B),
+    dockGlass = Color(0xEB21262D),
     isPureOled = false
 )
 
@@ -87,9 +79,12 @@ val LightSwissColors = SwissColors(
     inkMuted = Color(0xFF68686F),
     inkDisabled = Color(0xFF71717A),
     inkOnLight = Color(0xFFFFFFFF),
-    heroBg = Color(0xFF0C0C0E),
-    heroInk = Color(0xFFF5F5F7),
-    heroInkSecondary = Color(0xFFA1A1AA),
+    heroBg = Color(0xFF394754),
+    accent = Color(0xFF394754),
+    accentTint = Color(0x17394754),
+    accentBorder = Color(0x55394754),
+    heroInk = Color(0xFFF3F5F7),
+    heroInkSecondary = Color(0xFFE0E6EC),
     // Ciemniejszy koral: 5.0:1 na tle strony, 5.4:1 na bieli (wcześniej 4.1:1 — poniżej AA).
     signal = Color(0xFFC7300F),
     signalTint = Color(0x14C7300F),
@@ -104,21 +99,21 @@ val LightSwissColors = SwissColors(
     isPureOled = false
 )
 
-val LocalSwissColors = staticCompositionLocalOf { OledSwissColors }
+val LocalSwissColors = staticCompositionLocalOf { GraphiteSwissColors }
 
 object ElektronColors {
-    val Brand = Color(0xFFF5F5F7)
-    val Signal = Color(0xFFFF4D2E)
+    val Brand = Color(0xFFF3F5F7)
+    val Signal = Color(0xFFC49A5B)
     val SubstitutionLight = Color(0xFFC7300F)
-    val SubstitutionDark = Color(0xFFFF4D2E)
-    val SafeDark = Color(0xFF34D399)
+    val SubstitutionDark = Color(0xFFC49A5B)
+    val SafeDark = Color(0xFFF3F5F7)
     val SafeLight = Color(0xFF047857)
 }
 
 val LightColors = lightColorScheme(
-    primary = Color(0xFF0C0C0E),
+    primary = Color(0xFF394754),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFE4E4E7),
+    primaryContainer = Color(0xFFE0E6EC),
     onPrimaryContainer = Color(0xFF09090B),
     secondary = Color(0xFF52525B),
     onSecondary = Color.White,
@@ -147,39 +142,39 @@ val LightColors = lightColorScheme(
     outlineVariant = Color(0xFFE4E4E7)
 )
 
-fun oledDarkColorScheme(graphite: Boolean = false) = darkColorScheme(
-    primary = Color(0xFFF5F5F7),
+fun oledDarkColorScheme(graphite: Boolean = true) = darkColorScheme(
+    primary = Color(0xFFF3F5F7),
     onPrimary = Color(0xFF000000),
-    primaryContainer = Color(0xFF232329),
-    onPrimaryContainer = Color(0xFFF5F5F7),
-    secondary = Color(0xFFA1A1AA),
+    primaryContainer = Color(0xFF2B323B),
+    onPrimaryContainer = Color(0xFFF3F5F7),
+    secondary = Color(0xFF9AA3AE),
     onSecondary = Color(0xFF000000),
-    secondaryContainer = if (graphite) Color(0xFF1E1E24) else Color(0xFF16161A),
-    onSecondaryContainer = Color(0xFFF5F5F7),
-    tertiary = Color(0xFFFF4D2E),
+    secondaryContainer = if (graphite) Color(0xFF2B323B) else Color(0xFF282F38),
+    onSecondaryContainer = Color(0xFFF3F5F7),
+    tertiary = Color(0xFFC49A5B),
     onTertiary = Color(0xFF000000),
-    tertiaryContainer = Color(0xFF2A120E),
-    onTertiaryContainer = Color(0xFFFFCFC7),
-    error = Color(0xFFFF4D2E),
+    tertiaryContainer = Color(0xFF392E20),
+    onTertiaryContainer = Color(0xFFF1D4AA),
+    error = Color(0xFFE7A8A0),
     onError = Color(0xFF000000),
     errorContainer = Color(0xFF2D110D),
     onErrorContainer = Color(0xFFFFD5CE),
-    background = if (graphite) Color(0xFF0B0B0D) else Color(0xFF000000),
-    onBackground = Color(0xFFF5F5F7),
-    surface = if (graphite) Color(0xFF0B0B0D) else Color(0xFF000000),
-    onSurface = Color(0xFFF5F5F7),
-    surfaceVariant = if (graphite) Color(0xFF141418) else Color(0xFF0D0D0F),
-    onSurfaceVariant = Color(0xFFA1A1AA),
-    surfaceContainerLowest = if (graphite) Color(0xFF0B0B0D) else Color(0xFF000000),
-    surfaceContainerLow = if (graphite) Color(0xFF141418) else Color(0xFF0D0D0F),
-    surfaceContainer = if (graphite) Color(0xFF18181D) else Color(0xFF101014),
-    surfaceContainerHigh = if (graphite) Color(0xFF1E1E24) else Color(0xFF16161A),
-    surfaceContainerHighest = if (graphite) Color(0xFF141418) else Color(0xFF0D0D0F),
+    background = if (graphite) Color(0xFF0D1117) else Color(0xFF000000),
+    onBackground = Color(0xFFF3F5F7),
+    surface = if (graphite) Color(0xFF0D1117) else Color(0xFF000000),
+    onSurface = Color(0xFFF3F5F7),
+    surfaceVariant = if (graphite) Color(0xFF21262D) else Color(0xFF1B2027),
+    onSurfaceVariant = Color(0xFF9AA3AE),
+    surfaceContainerLowest = if (graphite) Color(0xFF0D1117) else Color(0xFF000000),
+    surfaceContainerLow = if (graphite) Color(0xFF21262D) else Color(0xFF1B2027),
+    surfaceContainer = if (graphite) Color(0xFF21262D) else Color(0xFF1B2027),
+    surfaceContainerHigh = if (graphite) Color(0xFF2B323B) else Color(0xFF282F38),
+    surfaceContainerHighest = if (graphite) Color(0xFF21262D) else Color(0xFF1B2027),
     outline = Color(0xFF32323A),
     outlineVariant = Color(0xFF222228)
 )
 
-val DarkColors = oledDarkColorScheme(graphite = false)
+val DarkColors = oledDarkColorScheme()
 
 fun customSwissColors(base: SwissColors, tones: AccentTones): SwissColors = base.copy(
     heroBg = tones.primary,

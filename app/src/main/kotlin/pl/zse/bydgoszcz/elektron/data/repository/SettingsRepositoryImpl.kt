@@ -140,8 +140,8 @@ class SettingsRepositoryImpl internal constructor(
     }
 
     override val oledSurfaceMode: Flow<OledSurfaceMode> = prefs.map {
-        runCatching { OledSurfaceMode.valueOf(it[Keys.OLED_SURFACE_MODE] ?: OledSurfaceMode.OLED.name) }
-            .getOrDefault(OledSurfaceMode.OLED)
+        runCatching { OledSurfaceMode.valueOf(it[Keys.OLED_SURFACE_MODE] ?: OledSurfaceMode.GRAPHITE.name) }
+            .getOrDefault(OledSurfaceMode.GRAPHITE)
     }.distinctUntilChanged()
 
     override suspend fun setOledSurfaceMode(mode: OledSurfaceMode) {

@@ -1,5 +1,6 @@
 package pl.zse.bydgoszcz.elektron.presentation.groups
 
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.slateBackground
 import pl.zse.bydgoszcz.elektron.presentation.common.DelayedLoading
 import pl.zse.bydgoszcz.elektron.presentation.common.revealWhen
 import androidx.compose.runtime.setValue
@@ -96,8 +97,9 @@ fun GroupsScreen(
     }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = MaterialTheme.colorScheme.background,
+        modifier = Modifier.slateBackground().nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             LargeTopAppBar(
                 title = { Text("Twoje grupy") },
@@ -331,7 +333,7 @@ private fun CenterMessage(
 
 @Composable
 private fun SectionLabel(text: String) {
-    Text(text.uppercase(), style = MaterialTheme.typography.labelMedium,
+    Text(text, style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 16.dp, top = 8.dp))
 }

@@ -18,8 +18,12 @@ class FavoritesMigrationTest {
         verifyMigration(2)
     }
 
-    @Test fun versionFiveUpgradesToSixWithoutLosingArticle() = runBlocking {
+    @Test fun versionFiveUpgradesWithoutLosingArticle() = runBlocking {
         verifyMigration(5)
+    }
+
+    @Test fun versionSixKeepsExistingGradesAndStartsWithEmptyAnnualFields() = runBlocking {
+        verifyMigration(6)
     }
 
     private suspend fun verifyMigration(version: Int) {
@@ -41,6 +45,13 @@ class FavoritesMigrationTest {
                 old.execSQL("CREATE TABLE room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
                 old.execSQL("INSERT INTO room_master_table VALUES(42, ?)", arrayOf(schema.getString("identityHash")))
                 old.execSQL("INSERT INTO announcements (id, title, url, publishedAtEpochSeconds, fullHtml, isRead, source) VALUES ('saved', 'Tytuł', 'https://zse/a', 1800000000, '<p>Treść</p>', 0, 'RSS_NEWS')")
+                if (version == 6) {
+                    old.execSQL("""
+                        INSERT INTO student_grades (id, subject, value, weight, periodNumber, isActivePeriod,
+                            isSuperseded, proposedGrade, finalGrade, updatedAtEpochSeconds)
+                        VALUES ('saved-grade', 'Historia', '4+', 2.0, 1, 1, 0, '4', '5', 1800000000)
+                    """.trimIndent())
+                }
                 old.version = version
             }
             val upgraded = Room.databaseBuilder(ctx, AppDatabase::class.java, name)
@@ -56,7 +67,18 @@ class FavoritesMigrationTest {
                 assertTrue(upgraded.announcementDao().getById("saved")!!.isFavorite)
                 // Opening Room validates every entity and index, including the new grades table.
                 assertEquals(DATABASE_VERSION, upgraded.openHelper.writableDatabase.version)
-                assertTrue(upgraded.gradeDao().getAll().isEmpty())
+                val grades = upgraded.gradeDao().getAll()
+                if (version == 6) {
+                    val grade = grades.single()
+                    assertEquals("saved-grade", grade.id)
+                    assertEquals("4+", grade.value)
+                    assertEquals("4", grade.proposedGrade)
+                    assertEquals("5", grade.finalGrade)
+                    assertNull(grade.annualProposedGrade)
+                    assertNull(grade.annualFinalGrade)
+                } else {
+                    assertTrue(grades.isEmpty())
+                }
             } finally { upgraded.close() }
         } finally { ctx.deleteDatabase(name) }
     }

@@ -16,23 +16,18 @@ import pl.zse.bydgoszcz.elektron.domain.model.AccentColor
 import pl.zse.bydgoszcz.elektron.domain.model.AccentSetting
 import pl.zse.bydgoszcz.elektron.domain.repository.OledSurfaceMode
 
-/**
- * Motyw Swiss Signal OLED v2 — czysta czerń OLED lub Grafit,
- * zaokrąglenia 20–24 dp dla kart głównych, 16 dp dla kafelków Bento,
- * z opcjonalną personalizacją koloru akcentu oraz Material You (tapeta).
- */
 val ElektronShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(16.dp),
     extraLarge = RoundedCornerShape(24.dp)
 )
 
 @Composable
 fun ElektronTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    surfaceMode: OledSurfaceMode = OledSurfaceMode.OLED,
+    surfaceMode: OledSurfaceMode = OledSurfaceMode.GRAPHITE,
     dynamicColor: Boolean = false,
     accent: AccentSetting = AccentSetting(),
     content: @Composable () -> Unit

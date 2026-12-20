@@ -214,7 +214,7 @@ fun CountdownConfigDialog(
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                if (totalDays > 0) "Za ${CountdownSettings.formatDays(totalDays)}" else "To już dziś! 🎉",
+                                if (totalDays > 0) "Za ${CountdownSettings.formatDays(totalDays)}" else "Dzisiaj",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.primary
                             )

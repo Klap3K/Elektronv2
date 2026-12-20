@@ -14,6 +14,13 @@ data class Personalization(
     /** Nazwa przedmiotu do wyświetlenia (własna albo ze strony szkoły, bez sufiksu grupy). */
     fun subjectName(subject: String?): String? = SubjectStyles.displayName(subject, styles)
 
+    /** Dziennik bywa zapisany małymi literami. Zachowaj źródłową nazwę przy niejednoznacznym dopasowaniu. */
+    fun journalSubjectName(subject: String): String {
+        val key = subject.trim()
+        val style = styles[key] ?: styles.entries.singleOrNull { it.key.equals(key, ignoreCase = true) }?.value
+        return style?.name ?: subject
+    }
+
     fun subjectColor(subject: String?): Color? = SubjectStyles.colorOf(subject, styles)?.let { Color(it) }
 }
 

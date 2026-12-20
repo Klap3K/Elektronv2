@@ -1,5 +1,10 @@
 package pl.zse.bydgoszcz.elektron.presentation.settings
 
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.slateBackground
+import androidx.compose.material.icons.outlined.Widgets
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 
 import androidx.compose.runtime.LaunchedEffect
@@ -14,7 +19,6 @@ import pl.zse.bydgoszcz.elektron.crash.openContactEmail
 import pl.zse.bydgoszcz.elektron.crash.ReportDialog
 import pl.zse.bydgoszcz.elektron.presentation.common.revealWhen
 import pl.zse.bydgoszcz.elektron.presentation.common.theme.LocalSwissColors
-import pl.zse.bydgoszcz.elektron.presentation.common.theme.SwissType
 import androidx.compose.foundation.layout.Box
 import pl.zse.bydgoszcz.elektron.presentation.common.UpdateActions
 import pl.zse.bydgoszcz.elektron.crash.CrashReport
@@ -42,7 +46,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -66,7 +69,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -99,7 +101,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Surface
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -111,6 +112,7 @@ private const val LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
+    subOverlayOpen: Boolean = false,
     onOpenGroups: () -> Unit = {},
     onOpenSubjects: () -> Unit = {},
     onBack: (() -> Unit)? = null,
@@ -238,16 +240,22 @@ fun SettingsScreen(
     val appState by appViewModel.state.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
+    var category by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
+    val indexScroll = rememberLazyListState()
+    val contentScroll = androidx.compose.runtime.key(category) { rememberLazyListState() }
+    BackHandler(enabled = category != null && !subOverlayOpen) { category = null }
+
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = LocalSwissColors.current.bgBase,
+        modifier = Modifier.slateBackground().nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             LargeTitleBar(
-                title = "Ustawienia",
+                title = category?.label ?: "Ustawienia",
                 scrollBehavior = scrollBehavior,
                 navigationIcon = {
-                    if (onBack != null) {
-                        IconButton(onClick = onBack) {
+                    if (category != null || onBack != null) {
+                        IconButton(onClick = { if (category != null) category = null else onBack?.invoke() }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Wstecz")
                         }
                     }
@@ -255,406 +263,397 @@ fun SettingsScreen(
             )
         }
     ) { padding ->
-        // Ustawienia podzielone na 4 główne kategorie:
-        // 1. Twoja Klasa i Dziennik
-        // 2. Dzwonki, Lekcje i Powiadomienia
-        // 3. Wygląd i Układ
-        // 4. Aplikacja i System
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding).revealWhen(state.ready),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
-        ) {
-            // === 1. Twoja Klasa i Dziennik ===
-            item(key = "cat_class") {
-                CategoryHeader("1. Twoja Klasa i Dziennik", Icons.Outlined.School)
-            }
-
-            item(key = "class") {
-                ClassCard(
-                    classes = state.classes,
-                    selectedId = state.selectedClassId,
-                    onSelect = viewModel::setClass,
-                    onOpenGroups = onOpenGroups,
-                    dutyStudentNumber = state.dutyStudentNumber,
-                    dutyClassSize = state.dutyClassSize,
-                    onConfigureDuty = { showDutyConfigDialog = true }
-                )
-            }
-
-            item(key = "calendar") {
-                CalendarSection(
-                    vulcanAccount = vulcanAccount,
-                    isRegistering = isRegisteringVulcan,
-                    calendarUrl = calendarUrl,
-                    isSyncing = isSyncingCalendar,
-                    lastSyncEpochSeconds = calendarLastSync,
-                    lastSyncError = calendarError,
-                    eduVulcanReauthRequired = eduVulcanReauthRequired,
-                    attendanceTargetPercent = state.attendanceTargetPercent,
-                    onSetAttendanceTargetPercent = viewModel::setAttendanceTargetPercent,
-                    onConnectEduVulcan = calendarViewModel::connectEduVulcanSession,
-                    onDisconnectVulcan = calendarViewModel::clearVulcanAccount,
-                    onSetUrl = calendarViewModel::setCalendarUrl,
-                    onSync = calendarViewModel::sync,
-                    onClear = calendarViewModel::clearCalendar
-                )
-            }
-
-            // === 2. Dzwonki, Lekcje i Powiadomienia ===
-            item(key = "cat_notifications") {
-                CategoryHeader("2. Dzwonki, Lekcje i Powiadomienia", Icons.Outlined.Notifications)
-            }
-
-            item(key = "notifications") {
-                NotificationsSection(
-                    substitutions = state.notifSubs,
-                    announcements = state.notifAnn,
-                    quiet = state.quiet,
-                    autoDnd = state.autoDndEnabled,
-                    liveBell = state.liveBellNotificationEnabled,
-                    onSubs = viewModel::setNotifSubs,
-                    onAnnouncements = viewModel::setNotifAnn,
-                    onQuiet = viewModel::setQuietHours,
-                    onAutoDnd = viewModel::setAutoDndEnabled,
-                    onLiveBell = viewModel::setLiveBellNotificationEnabled
-                )
-            }
-
-            item(key = "reminders") {
-                val reminderStatus by viewModel.reminderStatus.collectAsStateWithLifecycle()
-                RemindersSection(state.reminder, reminderStatus, viewModel::refreshReminderStatus) { viewModel.setReminder(it) }
-            }
-
-            item(key = "notes") {
-                NoteRemindersSection(
-                    notesState.enabled,
-                    notesState.ready && !notesState.error,
-                    notesState.timing,
-                    notesViewModel::setReminderTiming,
-                    notesViewModel::refreshReminders,
-                    notesViewModel::setReminders
-                ) { showNotes = true }
-            }
-
-            // === 3. Wygląd i Układ ===
-            item(key = "cat_look") {
-                CategoryHeader("3. Wygląd i Układ", Icons.Outlined.Palette)
-            }
-
-            item(key = "look") {
-                GroupedSection("Wygląd", icon = Icons.Outlined.Palette) {
-                    SingleChoiceSegmentedButtonRow(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
-                    ) {
-                        val options = listOf(ThemeMode.SYSTEM to "Auto", ThemeMode.LIGHT to "Jasny", ThemeMode.DARK to "Ciemny")
-                        options.forEachIndexed { i, (mode, label) ->
-                            SegmentedButton(
-                                selected = state.themeMode == mode,
-                                onClick = { viewModel.setTheme(mode) },
-                                shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                                icon = {}
-                            ) { Text(label) }
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(
+                Modifier.widthIn(max = 720.dp).fillMaxSize().revealWhen(state.ready),
+                state = if (category == null) indexScroll else contentScroll,
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(if (category == null) 0.dp else 20.dp)
+            ) {
+                if (category == null) {
+                    SettingsCategory.entries.forEach { section ->
+                        item(key = section.name) {
+                            SettingsEntry(section) { category = section }
+                            RowDivider()
                         }
                     }
-                    RowDivider()
-                    val wallpaper = state.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                    AccentPicker(state.accent, wallpaperActive = wallpaper) {
-                        viewModel.setAccent(it)
-                        if (wallpaper) viewModel.setDynamicColor(false)
+                    item(key = "subjects_shortcut") {
+                        ActionRow("Nazwy i kolory przedmiotów", trailingChevron = true, onClick = onOpenSubjects)
                     }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        RowDivider()
-                        SwitchRow(
-                            "Kolory z tapety",
-                            state.dynamicColor,
-                            supporting = "Material You zamiast koloru akcentu"
-                        ) { viewModel.setDynamicColor(it) }
-                    }
-                    RowDivider()
-                    SingleChoiceSegmentedButtonRow(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
-                    ) {
-                        val oledOptions = listOf(
-                            pl.zse.bydgoszcz.elektron.domain.repository.OledSurfaceMode.OLED to "Czysty OLED",
-                            pl.zse.bydgoszcz.elektron.domain.repository.OledSurfaceMode.GRAPHITE to "Grafit"
+                }
+                if (category == SettingsCategory.SCHOOL) {
+                    item(key = "class") {
+                        ClassCard(
+                            classes = state.classes,
+                            selectedId = state.selectedClassId,
+                            onSelect = viewModel::setClass,
+                            onOpenGroups = onOpenGroups,
+                            dutyStudentNumber = state.dutyStudentNumber,
+                            dutyClassSize = state.dutyClassSize,
+                            onConfigureDuty = { showDutyConfigDialog = true }
                         )
-                        oledOptions.forEachIndexed { i, (mode, label) ->
-                            SegmentedButton(
-                                selected = appState.oledSurfaceMode == mode,
-                                onClick = { appViewModel.setOledSurfaceMode(mode) },
-                                shape = SegmentedButtonDefaults.itemShape(i, oledOptions.size),
-                                icon = {}
-                            ) { Text(label) }
-                        }
                     }
-                    RowDivider()
-                    AppIconRow()
+
+                    item(key = "calendar") {
+                        CalendarSection(
+                            vulcanAccount = vulcanAccount,
+                            isRegistering = isRegisteringVulcan,
+                            calendarUrl = calendarUrl,
+                            isSyncing = isSyncingCalendar,
+                            lastSyncEpochSeconds = calendarLastSync,
+                            lastSyncError = calendarError,
+                            eduVulcanReauthRequired = eduVulcanReauthRequired,
+                            attendanceTargetPercent = state.attendanceTargetPercent,
+                            onSetAttendanceTargetPercent = viewModel::setAttendanceTargetPercent,
+                            onConnectEduVulcan = calendarViewModel::connectEduVulcanSession,
+                            onDisconnectVulcan = calendarViewModel::clearVulcanAccount,
+                            onSetUrl = calendarViewModel::setCalendarUrl,
+                            onSync = calendarViewModel::sync,
+                            onClear = calendarViewModel::clearCalendar
+                        )
+                    }
+
                 }
-            }
+                if (category == SettingsCategory.ALERTS) {
+                    item(key = "notifications") {
+                        NotificationsSection(
+                            substitutions = state.notifSubs,
+                            announcements = state.notifAnn,
+                            quiet = state.quiet,
+                            autoDnd = state.autoDndEnabled,
+                            liveBell = state.liveBellNotificationEnabled,
+                            onSubs = viewModel::setNotifSubs,
+                            onAnnouncements = viewModel::setNotifAnn,
+                            onQuiet = viewModel::setQuietHours,
+                            onAutoDnd = viewModel::setAutoDndEnabled,
+                            onLiveBell = viewModel::setLiveBellNotificationEnabled
+                        )
+                    }
 
-            item(key = "home") {
-                HomeSection(state.startScreen, transitTab = transitSettings.preferences.visible, onChange = viewModel::setStartScreen) {
-                    ActionRow(
-                        "Dostosuj układ strony głównej…",
-                        supporting = "Włączaj, wyłączaj i zmieniaj kolejność kart",
-                        trailingChevron = true
-                    ) { showDashboardLayoutDialog = true }
-                    RowDivider()
-                    ValueRow(
-                        "Odliczanie na stronie głównej",
-                        if (state.countdownSettings.enabled) "${state.countdownSettings.title} (${state.countdownSettings.daysRemaining} dni)" else "Wyłączone",
-                        supporting = "Karta odliczająca dni do wybranego wydarzenia"
-                    ) { showCountdownConfig = true }
-                    RowDivider()
-                    SwitchRow("Następna lekcja", state.showNextLesson) { viewModel.setShowNextLesson(it) }
-                    RowDivider()
-                    SwitchRow("Zastępstwa", state.showSubstitutions) { viewModel.setShowSubstitutions(it) }
-                    RowDivider()
-                    SwitchRow("Najnowsze ogłoszenia", state.showAnnouncements) { viewModel.setShowAnnouncements(it) }
+                    item(key = "reminders") {
+                        val reminderStatus by viewModel.reminderStatus.collectAsStateWithLifecycle()
+                        RemindersSection(state.reminder, reminderStatus, viewModel::refreshReminderStatus) { viewModel.setReminder(it) }
+                    }
+
+                    item(key = "notes") {
+                        NoteRemindersSection(
+                            notesState.enabled,
+                            notesState.ready && !notesState.error,
+                            notesState.timing,
+                            notesViewModel::setReminderTiming,
+                            notesViewModel::refreshReminders,
+                            notesViewModel::setReminders
+                        ) { showNotes = true }
+                    }
+
                 }
-            }
-
-            item(key = "plan") {
-                val look = state.look
-                GroupedSection("Plan lekcji", icon = Icons.Outlined.CalendarMonth) {
-                    ActionRow("Nazwy i kolory przedmiotów", trailingChevron = true, onClick = onOpenSubjects)
-                    RowDivider()
-                    SwitchRow("Pokazuj salę", look.showRoom) { viewModel.setTimetableLook(look.copy(showRoom = it)) }
-                    RowDivider()
-                    SwitchRow("Pokazuj nauczyciela", look.showTeacher) { viewModel.setTimetableLook(look.copy(showTeacher = it)) }
-                }
-            }
-
-            item(key = "transit") {
-                TransitSection(transitSettings, transitSaving, transitError,
-                    onTab = { transitViewModel.setTabVisible("transit", it) },
-                    onCard = transitViewModel::setShowOnDashboard,
-                    onTransfers = transitViewModel::setAllowTransfers,
-                    onPick = { origin -> transitViewModel.query.value = ""; transitPicker = if (origin) 2 else 1 })
-            }
-
-            item(key = "bar") { pl.zse.bydgoszcz.elektron.presentation.transit.TransitVisibilitySection(transitViewModel) }
-
-            item(key = "widgets") {
-                WidgetsSection(
-                    current = state.widgetLook,
-                    appThemeMode = state.themeMode,
-                    appDynamicColor = state.dynamicColor,
-                    appAccent = state.accent,
-                    onChange = viewModel::setWidgetLook
-                )
-            }
-
-            // === 4. Aplikacja i System ===
-            item(key = "cat_app") {
-                CategoryHeader("4. Aplikacja i System", Icons.Outlined.Settings)
-            }
-
-            item(key = "background") { BackgroundSection() }
-
-            // Aktualizacje (GitHub Releases); nie w wersji F-Droid.
-            if (BuildConfig.UPDATE_CHECK) {
-                item(key = "updates") {
-                    var choosingChannel by remember { mutableStateOf(false) }
-                    GroupedSection("Aktualizacje", icon = Icons.Outlined.SystemUpdate,
-                        footer = if (state.updateChannel == UpdateChannel.BETA)
-                            "Wersje beta są testowe i mogą zawierać błędy. Gdy ukaże się wersja stabilna, też ją dostaniesz. Nową wersję możesz zainstalować 1 kliknięciem."
-                        else "Aktualizacje są sprawdzane automatycznie w tle. Nową wersję pobierzesz i zainstalujesz jednym kliknięciem bez odinstalowywania aplikacji.") {
-                        ValueRow("Kanał", state.updateChannel.label) { choosingChannel = true }
-                        RowDivider()
-                        ActionRow("Sprawdź aktualizacje", enabled = updateStatus != SettingsViewModel.UpdateStatus.Checking) { viewModel.checkForUpdates() }
-                        when (val st = updateStatus) {
-                            SettingsViewModel.UpdateStatus.Idle -> Unit
-                            SettingsViewModel.UpdateStatus.Checking -> UpdateNote("Sprawdzam…")
-                            SettingsViewModel.UpdateStatus.UpToDate -> UpdateNote("Masz najnowszą wersję (${BuildConfig.VERSION_NAME}).")
-                            SettingsViewModel.UpdateStatus.Failed -> UpdateNote("Nie udało się sprawdzić - brak połączenia z GitHubem.")
-                            is SettingsViewModel.UpdateStatus.Available -> {
-                                UpdateNote("Dostępna wersja ${st.update.versionName}.")
-                                Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
-                                    UpdateActions(st.update, onLater = null)
+                if (category == SettingsCategory.PERSONAL) {
+                    item(key = "look") {
+                        GroupedSection("Wygląd", icon = Icons.Outlined.Palette) {
+                            SingleChoiceSegmentedButtonRow(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
+                            ) {
+                                val options = listOf(ThemeMode.SYSTEM to "Auto", ThemeMode.LIGHT to "Jasny", ThemeMode.DARK to "Ciemny")
+                                options.forEachIndexed { i, (mode, label) ->
+                                    SegmentedButton(
+                                        selected = state.themeMode == mode,
+                                        onClick = { viewModel.setTheme(mode) },
+                                        shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                                        icon = {}
+                                    ) { Text(label) }
                                 }
                             }
+                            RowDivider()
+                            val wallpaper = state.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                            AccentPicker(state.accent, wallpaperActive = wallpaper) {
+                                viewModel.setAccent(it)
+                                if (wallpaper) viewModel.setDynamicColor(false)
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                RowDivider()
+                                SwitchRow(
+                                    "Kolory z tapety",
+                                    state.dynamicColor,
+                                    supporting = "Material You zamiast koloru akcentu"
+                                ) { viewModel.setDynamicColor(it) }
+                            }
+                            RowDivider()
+                            SingleChoiceSegmentedButtonRow(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
+                            ) {
+                                val oledOptions = listOf(
+                                    pl.zse.bydgoszcz.elektron.domain.repository.OledSurfaceMode.OLED to "Czysty OLED",
+                                    pl.zse.bydgoszcz.elektron.domain.repository.OledSurfaceMode.GRAPHITE to "Dark Slate"
+                                )
+                                oledOptions.forEachIndexed { i, (mode, label) ->
+                                    SegmentedButton(
+                                        selected = appState.oledSurfaceMode == mode,
+                                        onClick = { appViewModel.setOledSurfaceMode(mode) },
+                                        shape = SegmentedButtonDefaults.itemShape(i, oledOptions.size),
+                                        icon = {}
+                                    ) { Text(label) }
+                                }
+                            }
+                            RowDivider()
+                            AppIconRow()
                         }
                     }
-                    if (choosingChannel) {
-                        ChoiceDialog("Kanał aktualizacji",
-                            listOf(UpdateChannel.STABLE to "Stabilne (zalecane)", UpdateChannel.BETA to "Beta - wersje testowe i stabilne"),
-                            state.updateChannel,
-                            onSelect = { viewModel.setUpdateChannel(it); choosingChannel = false },
-                            onDismiss = { choosingChannel = false })
+
+                    item(key = "home") {
+                        HomeSection(state.startScreen, transitTab = transitSettings.preferences.visible, onChange = viewModel::setStartScreen) {
+                            ActionRow(
+                                "Dostosuj układ strony głównej…",
+                                supporting = "Włączaj, wyłączaj i zmieniaj kolejność kart",
+                                trailingChevron = true
+                            ) { showDashboardLayoutDialog = true }
+                            RowDivider()
+                            ValueRow(
+                                "Odliczanie na stronie głównej",
+                                if (state.countdownSettings.enabled) "${state.countdownSettings.title} (${state.countdownSettings.daysRemaining} dni)" else "Wyłączone",
+                                supporting = "Karta odliczająca dni do wybranego wydarzenia"
+                            ) { showCountdownConfig = true }
+                            RowDivider()
+                            SwitchRow("Następna lekcja", state.showNextLesson) { viewModel.setShowNextLesson(it) }
+                            RowDivider()
+                            SwitchRow("Zastępstwa", state.showSubstitutions) { viewModel.setShowSubstitutions(it) }
+                            RowDivider()
+                            SwitchRow("Najnowsze ogłoszenia", state.showAnnouncements) { viewModel.setShowAnnouncements(it) }
+                        }
                     }
-                }
-            }
 
-            item(key = "data") {
-                var confirmReset by remember { mutableStateOf(false) }
-                GroupedSection("Dane", icon = Icons.Outlined.Storage,
-                    footer = "Pobiera plan, zastępstwa i ogłoszenia od nowa. Klasa, grupy, notatki i ustawienia zostają.") {
-                    ActionRow("Wyczyść dane podręczne", destructive = true) { confirmReset = true }
+                    item(key = "plan") {
+                        val look = state.look
+                        GroupedSection("Plan lekcji", icon = Icons.Outlined.CalendarMonth) {
+                            ActionRow("Nazwy i kolory przedmiotów", trailingChevron = true, onClick = onOpenSubjects)
+                            RowDivider()
+                            SwitchRow("Pokazuj salę", look.showRoom) { viewModel.setTimetableLook(look.copy(showRoom = it)) }
+                            RowDivider()
+                            SwitchRow("Pokazuj nauczyciela", look.showTeacher) { viewModel.setTimetableLook(look.copy(showTeacher = it)) }
+                        }
+                    }
+
+                    item(key = "transit") {
+                        TransitSection(transitSettings, transitSaving, transitError,
+                            onTab = { transitViewModel.setTabVisible("transit", it) },
+                            onCard = transitViewModel::setShowOnDashboard,
+                            onTransfers = transitViewModel::setAllowTransfers,
+                            onPick = { origin -> transitViewModel.query.value = ""; transitPicker = if (origin) 2 else 1 })
+                    }
+
+                    item(key = "bar") { pl.zse.bydgoszcz.elektron.presentation.transit.TransitVisibilitySection(transitViewModel) }
+
                 }
-                if (confirmReset) {
-                    AlertDialog(
-                        onDismissRequest = { confirmReset = false },
-                        title = { Text("Wyczyścić dane podręczne?") },
-                        text = { Text("Lokalna kopia planu, zastępstw i ogłoszeń zostanie usunięta i pobrana od nowa ze strony szkoły.") },
-                        confirmButton = {
-                            TextButton(onClick = { viewModel.resetCache(); confirmReset = false }) {
-                                Text("Wyczyść", color = MaterialTheme.colorScheme.error)
+                if (category == SettingsCategory.WIDGETS) {
+                    item(key = "widgets") {
+                        WidgetsSection(
+                            current = state.widgetLook,
+                            appThemeMode = state.themeMode,
+                            appDynamicColor = state.dynamicColor,
+                            appAccent = state.accent,
+                            onChange = viewModel::setWidgetLook
+                        )
+                    }
+
+                }
+                if (category == SettingsCategory.SYSTEM) {
+                    item(key = "background") { BackgroundSection() }
+
+                    // Aktualizacje (GitHub Releases); nie w wersji F-Droid.
+                    if (BuildConfig.UPDATE_CHECK) {
+                        item(key = "updates") {
+                            var choosingChannel by remember { mutableStateOf(false) }
+                            GroupedSection("Aktualizacje", icon = Icons.Outlined.SystemUpdate,
+                                footer = if (state.updateChannel == UpdateChannel.BETA)
+                                    "Wersje beta są testowe i mogą zawierać błędy. Gdy ukaże się wersja stabilna, też ją dostaniesz. Nową wersję możesz zainstalować 1 kliknięciem."
+                                else "Aktualizacje są sprawdzane automatycznie w tle. Nową wersję pobierzesz i zainstalujesz jednym kliknięciem bez odinstalowywania aplikacji.") {
+                                ValueRow("Kanał", state.updateChannel.label) { choosingChannel = true }
+                                RowDivider()
+                                ActionRow("Sprawdź aktualizacje", enabled = updateStatus != SettingsViewModel.UpdateStatus.Checking) { viewModel.checkForUpdates() }
+                                when (val st = updateStatus) {
+                                    SettingsViewModel.UpdateStatus.Idle -> Unit
+                                    SettingsViewModel.UpdateStatus.Checking -> UpdateNote("Sprawdzam…")
+                                    SettingsViewModel.UpdateStatus.UpToDate -> UpdateNote("Masz najnowszą wersję (${BuildConfig.VERSION_NAME}).")
+                                    SettingsViewModel.UpdateStatus.Failed -> UpdateNote("Nie udało się sprawdzić - brak połączenia z GitHubem.")
+                                    is SettingsViewModel.UpdateStatus.Available -> {
+                                        UpdateNote("Dostępna wersja ${st.update.versionName}.")
+                                        Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+                                            UpdateActions(st.update, onLater = null)
+                                        }
+                                    }
+                                }
                             }
-                        },
-                        dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Anuluj") } }
-                    )
-                }
-            }
-
-            item(key = "about") {
-                GroupedSection("O aplikacji", icon = Icons.Outlined.Info) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier
-                                .size(76.dp)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = onLogoTap
-                                )
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Image(
-                                    painter = painterResource(R.drawable.ic_logo),
-                                    contentDescription = null,
-                                    colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurface),
-                                    modifier = Modifier.size(50.dp)
-                                )
+                            if (choosingChannel) {
+                                ChoiceDialog("Kanał aktualizacji",
+                                    listOf(UpdateChannel.STABLE to "Stabilne (zalecane)", UpdateChannel.BETA to "Beta - wersje testowe i stabilne"),
+                                    state.updateChannel,
+                                    onSelect = { viewModel.setUpdateChannel(it); choosingChannel = false },
+                                    onDismiss = { choosingChannel = false })
                             }
                         }
-                        Spacer(Modifier.height(12.dp))
-                        Text("Elektron-Vulcan", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(4.dp))
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Text(
-                                "v${BuildConfig.VERSION_NAME}",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                    }
+
+                    item(key = "data") {
+                        var confirmReset by remember { mutableStateOf(false) }
+                        GroupedSection("Dane", icon = Icons.Outlined.Storage,
+                            footer = "Pobiera plan, zastępstwa i ogłoszenia od nowa. Klasa, grupy, notatki i ustawienia zostają.") {
+                            ActionRow("Wyczyść dane podręczne", destructive = true) { confirmReset = true }
+                        }
+                        if (confirmReset) {
+                            AlertDialog(
+                                onDismissRequest = { confirmReset = false },
+                                title = { Text("Wyczyścić dane podręczne?") },
+                                text = { Text("Lokalna kopia planu, zastępstw i ogłoszeń zostanie usunięta i pobrana od nowa ze strony szkoły.") },
+                                confirmButton = {
+                                    TextButton(onClick = { viewModel.resetCache(); confirmReset = false }) {
+                                        Text("Wyczyść", color = MaterialTheme.colorScheme.error)
+                                    }
+                                },
+                                dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Anuluj") } }
                             )
                         }
                     }
-                    Text(aboutText(linkColor),
-                        Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center)
-                    RowDivider()
-                    // Raport z logami: kopiowanie, e-mail do dewelopera albo zgłoszenie na GitHubie.
-                    ActionRow("Zgłoś problem", trailingChevron = true) { viewModel.openFeedback() }
-                    RowDivider()
-                    ActionRow("Napisz do autora", supporting = CrashReport.CONTACT_EMAIL, trailingIcon = true) {
-                        if (!openContactEmail(ctx)) SafeUrls.open(ctx, REPO_URL)
-                    }
-                    RowDivider()
-                    ActionRow("Kod źródłowy na GitHubie", trailingIcon = true) {
-                        SafeUrls.open(ctx, REPO_URL)
-                    }
-                    RowDivider()
-                    ActionRow("Polityka prywatności", trailingIcon = true) {
-                        SafeUrls.open(ctx, PRIVACY_URL)
-                    }
-                }
-            }
 
-            if (devMode) {
-                item(key = "dev") {
-                    val devDialog by viewModel.devDialog.collectAsStateWithLifecycle()
-                    DevSimulationDialogs(devDialog,
-                        onSubstitution = viewModel::devSimulateSubstitution,
-                        onAnnouncement = viewModel::devSimulateAnnouncement,
-                        onCustomSubstitution = { viewModel.devDialog.value = SettingsViewModel.DevDialog.CustomSubstitution },
-                        onCustomAnnouncement = { viewModel.devDialog.value = SettingsViewModel.DevDialog.CustomAnnouncement },
-                        onDismiss = { viewModel.devDialog.value = null })
-                    val offset by viewModel.simulatedOffset.collectAsStateWithLifecycle()
-                    GroupedSection(
-                        "Tryb dewelopera",
-                        icon = Icons.Outlined.Code,
-                        footer = "Symulacje są widoczne tylko na tym telefonie. Zastępstwo (własne albo wzorowane na zapisanym, " +
-                            "także minionym) trafia na najbliższą lekcję - do planu, zastępstw, strony głównej i widżetów - " +
-                            "i wysyła powiadomienie; tak samo ogłoszenie. Znikają po „Usuń symulacje” albo przy synchronizacji. " +
-                            "Symulowany czas dalej płynie; synchronizacja, przypomnienia i powiadomienia zostają w prawdziwym czasie."
-                    ) {
-                        DevTimeRows(offset, onSimulate = viewModel::simulateTime, onReset = viewModel::resetSimulatedTime)
-                        RowDivider()
-                        ActionRow("Symuluj zastępstwo…", trailingChevron = true) { viewModel.devOpenSubstitution() }
-                        RowDivider()
-                        ActionRow("Symuluj ogłoszenie…", trailingChevron = true) { viewModel.devOpenAnnouncement() }
-                        RowDivider()
-                        ActionRow("Usuń symulacje") { viewModel.devClearSimulations() }
-                        RowDivider()
-                        ActionRow("Odśwież widżety") { viewModel.devRefreshWidgets() }
-                        RowDivider()
-                        ActionRow("Raport błędu (bez awarii)") { viewModel.openFeedback() }
-                        RowDivider()
-                        ActionRow("Symuluj awarię aplikacji", destructive = true) { confirmCrash = true }
-                        RowDivider()
-                        ActionRow("Wyłącz tryb dewelopera") { viewModel.setDevMode(false) }
+                    item(key = "about") {
+                        GroupedSection("O aplikacji", icon = Icons.Outlined.Info) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(22.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier
+                                        .size(76.dp)
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                            onClick = onLogoTap
+                                        )
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Image(
+                                            painter = painterResource(R.drawable.ic_logo),
+                                            contentDescription = null,
+                                            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurface),
+                                            modifier = Modifier.size(50.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                Text("Elektron-Vulcan", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(4.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer
+                                ) {
+                                    Text(
+                                        "v${BuildConfig.VERSION_NAME}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                            Text(aboutText(linkColor),
+                                Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center)
+                            RowDivider()
+                            // Raport z logami: kopiowanie, e-mail do dewelopera albo zgłoszenie na GitHubie.
+                            ActionRow("Zgłoś problem", trailingChevron = true) { viewModel.openFeedback() }
+                            RowDivider()
+                            ActionRow("Napisz do autora", supporting = CrashReport.CONTACT_EMAIL, trailingIcon = true) {
+                                if (!openContactEmail(ctx)) SafeUrls.open(ctx, REPO_URL)
+                            }
+                            RowDivider()
+                            ActionRow("Kod źródłowy na GitHubie", trailingIcon = true) {
+                                SafeUrls.open(ctx, REPO_URL)
+                            }
+                            RowDivider()
+                            ActionRow("Polityka prywatności", trailingIcon = true) {
+                                SafeUrls.open(ctx, PRIVACY_URL)
+                            }
+                        }
+                    }
+
+                    if (devMode) {
+                        item(key = "dev") {
+                            val devDialog by viewModel.devDialog.collectAsStateWithLifecycle()
+                            DevSimulationDialogs(devDialog,
+                                onSubstitution = viewModel::devSimulateSubstitution,
+                                onAnnouncement = viewModel::devSimulateAnnouncement,
+                                onCustomSubstitution = { viewModel.devDialog.value = SettingsViewModel.DevDialog.CustomSubstitution },
+                                onCustomAnnouncement = { viewModel.devDialog.value = SettingsViewModel.DevDialog.CustomAnnouncement },
+                                onDismiss = { viewModel.devDialog.value = null })
+                            val offset by viewModel.simulatedOffset.collectAsStateWithLifecycle()
+                            GroupedSection(
+                                "Tryb dewelopera",
+                                icon = Icons.Outlined.Code,
+                                footer = "Symulacje są widoczne tylko na tym telefonie. Zastępstwo (własne albo wzorowane na zapisanym, " +
+                                    "także minionym) trafia na najbliższą lekcję - do planu, zastępstw, strony głównej i widżetów - " +
+                                    "i wysyła powiadomienie; tak samo ogłoszenie. Znikają po „Usuń symulacje” albo przy synchronizacji. " +
+                                    "Symulowany czas dalej płynie; synchronizacja, przypomnienia i powiadomienia zostają w prawdziwym czasie."
+                            ) {
+                                DevTimeRows(offset, onSimulate = viewModel::simulateTime, onReset = viewModel::resetSimulatedTime)
+                                RowDivider()
+                                ActionRow("Symuluj zastępstwo…", trailingChevron = true) { viewModel.devOpenSubstitution() }
+                                RowDivider()
+                                ActionRow("Symuluj ogłoszenie…", trailingChevron = true) { viewModel.devOpenAnnouncement() }
+                                RowDivider()
+                                ActionRow("Usuń symulacje") { viewModel.devClearSimulations() }
+                                RowDivider()
+                                ActionRow("Odśwież widżety") { viewModel.devRefreshWidgets() }
+                                RowDivider()
+                                ActionRow("Raport błędu (bez awarii)") { viewModel.openFeedback() }
+                                RowDivider()
+                                ActionRow("Symuluj awarię aplikacji", destructive = true) { confirmCrash = true }
+                                RowDivider()
+                                ActionRow("Wyłącz tryb dewelopera") { viewModel.setDevMode(false) }
+                            }
+                        }
+                    }
+
+                    // Licencja: plakietka GPLv3 (dotknięcie otwiera tekst licencji).
+                    item(key = "license") {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Image(
+                                painter = painterResource(R.drawable.gpl_v3),
+                                contentDescription = "Licencja GNU GPL w wersji 3 lub nowszej - otwórz tekst licencji",
+                                modifier = Modifier.width(112.dp).pressable { SafeUrls.open(ctx, LICENSE_URL) }
+                            )
+                        }
+                    }
                     }
                 }
-            }
-
-            // Licencja: plakietka GPLv3 (dotknięcie otwiera tekst licencji).
-            item(key = "license") {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Image(
-                        painter = painterResource(R.drawable.gpl_v3),
-                        contentDescription = "Licencja GNU GPL w wersji 3 lub nowszej - otwórz tekst licencji",
-                        modifier = Modifier.width(112.dp).pressable { SafeUrls.open(ctx, LICENSE_URL) }
-                    )
-                }
-            }
         }
     }
 }
 
+private enum class SettingsCategory(val label: String, val hint: String, val icon: ImageVector) {
+    SCHOOL("Klasa i dziennik", "Grupy, dyżury, eduVULCAN i kalendarz", Icons.Outlined.School),
+    PERSONAL("Wygląd i plan", "Motyw, ekran startowy, plan i odjazdy", Icons.Outlined.Palette),
+    WIDGETS("Widżety", "Podgląd i wygląd na ekranie telefonu", Icons.Outlined.Widgets),
+    ALERTS("Powiadomienia", "Dzwonki, wyciszanie i notatki", Icons.Outlined.Notifications),
+    SYSTEM("Aplikacja", "Działanie w tle, dane, aktualizacje i pomoc", Icons.Outlined.Settings)
+}
+
 @Composable
-private fun CategoryHeader(title: String, icon: ImageVector) {
-    val swiss = LocalSwissColors.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 4.dp, top = 8.dp, bottom = 0.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = swiss.bgSurfaceElevated,
-            border = BorderStroke(1.dp, swiss.borderSubtle),
-            modifier = Modifier.size(30.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = swiss.inkSecondary,
-                    modifier = Modifier.size(16.dp)
-                )
+private fun SettingsEntry(section: SettingsCategory, open: () -> Unit) {
+    val colors = LocalSwissColors.current
+    Surface(onClick = open, color = Color.Transparent) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(section.icon, contentDescription = null, tint = colors.inkSecondary)
+            Column(Modifier.weight(1f)) {
+                Text(section.label, style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
+                Spacer(Modifier.height(3.dp))
+                Text(section.hint, style = MaterialTheme.typography.bodyMedium, color = colors.inkSecondary)
             }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = colors.inkSecondary)
         }
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = title.uppercase(),
-            style = SwissType.kicker,
-            color = swiss.inkMuted
-        )
     }
 }
 
@@ -740,7 +739,7 @@ internal fun ActionRow(
     val swiss = LocalSwissColors.current
     Row(
         Modifier.fillMaxWidth().pressable(enabled = enabled, onClick = onClick)
-            .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+            .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         val color = when {

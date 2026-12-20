@@ -87,7 +87,7 @@ class SubstitutionsWidget : GlanceAppWidget() {
                 Text(if (state.readError) "Błąd odczytu · zapisane dane" else "Zastępstwa", modifier = GlanceModifier.defaultWeight(),
                     style = TextStyle(color = WidgetColors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold), maxLines = 1)
                 state.className?.let {
-                    Text(it, style = TextStyle(color = WidgetColors.textSecondary, fontSize = 12.sp), maxLines = 1)
+                    Text(it, style = TextStyle(color = WidgetColors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold), maxLines = 1)
                 }
             }
             // Stare dane: kiedy ostatnio udało się sprawdzić (bez tego "Brak zastępstw" wyglądało na aktualne).

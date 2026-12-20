@@ -81,7 +81,7 @@ fun BellsDialog(
         containerColor = swiss.bgSurface,
         title = {
             Column {
-                Text("ROZKŁAD DZWONKÓW", style = SwissType.kicker, color = swiss.inkMuted)
+                Text("Dzwonki", style = SwissType.kicker, color = swiss.inkMuted)
                 Spacer(Modifier.height(2.dp))
                 Text("Godziny lekcji i przerw", style = MaterialTheme.typography.titleLarge, color = swiss.inkPrimary)
             }
@@ -101,35 +101,35 @@ fun BellsDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(if (isOngoing) swiss.heroBg else swiss.bgSurfaceElevated)
+                            .background(if (isOngoing) swiss.accentTint else swiss.bgSurfaceElevated)
                             .border(
                                 1.dp,
-                                if (isOngoing) swiss.heroBg else swiss.borderSubtle,
+                                if (isOngoing) swiss.accentBorder else swiss.borderSubtle,
                                 RoundedCornerShape(12.dp)
                             )
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                "%02d".format(slot.number),
+                                slot.number.toString(),
                                 style = SwissType.monoTime,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = if (isOngoing) swiss.inkOnLight else swiss.inkMuted
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isOngoing) swiss.accent else swiss.inkMuted
                             )
                             Spacer(Modifier.width(12.dp))
                             Text(
                                 "${slot.from}–${slot.to}",
                                 style = SwissType.monoTime,
-                                color = if (isOngoing) swiss.inkOnLight else swiss.inkPrimary
+                                color = if (isOngoing) swiss.accent else swiss.inkPrimary
                             )
                         }
                         if (isOngoing) {
                             Text(
-                                "TERAZ",
+                                "Teraz",
                                 style = SwissType.monoBadge,
-                                color = swiss.signal
+                                color = swiss.accent
                             )
                         } else if (slot.breakAfterMin != null) {
                             Text(
@@ -147,7 +147,7 @@ fun BellsDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Zamknij", color = swiss.inkPrimary, fontWeight = FontWeight.Bold)
+                Text("Zamknij", color = swiss.inkPrimary, fontWeight = FontWeight.SemiBold)
             }
         }
     )

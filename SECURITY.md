@@ -12,10 +12,10 @@ Poprawki bezpieczeństwa są przygotowywane dla bieżącej wersji aplikacji.
 
 | Wersja | Status wsparcia |
 | :--- | :--- |
-| **2.2.1 (build 54)** | ✅ Aktywnie wspierana (najnowsza stabilna) |
-| < 2.2.1 | ❌ Niewspierana (zalecana aktualizacja) |
+| **2.4.0 (build 66)** | ✅ Aktywnie wspierana (najnowsza stabilna) |
+| < 2.4.0 | ❌ Niewspierana (zalecana aktualizacja) |
 
-Oficjalne wydanie: [v2.2.1](https://github.com/Klap3K/Elektronv2/releases/tag/v2.2.1) • Bezpośredni instalator: [Elektron-Vulcan.apk (v2.2.1)](https://github.com/Klap3K/Elektronv2/releases/download/v2.2.1/Elektron-Vulcan.apk)
+Oficjalne wydanie: [v2.4.0](https://github.com/Klap3K/Elektronv2/releases/tag/v2.4.0) • Bezpośredni instalator: [Elektron-Vulcan.apk (v2.4.0)](https://github.com/Klap3K/Elektronv2/releases/download/v2.4.0/Elektron-Vulcan.apk)
 
 ## Podpis wydań
 

@@ -1,5 +1,6 @@
 package pl.zse.bydgoszcz.elektron.presentation.transit
 
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.slateBackground
 import pl.zse.bydgoszcz.elektron.domain.util.AppClock
 
 import androidx.compose.animation.AnimatedVisibility
@@ -85,7 +86,7 @@ fun TransitScreen(viewModel: TransitViewModel, onClose: (() -> Unit)? = null) {
     var slow by remember { mutableStateOf(false) }
     LaunchedEffect(loading) { slow = false; if (loading) { kotlinx.coroutines.delay(6_000); slow = true } }
     // Zwarty pasek zamiast dużego tytułu: trasa i pierwsze połączenia mieszczą się na jednym ekranie.
-    Scaffold(topBar = {
+    Scaffold(modifier = Modifier.slateBackground(), topBar = {
         TopAppBar(
             title = { Text("Odjazdy", modifier = androidx.compose.ui.Modifier.semantics { heading() }) },
             navigationIcon = { if (onClose != null) IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Zamknij Odjazdy") } },
@@ -107,7 +108,8 @@ fun TransitScreen(viewModel: TransitViewModel, onClose: (() -> Unit)? = null) {
                     .pressable { SafeUrls.open(context, "https://www.openstreetmap.org/copyright") }
                     .padding(vertical = 8.dp))
         },
-        containerColor = MaterialTheme.colorScheme.background) { padding ->
+        contentColor = MaterialTheme.colorScheme.onBackground,
+        containerColor = androidx.compose.ui.graphics.Color.Transparent) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item(key = "route") {

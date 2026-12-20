@@ -1,6 +1,5 @@
 package pl.zse.bydgoszcz.elektron.presentation.calendar
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -45,9 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -63,7 +60,7 @@ private enum class EventCategoryFilter(val label: String) {
     ALL("Wszystkie"),
     EXAMS("Sprawdziany i prace klasowe"),
     QUIZZES("Kartkówki"),
-    HOMEWORK("Zadania domowe")
+    HOMEWORK("Zadania")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -140,7 +137,7 @@ fun ExamsDialog(
                             Text(
                                 "Sprawdziany i terminarz",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.SemiBold
                             )
                             Text(
                                 if (vulcanAccount != null) "eduVULCAN • ${vulcanAccount?.pupilName}"
@@ -199,15 +196,13 @@ fun ExamsDialog(
                 ) {
                     StatBadge(
                         modifier = Modifier.weight(1f),
-                        icon = "📝",
-                        label = "Sprawdziany / Prace kl.",
+                        label = "Sprawdziany",
                         count = examsCount,
                         highlight = examsCount > 0,
                         isErrorTint = true
                     )
                     StatBadge(
                         modifier = Modifier.weight(1f),
-                        icon = "📄",
                         label = "Kartkówki",
                         count = quizzesCount,
                         highlight = quizzesCount > 0,
@@ -215,8 +210,7 @@ fun ExamsDialog(
                     )
                     StatBadge(
                         modifier = Modifier.weight(1f),
-                        icon = "📌",
-                        label = "Zadania domowe",
+                        label = "Zadania",
                         count = homeworkCount,
                         highlight = false,
                         isErrorTint = false
@@ -363,42 +357,33 @@ fun ExamsDialog(
 @Composable
 private fun StatBadge(
     modifier: Modifier = Modifier,
-    icon: String,
     label: String,
     count: Int,
     highlight: Boolean,
     isErrorTint: Boolean
 ) {
-    val bgColor = when {
-        highlight && isErrorTint -> MaterialTheme.colorScheme.errorContainer
-        highlight -> MaterialTheme.colorScheme.primaryContainer
-        else -> MaterialTheme.colorScheme.surfaceContainerHigh
-    }
     val contentColor = when {
-        highlight && isErrorTint -> MaterialTheme.colorScheme.onErrorContainer
-        highlight -> MaterialTheme.colorScheme.onPrimaryContainer
+        highlight && isErrorTint -> MaterialTheme.colorScheme.tertiary
+        highlight -> MaterialTheme.colorScheme.onSurface
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(bgColor)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 4.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "$icon $count",
+            text = count.toString(),
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             color = contentColor
         )
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = contentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
     }
 }
@@ -416,17 +401,10 @@ private fun ExamEventItemCard(
     val isPast = event.date.isBefore(today)
 
     val badgeColor = when {
-        isExam -> MaterialTheme.colorScheme.error
-        isQuiz -> MaterialTheme.colorScheme.tertiary
-        else -> MaterialTheme.colorScheme.primary
+        isExam -> MaterialTheme.colorScheme.tertiary
+        isQuiz -> MaterialTheme.colorScheme.onSurface
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val icon = when (event.type) {
-        SchoolEventType.EXAM -> "📝"
-        SchoolEventType.QUIZ -> "📄"
-        SchoolEventType.HOMEWORK -> "📌"
-        SchoolEventType.OTHER -> "📅"
-    }
-
     val dayPrefix = when (event.date) {
         today -> "Dzisiaj • "
         today.plusDays(1) -> "Jutro • "
@@ -448,24 +426,18 @@ private fun ExamEventItemCard(
         ),
         shape = RoundedCornerShape(14.dp)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    color = badgeColor.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text(
-                        text = "$icon ${event.badgeLabel()}",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = badgeColor,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
+                Text(
+                    text = event.badgeLabel(),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = badgeColor
+                )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = formattedDate,
@@ -480,7 +452,7 @@ private fun ExamEventItemCard(
             Text(
                 text = event.subject?.takeIf { it.isNotBlank() } ?: event.title,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
             )
 

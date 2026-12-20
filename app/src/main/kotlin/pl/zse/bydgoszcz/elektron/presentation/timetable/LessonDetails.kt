@@ -1,5 +1,12 @@
 package pl.zse.bydgoszcz.elektron.presentation.timetable
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import pl.zse.bydgoszcz.elektron.presentation.subjects.SubjectEditor
+import pl.zse.bydgoszcz.elektron.presentation.subjects.SubjectsViewModel
+import pl.zse.bydgoszcz.elektron.domain.model.SubjectStyle
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,6 +54,10 @@ internal fun LessonDetailsSheet(
     onDismiss: () -> Unit
 ) {
     val personal = LocalPersonalization.current
+    var editing by rememberSaveable(lesson.id) { mutableStateOf<String?>(null) }
+    editing?.let { key ->
+        SubjectEditor(SubjectsViewModel.Item(key, personal.styles[key] ?: SubjectStyle())) { editing = null }
+    }
     val pl = Locale("pl", "PL")
     val sub = lesson.substitution
     val title = lesson.groups.mapNotNull { personal.subjectName(it.subject) }.distinct().joinToString(" / ")
@@ -75,6 +86,11 @@ internal fun LessonDetailsSheet(
                         modifier = Modifier.padding(bottom = 8.dp))
                 }
                 val key = SubjectStyles.key(g.subject)
+                if (key != null) {
+                    androidx.compose.material3.TextButton(onClick = { editing = key }) {
+                        Text("Zmień nazwę i kolor")
+                    }
+                }
                 // Własna nazwa przedmiotu - pokazujemy też nazwę ze strony szkoły.
                 if (key != null && personal.subjectName(g.subject) != key) Field("Na stronie szkoły", key)
                 LessonGroups.parse(g.subject)?.label?.let { Field("Grupa", LessonGroups.displayLabel(it)) }
@@ -128,7 +144,7 @@ internal fun LessonDetailsSheet(
 @Composable
 private fun Field(label: String, value: String, valueColor: Color = Color.Unspecified) {
     Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-        Text(label.uppercase(), style = MaterialTheme.typography.labelMedium,
+        Text(label, style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.bodyLarge, color = valueColor)
     }

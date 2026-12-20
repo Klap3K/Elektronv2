@@ -104,7 +104,7 @@ class DayPlanWidget : GlanceAppWidget() {
                 Text(if (state.readError) "Błąd odczytu · zapisany plan" else "Plan · ${state.dayLabel}", modifier = GlanceModifier.defaultWeight(),
                     style = TextStyle(color = WidgetColors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold), maxLines = 1)
                 state.className?.let {
-                    Text(it, style = TextStyle(color = WidgetColors.textSecondary, fontSize = 12.sp), maxLines = 1)
+                    Text(it, style = TextStyle(color = WidgetColors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold), maxLines = 1)
                 }
             }
             // Dziś: lista zaczyna się od bieżącej lekcji, minione są schowane (licznik w nagłówku) -
@@ -242,8 +242,7 @@ class DayPlanWidget : GlanceAppWidget() {
                         maxLines = if (isMultiBlock) 2 else 1
                     )
                     entry.examSummary?.let {
-                        val icon = if (it.contains("Kartk", ignoreCase = true)) "📄 " else "📝 "
-                        Text("$icon$it", style = TextStyle(color = WidgetColors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                        Text(it, style = TextStyle(color = WidgetColors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1)
                     }
                     entry.note?.let {
                         Text(it, style = TextStyle(color = WidgetColors.substitution, fontSize = 11.sp, fontWeight = FontWeight.Medium), maxLines = 1)

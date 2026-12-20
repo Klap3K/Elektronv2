@@ -1,17 +1,17 @@
 package pl.zse.bydgoszcz.elektron.presentation.common
 
-import androidx.compose.animation.core.Spring
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.glassEdge
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.glassFill
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.border
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import pl.zse.bydgoszcz.elektron.presentation.common.theme.LocalSwissColors
-import pl.zse.bydgoszcz.elektron.presentation.common.theme.SwissType
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -20,14 +20,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
@@ -37,7 +35,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -55,32 +52,30 @@ import androidx.compose.foundation.gestures.ScrollableDefaults
 import kotlinx.coroutines.launch
 import androidx.compose.ui.input.pointer.pointerInput
 
-/**
- * Kliknięcie w stylu iOS: element lekko się zmniejsza i przygasa przy dotyku
- * (sprężyna), bez materiałowego "ripple".
- */
+internal val interfaceEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun Modifier.pressable(enabled: Boolean = true, onClickLabel: String? = null, onLongClick: (() -> Unit)? = null, onLongClickLabel: String? = null, onClick: () -> Unit): Modifier = composed {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.97f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        targetValue = if (pressed) 0.98f else 1f,
+        animationSpec = tween(140, easing = interfaceEasing),
         label = "pressScale"
     )
-    val alpha by animateFloatAsState(if (pressed) 0.85f else 1f, label = "pressAlpha")
     this
-        .graphicsLayer { scaleX = scale; scaleY = scale; this.alpha = alpha }
+        .graphicsLayer { scaleX = scale; scaleY = scale }
+        .then(if (focused) Modifier.border(2.dp, LocalSwissColors.current.accent, MaterialTheme.shapes.small) else Modifier)
         .combinedClickable(interactionSource = interaction, indication = null, enabled = enabled,
             onClickLabel = onClickLabel, role = Role.Button, onClick = onClick,
             onLongClick = onLongClick, onLongClickLabel = onLongClickLabel)
 }
 
-/** Karta Swiss Signal OLED: ostre 1px obramowanie borderSubtle, bez cieni i bez AI-slopowych baniek. */
 @Composable
 fun ElektronCard(
     modifier: Modifier = Modifier,
-    containerColor: Color = LocalSwissColors.current.bgSurface,
+    containerColor: Color = LocalSwissColors.current.glassFill,
     onClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
     onLongClick: (() -> Unit)? = null,
@@ -91,15 +86,8 @@ fun ElektronCard(
     val swiss = LocalSwissColors.current
     val scheme = MaterialTheme.colorScheme
     val resolvedBorder = border ?: when (containerColor) {
-        swiss.bgSurface,
-        swiss.bgSurfaceElevated,
-        scheme.surfaceContainerHighest,
-        scheme.surfaceContainerHigh,
-        scheme.surfaceContainerLow,
-        scheme.surfaceVariant -> BorderStroke(1.dp, swiss.borderSubtle)
-        scheme.tertiaryContainer -> BorderStroke(1.dp, swiss.signalBorder)
-        scheme.errorContainer -> BorderStroke(1.dp, swiss.signalBorder)
-        else -> null
+        scheme.tertiaryContainer, scheme.errorContainer -> BorderStroke(1.dp, swiss.signalBorder)
+        else -> swiss.glassEdge
     }
     Card(
         modifier = modifier
@@ -112,7 +100,6 @@ fun ElektronCard(
     )
 }
 
-/** Nagłówek sekcji w stylu Swiss Signal: uppercase micro-caps z trackingiem. */
 @Composable
 fun SectionTitle(title: String, icon: ImageVector? = null, modifier: Modifier = Modifier) {
     val swiss = LocalSwissColors.current
@@ -125,23 +112,19 @@ fun SectionTitle(title: String, icon: ImageVector? = null, modifier: Modifier = 
             Icon(
                 icon,
                 contentDescription = null,
-                tint = swiss.inkMuted,
-                modifier = Modifier.size(14.dp)
+                tint = swiss.accent,
+                modifier = Modifier.size(19.dp)
             )
             Spacer(Modifier.width(7.dp))
         }
         Text(
-            title.uppercase(),
-            style = SwissType.kicker,
-            color = swiss.inkMuted
+            title,
+            style = MaterialTheme.typography.titleSmall,
+            color = swiss.inkPrimary
         )
     }
 }
 
-/**
- * Grupowana sekcja Swiss Signal: nagłówek micro-caps NAD kartą OLED, zawartość w karcie,
- * opcjonalna stopka pod kartą.
- */
 @Composable
 fun GroupedSection(
     title: String?,
@@ -160,15 +143,15 @@ fun GroupedSection(
                     Icon(
                         icon,
                         contentDescription = null,
-                        tint = swiss.inkMuted,
-                        modifier = Modifier.size(14.dp)
+                        tint = swiss.accent,
+                        modifier = Modifier.size(19.dp)
                     )
                     Spacer(Modifier.width(6.dp))
                 }
                 Text(
-                    title.uppercase(),
-                    style = SwissType.kicker,
-                    color = swiss.inkMuted
+                    title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = swiss.inkPrimary
                 )
             }
         }

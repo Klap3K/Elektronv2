@@ -1,5 +1,7 @@
 package pl.zse.bydgoszcz.elektron.presentation.navigation
 
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.slateBackground
+import androidx.compose.ui.draw.blur
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -11,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -49,7 +52,7 @@ import pl.zse.bydgoszcz.elektron.presentation.announcements.AnnouncementsViewMod
 import pl.zse.bydgoszcz.elektron.presentation.calendar.CalendarViewModel
 import pl.zse.bydgoszcz.elektron.presentation.common.ElektronAppViewModel
 import pl.zse.bydgoszcz.elektron.presentation.common.LocalScreenVisible
-import pl.zse.bydgoszcz.elektron.presentation.common.SplitFloatingDock
+import pl.zse.bydgoszcz.elektron.presentation.common.MainNavigation
 import pl.zse.bydgoszcz.elektron.presentation.common.currentDateFlow
 import pl.zse.bydgoszcz.elektron.presentation.dashboard.CountdownConfigDialog
 import pl.zse.bydgoszcz.elektron.presentation.dashboard.DashboardScreen
@@ -283,8 +286,26 @@ fun ElektronNavHost(
         )
     }
 
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().slateBackground()) {
+        val rail = maxWidth >= 600.dp && maxHeight >= 320.dp
+        val navigation: @Composable (Modifier) -> Unit = { modifier ->
+            MainNavigation(
+                currentRoute = PRIMARY_ROUTES.getOrNull(pagerState.targetPage) ?: ElektronRoutes.DASHBOARD,
+                menuOpen = menuOpen,
+                hasUnreadBadge = dashboardState.upcomingSubstitutions.isNotEmpty(),
+                onSelectRoute = goToPrimary,
+                onToggleMenu = { menuOpen = !menuOpen },
+                rail = rail,
+                hidden = transitSettings.preferences.hiddenTabs,
+                modifier = modifier
+            )
+        }
         Scaffold(
+            modifier = Modifier.padding(start = if (rail) 96.dp else 0.dp)
+                .then(if (menuOpen) Modifier.blur(18.dp) else Modifier),
+            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onBackground,
+            bottomBar = { if (!rail) navigation(Modifier) },
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             snackbarHost = { SnackbarHost(snackbar, modifier = Modifier.padding(bottom = 84.dp)) }
         ) { padding ->
@@ -368,6 +389,7 @@ fun ElektronNavHost(
                             onClose = { activeOverlay = null }
                         )
                         OverlayScreen.SETTINGS -> SettingsScreen(
+                            subOverlayOpen = subOverlayOpen,
                             onOpenGroups = { showGroups = true },
                             onOpenSubjects = { showSubjects = true },
                             onBack = { activeOverlay = null },
@@ -413,6 +435,9 @@ fun ElektronNavHost(
 
         // Bento Command Sheet
         BentoCommandSheet(
+            rail = rail,
+            hidden = transitSettings.preferences.hiddenTabs,
+            onPrimary = goToPrimary,
             visible = menuOpen,
             classes = settingsState.classes,
             selectedClassId = settingsState.selectedClassId,
@@ -472,16 +497,8 @@ fun ElektronNavHost(
             onDismiss = { menuOpen = false }
         )
 
-        // Split Floating Dock (3+1) on primary routes
-        if (!anyOverlayOpen) {
-            SplitFloatingDock(
-                currentRoute = PRIMARY_ROUTES.getOrNull(pagerState.targetPage) ?: ElektronRoutes.DASHBOARD,
-                menuOpen = menuOpen,
-                hasUnreadBadge = dashboardState.upcomingSubstitutions.isNotEmpty(),
-                onSelectRoute = goToPrimary,
-                onToggleMenu = { menuOpen = !menuOpen },
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
+        if (rail && !anyOverlayOpen) {
+            navigation(Modifier.align(Alignment.CenterStart))
         }
     }
 }

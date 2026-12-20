@@ -38,7 +38,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.CircularProgressIndicator
@@ -251,8 +250,8 @@ private fun OverallCard(
 
     val color = when {
         isAnyCritical -> MaterialTheme.colorScheme.error
-        balance.isBelowTarget -> Color(0xFFF57C00) // Poniżej celu
-        else -> Color(0xFF2E7D32) // Bezpieczny zielony
+        balance.isBelowTarget -> MaterialTheme.colorScheme.tertiary // Poniżej celu
+        else -> MaterialTheme.colorScheme.primary
     }
 
     Card(
@@ -308,8 +307,8 @@ private fun OverallCard(
                 }
                 val iconTint = when {
                     isAnyCritical -> MaterialTheme.colorScheme.error
-                    balance.isBelowTarget -> Color(0xFFF57C00)
-                    else -> Color(0xFF2E7D32)
+                    balance.isBelowTarget -> MaterialTheme.colorScheme.tertiary
+                    else -> MaterialTheme.colorScheme.primary
                 }
                 Icon(
                     icon,
@@ -411,8 +410,8 @@ private fun SubjectRow(
     val isCritical = balance.isCritical
     val color = when {
         isCritical -> MaterialTheme.colorScheme.error
-        balance.isBelowTarget -> Color(0xFFF57C00)
-        else -> Color(0xFF2E7D32)
+        balance.isBelowTarget -> MaterialTheme.colorScheme.tertiary
+        else -> MaterialTheme.colorScheme.primary
     }
 
     Surface(
@@ -493,7 +492,7 @@ private fun SubjectRow(
                 )
 
                 val shortText = when {
-                    isCritical -> "⚠️ Zagrożenie: +${balance.recoveryNeededTo50} h do 50%"
+                    isCritical -> "Zagrożenie: +${balance.recoveryNeededTo50} h do 50%"
                     balance.isBelowTarget -> "+${balance.recoveryNeededToTarget} h do ${targetThreshold}% (zapas: ${balance.maxMissableTo50} h)"
                     else -> "Zapas: ${balance.maxMissableToTarget} h (do ${targetThreshold}%)"
                 }
@@ -504,7 +503,7 @@ private fun SubjectRow(
                     fontWeight = FontWeight.Bold,
                     color = when {
                         isCritical -> MaterialTheme.colorScheme.error
-                        balance.isBelowTarget -> Color(0xFFF57C00)
+                        balance.isBelowTarget -> MaterialTheme.colorScheme.tertiary
                         else -> MaterialTheme.colorScheme.primary
                     },
                     maxLines = 1,

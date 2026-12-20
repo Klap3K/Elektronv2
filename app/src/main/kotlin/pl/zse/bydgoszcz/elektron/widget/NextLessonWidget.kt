@@ -118,10 +118,10 @@ class NextLessonWidget : GlanceAppWidget() {
         val lessonColor = if (lesson.isSubstitution) accent
             else lesson.color?.let { ColorProvider(Color(it)) } ?: accent
         val label = when {
-            state.focusIsNow -> "TERAZ"
-            state.breakFrom != null -> "PRZERWA"
-            state.isToday -> "NASTĘPNA"
-            else -> state.dayLabel.uppercase()
+            state.focusIsNow -> "Teraz"
+            state.breakFrom != null -> "Przerwa"
+            state.isToday -> "Następna"
+            else -> state.dayLabel
         }
         val scale = LocalContext.current.resources.configuration.fontScale.coerceAtLeast(1f)
         val height = LocalSize.current.height.value
@@ -138,15 +138,15 @@ class NextLessonWidget : GlanceAppWidget() {
             Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
                 Image(ImageProvider(R.drawable.ic_logo), contentDescription = null, modifier = GlanceModifier.size(16.dp))
                 Spacer(GlanceModifier.width(6.dp))
-                Text(if (state.readError) "BŁĄD ODCZYTU · ZAPISANY PLAN" else label, style = TextStyle(color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                Text(if (state.readError) "Zapisany plan · błąd odczytu" else label, style = TextStyle(color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1)
             }
             Spacer(GlanceModifier.defaultWeight())
-            if (!compact) Text("${lesson.number}", style = TextStyle(color = lessonColor, fontSize = 30.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+            if (!compact) Text("${lesson.number}. lekcja", style = TextStyle(color = lessonColor, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
             Text(if (compact) "${lesson.number}. ${lesson.title}" else lesson.title,
                 modifier = GlanceModifier.clickable(openLessonAction(LocalContext.current, pl.zse.bydgoszcz.elektron.domain.model.LessonTarget(state.date, lesson.number))),
                 style = TextStyle(color = WidgetColors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold), maxLines = titleLines)
             Spacer(GlanceModifier.height(2.dp))
-            val where = listOfNotNull(lesson.timeRange, lesson.room?.let { "s. $it" }).joinToString(" · ")
+            val where = listOfNotNull(lesson.room?.let { "s. $it" }, lesson.timeRange).joinToString(" · ")
             Text(where, style = TextStyle(color = WidgetColors.textSecondary, fontSize = 12.sp), maxLines = 1)
             // Przy trwającej lekcji miejsce zajmuje pasek postępu — nazwisko tylko przed lekcją
             // (i zawsze przy zastępstwie, bo to kluczowa informacja).
@@ -154,8 +154,7 @@ class NextLessonWidget : GlanceAppWidget() {
                 Text(it, style = TextStyle(color = if (lesson.isSubstitution) accent else WidgetColors.textSecondary, fontSize = 12.sp), maxLines = 1)
             }
             lesson.examSummary?.let {
-                val icon = if (it.contains("Kartk", ignoreCase = true)) "📄 " else "📝 "
-                Text("$icon$it", style = TextStyle(color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                Text(it, style = TextStyle(color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold), maxLines = 1)
             }
             lesson.note?.let {
                 Text(it, style = TextStyle(color = WidgetColors.substitution, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
@@ -209,7 +208,7 @@ class NextLessonWidget : GlanceAppWidget() {
             (if (lesson.room != null) 16f else 0f) + (if (lesson.note != null) 18f else 0f))
         val noteLines = WidgetNoteLayout.lines(height, reserved, scale)
         Column(GlanceModifier.fillMaxSize()) {
-            Text("POTEM", style = TextStyle(color = WidgetColors.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold))
+            Text("Później", style = TextStyle(color = WidgetColors.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold))
             Spacer(GlanceModifier.defaultWeight())
             val color = if (lesson.isSubstitution) WidgetColors.substitution else WidgetColors.textPrimary
             Text("${lesson.number}. ${lesson.title}", modifier = GlanceModifier.clickable(openLessonAction(LocalContext.current,
@@ -219,8 +218,7 @@ class NextLessonWidget : GlanceAppWidget() {
                 Text("s. $it", style = TextStyle(color = WidgetColors.textSecondary, fontSize = 12.sp), maxLines = 1)
             }
             lesson.examSummary?.let {
-                val icon = if (it.contains("Kartk", ignoreCase = true)) "📄 " else "📝 "
-                Text("$icon$it", style = TextStyle(color = WidgetColors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                Text(it, style = TextStyle(color = WidgetColors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1)
             }
             lesson.note?.let {
                 Text(it, style = TextStyle(color = WidgetColors.substitution, fontSize = 11.sp), maxLines = 1)

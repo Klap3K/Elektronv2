@@ -4,7 +4,16 @@ Wszystkie istotne zmiany w Elektron-Vulcan. Format oparty na
 [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numeracja wersji zgodna z
 [SemVer](https://semver.org/lang/pl/). W nawiasie `versionCode` z Androida.
 
-**Aktualna wersja stabilna: [2.3.2] (build 65)** • [Pobierz Elektron-Vulcan.apk (v2.3.2)](https://github.com/Klap3K/Elektronv2/releases/download/v2.3.2/Elektron-Vulcan.apk)
+**Aktualna wersja stabilna [2.4.0] (build 66)** • [Pobierz Elektron-Vulcan.apk (v2.4.0)](https://github.com/Klap3K/Elektronv2/releases/download/v2.4.0/Elektron-Vulcan.apk)
+
+## [2.4.0] - 2026-12-20 (66)
+
+- Nowy motyw Dark Slate Liquid Glass, dostosowanie nawigacji i zakładek do szerokości ekranu, odświeżone ustawienia i widżety.
+- Plan dnia i tygodnia z wyborem daty na liście. Poprawiona godzina końca dnia po odwołaniu lekcji.
+- Własne nazwy przedmiotów w planie, Dzienniku i symulatorze.
+- Oceny semestralne i roczne ze średnimi. Migracja bazy do wersji 7 i kontrola kompletności importu ocen.
+
+Szczegóły w [opisie wydania](release-notes/2.4.0.md).
 
 ## [2.3.2] - 2026-12-19 (65)
 

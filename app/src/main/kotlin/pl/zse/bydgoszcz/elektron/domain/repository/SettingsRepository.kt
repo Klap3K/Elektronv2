@@ -22,7 +22,7 @@ interface SettingsRepository {
     val themeMode: Flow<ThemeMode>
     suspend fun setThemeMode(mode: ThemeMode)
 
-    val oledSurfaceMode: Flow<OledSurfaceMode> get() = flowOf(OledSurfaceMode.OLED)
+    val oledSurfaceMode: Flow<OledSurfaceMode> get() = flowOf(OledSurfaceMode.GRAPHITE)
     suspend fun setOledSurfaceMode(mode: OledSurfaceMode) {}
 
     val dynamicColor: Flow<Boolean>

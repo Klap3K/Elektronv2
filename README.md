@@ -7,31 +7,31 @@
 **Nowoczesna, otwartoźródłowa aplikacja na Androida dla uczniów ZSE w Bydgoszczy – plan lekcji, zastępstwa, ogłoszenia szkolne, oceny i terminarz z konta eduVULCAN, Symulator Ocen, Strażnik Frekwencji oraz powiadomienia na żywo „Kiedy dzwonek?”.**
 
 [![Build i testy](https://github.com/Klap3K/Elektronv2/actions/workflows/ci.yml/badge.svg)](https://github.com/Klap3K/Elektronv2/actions/workflows/ci.yml)
-[![Wydanie v2.2.6](https://img.shields.io/badge/Wydanie-v2.2.6%20%2859%29-blue.svg)](https://github.com/Klap3K/Elektronv2/releases/tag/v2.2.6)
-[![Pobierz APK v2.2.6](https://img.shields.io/badge/Pobierz%20APK-v2.2.6-2ea44f?logo=android&logoColor=white)](https://github.com/Klap3K/Elektronv2/releases/download/v2.2.6/Elektron-Vulcan.apk)
+[![Wydanie v2.4.0](https://img.shields.io/badge/Wydanie-v2.4.0%20%2866%29-blue.svg)](https://github.com/Klap3K/Elektronv2/releases/tag/v2.4.0)
+[![Pobierz APK v2.4.0](https://img.shields.io/badge/Pobierz%20APK-v2.4.0-2ea44f?logo=android&logoColor=white)](https://github.com/Klap3K/Elektronv2/releases/download/v2.4.0/Elektron-Vulcan.apk)
 [![Licencja: GPL v3+](https://img.shields.io/badge/Licencja-GPL--3.0--or--later-blue.svg)](LICENSE)
 ![Kotlin 2.0.20](https://img.shields.io/badge/Kotlin-2.0.20-7F52FF?logo=kotlin&logoColor=white)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84?logo=android&logoColor=white)
 ![Target SDK 35](https://img.shields.io/badge/Target%20SDK-35-00599C)
 
-[**🚀 Pobierz najnowszą wersję (v2.2.6 APK)**](https://github.com/Klap3K/Elektronv2/releases/download/v2.2.6/Elektron-Vulcan.apk) • [**📦 Wydanie v2.2.6**](https://github.com/Klap3K/Elektronv2/releases/tag/v2.2.6) • [**Wszystkie wydania**](https://github.com/Klap3K/Elektronv2/releases) • [**Poradnik eduVULCAN**](PORADNIK_VULCAN.md) • [**Polityka Prywatności**](PRYWATNOSC.md) • [**Bezpieczeństwo**](SECURITY.md) • [**Zgłoś błąd / Sugestie**](https://github.com/Klap3K/Elektronv2/issues/new)
+[**🚀 Pobierz najnowszą wersję (v2.4.0 APK)**](https://github.com/Klap3K/Elektronv2/releases/download/v2.4.0/Elektron-Vulcan.apk) • [**📦 Wydanie v2.4.0**](https://github.com/Klap3K/Elektronv2/releases/tag/v2.4.0) • [**Wszystkie wydania**](https://github.com/Klap3K/Elektronv2/releases) • [**Poradnik eduVULCAN**](PORADNIK_VULCAN.md) • [**Polityka Prywatności**](PRYWATNOSC.md) • [**Bezpieczeństwo**](SECURITY.md) • [**Zgłoś błąd / Sugestie**](https://github.com/Klap3K/Elektronv2/issues/new)
 
 </div>
 
 ---
 
-## 📥 Pobieranie najnowszej wersji (v2.2.6)
+## 📥 Pobieranie najnowszej wersji (v2.4.0)
 
-Oficjalny, podpisany instalator APK dla Androida (wersja **2.2.6**, kod **59**):
+Oficjalny, podpisany instalator APK dla Androida (wersja **2.4.0**, kod **66**):
 
 <p align="center">
-  <a href="https://github.com/Klap3K/Elektronv2/releases/download/v2.2.6/Elektron-Vulcan.apk">
-    <img src="https://img.shields.io/badge/POBIERZ%20APK-Elektron--Vulcan%20v2.2.6-2ea44f?style=for-the-badge&logo=android&logoColor=white" alt="Pobierz APK v2.2.6">
+  <a href="https://github.com/Klap3K/Elektronv2/releases/download/v2.4.0/Elektron-Vulcan.apk">
+    <img src="https://img.shields.io/badge/POBIERZ%20APK-Elektron--Vulcan%20v2.4.0-2ea44f?style=for-the-badge&logo=android&logoColor=white" alt="Pobierz APK v2.4.0">
   </a>
 </p>
 
-- 🚀 **[Bezpośrednie pobranie Elektron-Vulcan.apk (v2.2.6)](https://github.com/Klap3K/Elektronv2/releases/download/v2.2.6/Elektron-Vulcan.apk)** — instalacja wprost na telefonie (instaluje się jako aktualizacja na poprzednią wersję bez utraty danych).
-- 📋 **[Notatki i opis wydania v2.2.6 na GitHubie](https://github.com/Klap3K/Elektronv2/releases/tag/v2.2.6)**.
+- 🚀 **[Bezpośrednie pobranie Elektron-Vulcan.apk (v2.4.0)](https://github.com/Klap3K/Elektronv2/releases/download/v2.4.0/Elektron-Vulcan.apk)** — instalacja wprost na telefonie (instaluje się jako aktualizacja na poprzednią wersję bez utraty danych).
+- 📋 **[Notatki i opis wydania v2.4.0 na GitHubie](https://github.com/Klap3K/Elektronv2/releases/tag/v2.4.0)**.
 - 📦 **[Wszystkie dotychczasowe wydania aplikacji (GitHub Releases)](https://github.com/Klap3K/Elektronv2/releases)**.
 
 ---
@@ -48,8 +48,8 @@ Wszystkie dane przechowywane są lokalnie na telefonie (architektura **Offline-F
 
 ### 🎓 Dziennik eduVULCAN (`Oceny | Frekwencja | Sprawdziany | Wiadomości`)
 - **Bezpośrednie logowanie do konta eduVULCAN (`eduvulcan.pl`):** bezpieczna autoryzacja bez pośredników, obsługa domen miejskich i portali samorządowych (`bcu.gov.pl`), automatyczny wybór profilu ucznia.
-- **Zunifikowany ekran `Dziennik`:** 4 segmenty w stylu Swiss (`Oceny`, `Frekwencja`, `Sprawdziany`, `Wiadomości`) — pełny import ocen cząstkowych z wagami, statystyk obecności, sprawdzianów, prac klasowych, kartkówek i zadań domowych oraz szybkie przejście do Ogłoszeń ZSE (synchronizacja prywatnej skrzynki wiadomości eduVULCAN nie jest jeszcze obsługiwana).
-- **Zintegrowany terminarz i szczegóły:** sprawdziany i kartkówki są automatycznie dopasowywane do konkretnych godzin lekcji w widoku dnia, w siatce tygodnia oraz na widżetach; dotknięcie karty otwiera arkusz szczegółów z rodzajem, opisem, salą, licznikiem dni i skrótem „Pokaż w planie dnia”.
+- Dziennik wyświetla oceny cząstkowe z wagami, oceny proponowane, semestralne i roczne ze średnimi oraz frekwencję. Zakładka Wiadomości kieruje do ogłoszeń szkoły. Aplikacja nie pobiera prywatnych wiadomości eduVULCAN.
+- Sprawdziany i kartkówki są dopasowywane do godzin lekcji w planie i na widżetach. Dotknięcie karty otwiera szczegóły i skrót „Pokaż w planie dnia”.
 - **Alternatywne źródła:** wbudowany mostek powiadomień z aplikacji eduVULCAN oraz obsługa subskrypcji kalendarza iCal (`.ics` / `webcal://`).
 - *Szczegółowy przewodnik:* [**PORADNIK_VULCAN.md**](PORADNIK_VULCAN.md).
 
@@ -87,14 +87,13 @@ Wszystkie dane przechowywane są lokalnie na telefonie (architektura **Offline-F
 - Informacja na pulpicie o nadchodzącym dyżurze (dzisiaj, w tym tygodniu, za X dni).
 - Automatyczna rotacja par uczniów według numerka w dzienniku oraz zintegrowana lista obowiązków.
 
-### 🎨 Interfejs Swiss Signal OLED v2, Nawigacja i Personalizacja
-- **Split Floating Dock (3+1) i Bento Command Sheet:** pływający dolny pasek (`Start`, `Plan`, `Dziennik` + przycisk `Menu`) oraz wysuwane centrum poleceń z szybkim przełącznikiem klasy, modułami (*Zastępstwa*, *Wiadomości*, *Ogłoszenia*, *Sprawdziany*, *Odjazdy komunikacji*) i narzędziami (*Dzwonki*, *Dyżurny*, *Odliczanie*).
-- **Tryby powierzchni i typografia:** przełączalny na żywo tryb **Czysty OLED** / **Grafit** oraz typografia **Inter** + **IBM Plex Mono** dla godzin, numerów lekcji i statystyk.
-- **Konfiguracja strony głównej:** asymetryczny Bento Dashboard z kartą Hero najbliższej lekcji, siatką 2×2 (*Średnia ocen*, *Frekwencja*, *Dyżurny*, *Odliczanie*) oraz możliwością włączania, wyłączania i zmiany kolejności sekcji.
-- **4 przejrzyste kategorie Ustawień:** *1. Twoja Klasa i Dziennik*, *2. Dzwonki, Lekcje i Powiadomienia*, *3. Wygląd i Układ*, *4. Aplikacja i System*.
+### 🎨 Wygląd i nawigacja
+- Motyw Dark Slate Liquid Glass łączy grafitowe tło i półprzezroczyste powierzchnie. Dostępne są również jasny motyw, tryb OLED oraz własne akcenty.
+- Start, Plan, Dziennik i Więcej są na dole telefonu lub z boku szerszego ekranu.
+- W szczegółach lekcji i ustawieniach można zmienić nazwę i kolor przedmiotu.
 
-### 📅 Plan lekcji, Zastępstwa i Ogłoszenia
-- Pełna siatka planu lekcji zintegrowana z zastępstwami, podziałem na grupy (języki, informatyka, WF) oraz salami zastępczymi.
+### 📅 Plan lekcji, zastępstwa i ogłoszenia
+- Dzień i Tydzień pokazują listę zajęć z godzinami, grupami, salami i zastępstwami. Podsumowanie dnia pomija odwołane lekcje.
 - Ogłoszenia ze strony `zse.bydgoszcz.pl` z trybem offline i zapisywaniem artykułów do ulubionych.
 - Rozkłady odjazdów ZDMiKP Bydgoszcz z przystanków wokół szkoły z czasem dojścia pieszego.
 
@@ -131,7 +130,7 @@ Projekt zrealizowany jest zgodnie z wytycznymi nowoczesnego developmentu Android
 | **Język programowania** | Kotlin 2.0.20 (Coroutines 1.8.1, StateFlow, Flow) |
 | **Interfejs użytkownika** | Jetpack Compose (BOM 2024.09.02), Material Design 3, Dynamic Color |
 | **Wstrzykiwanie zależności** | Dagger Hilt 2.52 (`@HiltViewModel`, Hilt Work) |
-| **Baza danych** | AndroidX Room 2.6.1 (Schemat v6 z atomowymi migracjami) |
+| **Baza danych** | AndroidX Room 2.6.1 (Schemat v7 z atomowymi migracjami) |
 | **Pamięć klucz-wartość** | Jetpack DataStore Preferences 1.1.1 |
 | **Zadania w tle i powiadomienia** | WorkManager 2.9.1, AlarmManager, Foreground Service |
 | **Widżety pulpitu** | AndroidX Glance 1.1.0 |

@@ -1,15 +1,15 @@
 package pl.zse.bydgoszcz.elektron.presentation.settings
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -55,7 +56,7 @@ import pl.zse.bydgoszcz.elektron.presentation.common.theme.Accents
 import pl.zse.bydgoszcz.elektron.presentation.common.theme.LocalSwissColors
 
 private val ACCENT_LABELS = mapOf(
-    AccentColor.SWISS to "Swiss (domyślny)",
+    AccentColor.SWISS to "Srebrny (domyślny)",
     AccentColor.BLUE to "Niebieski",
     AccentColor.PURPLE to "Fioletowy",
     AccentColor.PINK to "Różowy",
@@ -68,9 +69,10 @@ private val ACCENT_LABELS = mapOf(
 private val RAINBOW = listOf(0f, 60f, 120f, 180f, 240f, 300f, 360f).map { Color(AccentMath.fromHsl(it, 0.85f, 0.55f)) }
 
 /**
- * Kółka palet akcentu w Ustawieniach -> Wygląd: domyślny Swiss Signal (czarno-biało-koralowy),
+ * Kółka palet akcentu w Ustawieniach -> Wygląd: srebrny akcent domyślny,
  * pięć gotowych palet oraz własny kolor z próbnika HSL.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun AccentPicker(
     current: AccentSetting,
@@ -89,73 +91,50 @@ internal fun AccentPicker(
                 color = swiss.inkSecondary
             )
         }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 12.dp).selectableGroup(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            AccentColor.entries.forEach { accent ->
-                val selected = !wallpaperActive && accent == current.color
-                val isSwiss = accent == AccentColor.SWISS
-                val isCustom = accent == AccentColor.CUSTOM
-                val swatch = Accents.swatch(accent, current.custom)
-                val neutralCustom = isCustom && !selected
-                val label = ACCENT_LABELS[accent].orEmpty()
-                Box(
-                    Modifier.size(36.dp).clip(CircleShape)
-                        .then(
-                            when {
-                                isSwiss -> Modifier.background(Color(0xFF141418))
-                                neutralCustom -> Modifier.background(swiss.bgSurfaceElevated)
-                                else -> Modifier.background(swatch)
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().selectableGroup(),
+                maxItemsInEachRow = if (maxWidth < 48.dp * AccentColor.entries.size) 4 else AccentColor.entries.size,
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                AccentColor.entries.forEach { accent ->
+                    val selected = !wallpaperActive && accent == current.color
+                    val isCustom = accent == AccentColor.CUSTOM
+                    val swatch = Accents.swatch(accent, current.custom)
+                    val neutralCustom = isCustom && !selected
+                    val label = ACCENT_LABELS[accent].orEmpty()
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape)
+                            .selectable(selected = selected, role = Role.RadioButton) {
+                                if (isCustom) editing = true
+                                else onChange(current.copy(color = accent))
                             }
-                        )
-                        .border(
-                            width = if (selected) 2.dp else 1.dp,
-                            color = if (selected) swiss.inkPrimary else swiss.borderActive,
-                            shape = CircleShape
-                        )
-                        .selectable(selected = selected, role = Role.RadioButton) {
-                            if (isCustom) editing = true
-                            else onChange(current.copy(color = accent))
-                        }
-                        .semantics { contentDescription = label },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (isSwiss) {
-                        // Dwukolorowy symbol Swiss Signal: mono + koralowy sygnał
-                        Canvas(Modifier.fillMaxSize()) {
-                            drawArc(
-                                color = Color(0xFFF5F5F7),
-                                startAngle = 135f,
-                                sweepAngle = 180f,
-                                useCenter = true
-                            )
-                            drawArc(
-                                color = Color(0xFFFF4D2E),
-                                startAngle = -45f,
-                                sweepAngle = 180f,
-                                useCenter = true
-                            )
-                        }
-                    }
-                    when {
-                        selected -> Icon(
-                            Icons.Filled.Check,
-                            contentDescription = null,
-                            tint = if (isSwiss) Color.White else Color.White,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .then(
-                                    if (isSwiss) Modifier.background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(2.dp)
-                                    else Modifier
+                            .semantics { contentDescription = label },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            Modifier.size(34.dp).clip(CircleShape)
+                                .background(if (neutralCustom) swiss.bgSurfaceElevated else swatch)
+                                .border(
+                                    width = if (selected) 2.dp else 1.dp,
+                                    color = if (selected) swiss.inkPrimary else swiss.borderActive,
+                                    shape = CircleShape
                                 )
                         )
-                        isCustom -> Icon(
-                            Icons.Filled.Add,
-                            contentDescription = null,
-                            tint = swiss.inkSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        when {
+                            selected -> Icon(
+                                Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = if (swatch.luminance() > 0.179f) Color.Black else Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            isCustom -> Icon(
+                                Icons.Filled.Add,
+                                contentDescription = null,
+                                tint = swiss.inkSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }

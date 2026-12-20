@@ -1,5 +1,8 @@
 package pl.zse.bydgoszcz.elektron.presentation.journal
 
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.glassEdge
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.glassFill
+import pl.zse.bydgoszcz.elektron.presentation.common.theme.slateBackground
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -52,6 +55,15 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import pl.zse.bydgoszcz.elektron.presentation.common.LocalPersonalization
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,7 +84,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.zse.bydgoszcz.elektron.domain.model.ClassificationAverages
 import pl.zse.bydgoszcz.elektron.domain.model.GradeCalculator
-import pl.zse.bydgoszcz.elektron.domain.model.OverallAttendance
 import pl.zse.bydgoszcz.elektron.domain.model.SchoolEvent
 import pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType
 import pl.zse.bydgoszcz.elektron.domain.model.StudentGrade
@@ -103,6 +114,43 @@ enum class JournalTab(val label: String) {
     ATTENDANCE("Frekwencja"),
     EXAMS("Sprawdziany"),
     MESSAGES("Wiadomości")
+}
+
+@Composable
+internal fun JournalTabs(active: JournalTab, onSelect: (JournalTab) -> Unit) {
+    val colors = LocalSwissColors.current
+    val style = MaterialTheme.typography.labelLarge
+    val measurer = rememberTextMeasurer()
+    val tabs = JournalTab.entries
+    val longest = tabs.maxOf { measurer.measure(it.label, style, softWrap = false).size.width }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        // Uwzględnij faktyczną szerokość liter, skalę tekstu i odstępy między przyciskami.
+        val density = LocalDensity.current
+        val singleRowWidth = with(density) {
+            val cell = maxOf(112.dp.roundToPx(), longest + 16.dp.roundToPx())
+            tabs.size * cell + (tabs.size - 1) * 4.dp.roundToPx()
+        }
+        val columns = if (constraints.maxWidth >= singleRowWidth) tabs.size else 2
+        Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            tabs.chunked(columns).forEach { group ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    group.forEach { tab ->
+                        val selected = active == tab
+                        Box(
+                            Modifier.weight(1f).clip(MaterialTheme.shapes.small)
+                                .background(if (selected) colors.accentTint else Color.Transparent)
+                                .selectable(selected, role = Role.Tab) { onSelect(tab) }
+                                .heightIn(min = 48.dp).padding(8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(tab.label, style = style, textAlign = TextAlign.Center,
+                                color = if (selected) colors.accent else colors.inkSecondary)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 private enum class GradesViewMode(val label: String) {
@@ -156,28 +204,28 @@ fun JournalScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(swiss.bgBase)
+            .slateBackground()
             .statusBarsPadding()
     ) {
         // Editorial header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "DZIENNIK · EDUVULCAN",
-                    style = SwissType.kicker,
-                    color = swiss.inkMuted
+                    text = "Dziennik",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = swiss.inkPrimary
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = vulcanAccount?.pupilName?.takeIf { it.isNotBlank() } ?: "Tryb lokalny",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = swiss.inkPrimary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = swiss.inkSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -246,40 +294,7 @@ fun JournalScreen(
             )
         }
 
-        // 4-segment Swiss control
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(swiss.bgSurface)
-                .border(1.dp, swiss.borderSubtle, RoundedCornerShape(14.dp))
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            JournalTab.entries.forEach { tab ->
-                val selected = tab == activeTab
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) swiss.heroBg else Color.Transparent)
-                        .clickable { activeTab = tab }
-                        .padding(vertical = 9.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = tab.label,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                        ),
-                        color = if (selected) swiss.inkOnLight else swiss.inkSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
+        JournalTabs(activeTab) { activeTab = it }
 
         Spacer(Modifier.height(12.dp))
 
@@ -327,7 +342,7 @@ private fun GradesTabContent(
     val classificationAverages by viewModel.classificationAverages.collectAsStateWithLifecycle()
 
     var viewMode by rememberSaveable { mutableStateOf(GradesViewMode.PARTIAL) }
-    var expandedSubject by remember { mutableStateOf<String?>(null) }
+    var expandedSubject by rememberSaveable { mutableStateOf<String?>(null) }
     var addDialogMode by remember { mutableStateOf<AddGradeMode?>(null) }
     var prefillSubject by remember { mutableStateOf("") }
 
@@ -352,7 +367,7 @@ private fun GradesTabContent(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
@@ -379,7 +394,7 @@ private fun GradesTabContent(
                         Text(
                             text = mode.label,
                             style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                             ),
                             color = if (selected) swiss.inkPrimary else swiss.inkSecondary,
                             maxLines = 1,
@@ -415,8 +430,8 @@ private fun GradesTabContent(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
-                color = swiss.bgSurface,
-                border = BorderStroke(1.dp, swiss.borderSubtle)
+                border = swiss.glassEdge,
+                color = swiss.glassFill
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
@@ -425,7 +440,7 @@ private fun GradesTabContent(
                         verticalAlignment = Alignment.Top
                     ) {
                         Column {
-                            Text("ŚREDNIA WAŻONA", style = SwissType.kicker, color = swiss.inkMuted)
+                            Text("Średnia ważona", style = MaterialTheme.typography.titleSmall, color = swiss.inkSecondary)
                             Spacer(Modifier.height(4.dp))
                             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(
@@ -436,7 +451,7 @@ private fun GradesTabContent(
                                 if (overallSimAvg != null) {
                                     Text(
                                         text = "→ ${NumberFormatting.format("%.2f", overallSimAvg)}",
-                                        style = SwissType.monoNumber.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                                        style = SwissType.monoNumber.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
                                         color = swiss.safe,
                                         modifier = Modifier.padding(bottom = 3.dp)
                                     )
@@ -525,7 +540,7 @@ private fun GradesTabContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -588,8 +603,8 @@ private fun SwissClassificationHeroCard(averages: ClassificationAverages) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        color = swiss.bgSurface,
-        border = BorderStroke(1.dp, swiss.borderSubtle)
+        border = swiss.glassEdge,
+        color = swiss.glassFill
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
@@ -598,7 +613,7 @@ private fun SwissClassificationHeroCard(averages: ClassificationAverages) {
                 verticalAlignment = Alignment.Top
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("ŚREDNIA ROCZNA", style = SwissType.kicker, color = swiss.inkMuted)
+                    Text("Średnia roczna", style = MaterialTheme.typography.titleSmall, color = swiss.inkSecondary)
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = averages.annualFinalAverage?.let { NumberFormatting.format("%.2f", it) } ?: "—",
@@ -614,11 +629,11 @@ private fun SwissClassificationHeroCard(averages: ClassificationAverages) {
                 }
 
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("PROPONOWANA ROCZNA", style = SwissType.kicker, color = swiss.inkMuted)
+                    Text("Proponowana roczna", style = MaterialTheme.typography.titleSmall, color = swiss.inkSecondary)
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = averages.annualProposedAverage?.let { NumberFormatting.format("%.2f", it) } ?: "—",
-                        style = SwissType.monoNumber.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),
+                        style = SwissType.monoNumber.copy(fontSize = 22.sp, fontWeight = FontWeight.SemiBold),
                         color = swiss.inkPrimary
                     )
                     if (averages.annualProposedCount > 0) {
@@ -634,7 +649,7 @@ private fun SwissClassificationHeroCard(averages: ClassificationAverages) {
             if (averages.periodAverages.isNotEmpty()) {
                 HorizontalDivider(color = swiss.borderSubtle)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("ŚREDNIE SEMESTRALNE", style = SwissType.kicker, color = swiss.inkMuted)
+                    Text("Średnie semestralne", style = MaterialTheme.typography.titleSmall, color = swiss.inkSecondary)
                     averages.periodAverages.forEach { pAvg ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -654,7 +669,7 @@ private fun SwissClassificationHeroCard(averages: ClassificationAverages) {
                                 )
                                 Text(
                                     text = "Sem: ${pAvg.finalAverage?.let { NumberFormatting.format("%.2f", it) } ?: "—"}",
-                                    style = SwissType.monoBadge.copy(fontWeight = FontWeight.Bold),
+                                    style = SwissType.monoBadge.copy(fontWeight = FontWeight.SemiBold),
                                     color = swiss.inkPrimary
                                 )
                             }
@@ -673,8 +688,8 @@ private fun SwissClassificationSubjectCard(summary: SubjectClassificationSummary
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        color = swiss.bgSurface,
-        border = BorderStroke(1.dp, swiss.borderSubtle)
+        border = swiss.glassEdge,
+        color = swiss.glassFill
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
@@ -683,7 +698,7 @@ private fun SwissClassificationSubjectCard(summary: SubjectClassificationSummary
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = summary.subject,
+                    text = LocalPersonalization.current.journalSubjectName(summary.subject),
                     style = MaterialTheme.typography.titleMedium,
                     color = swiss.inkPrimary,
                     modifier = Modifier.weight(1f),
@@ -783,7 +798,7 @@ private fun ClassificationGradePill(
             Text(
                 text = clean ?: "—",
                 style = SwissType.monoBadge.copy(
-                    fontWeight = if (emphasized || clean != null) FontWeight.Bold else FontWeight.Normal
+                    fontWeight = if (emphasized || clean != null) FontWeight.SemiBold else FontWeight.Normal
                 ),
                 color = textColor
             )
@@ -806,15 +821,15 @@ private fun SwissSubjectGradesCard(
     val swiss = LocalSwissColors.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = swiss.bgSurface,
-        border = BorderStroke(1.dp, if (expanded) swiss.borderActive else swiss.borderSubtle)
+        shape = MaterialTheme.shapes.medium,
+        border = if (expanded) swiss.glassEdge else null,
+        color = if (expanded) swiss.glassFill else Color.Transparent
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onToggleExpand)
-                .padding(14.dp)
+                .padding(horizontal = if (expanded) 14.dp else 2.dp, vertical = 12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -823,7 +838,7 @@ private fun SwissSubjectGradesCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = summary.subject,
+                        text = LocalPersonalization.current.journalSubjectName(summary.subject),
                         style = MaterialTheme.typography.titleMedium,
                         color = swiss.inkPrimary,
                         maxLines = 1,
@@ -848,7 +863,7 @@ private fun SwissSubjectGradesCard(
                         val displayAvg = simulatedAvg ?: summary.average
                         Text(
                             text = displayAvg?.let { NumberFormatting.format("%.2f", it) } ?: "—",
-                            style = SwissType.monoNumber.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                            style = SwissType.monoNumber.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
                             color = if (simulatedAvg != null) swiss.safe else swiss.inkPrimary
                         )
                         if (simulatedAvg != null && summary.average != null) {
@@ -891,7 +906,7 @@ private fun SwissSubjectGradesCard(
                             ) {
                                 Text(
                                     text = v.value,
-                                    style = SwissType.monoNumber.copy(fontWeight = FontWeight.Bold),
+                                    style = SwissType.monoNumber.copy(fontWeight = FontWeight.SemiBold),
                                     color = swiss.signal
                                 )
                                 Icon(
@@ -935,7 +950,7 @@ private fun SwissSubjectGradesCard(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = g.value,
-                                    style = SwissType.monoNumber.copy(fontWeight = FontWeight.Bold),
+                                    style = SwissType.monoNumber.copy(fontWeight = FontWeight.SemiBold),
                                     color = swiss.inkPrimary
                                 )
                                 if (g.id.startsWith("manual_")) {
@@ -983,11 +998,6 @@ private fun SwissGradeChip(grade: StudentGrade) {
         isHigh -> swiss.safe.copy(alpha = 0.14f)
         else -> swiss.bgSurfaceElevated
     }
-    val border = when {
-        isFailing -> swiss.signalBorder
-        isHigh -> swiss.safe.copy(alpha = 0.40f)
-        else -> swiss.borderSubtle
-    }
     val fg = when {
         isFailing -> swiss.signal
         isHigh -> swiss.safe
@@ -1004,8 +1014,7 @@ private fun SwissGradeChip(grade: StudentGrade) {
 
     Surface(
         shape = RoundedCornerShape(8.dp),
-        color = bg,
-        border = BorderStroke(1.dp, border)
+        color = bg
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
@@ -1014,13 +1023,13 @@ private fun SwissGradeChip(grade: StudentGrade) {
         ) {
             Text(
                 text = trimmed.ifBlank { "?" },
-                style = SwissType.monoNumber.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
+                style = SwissType.monoNumber.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
                 color = fg
             )
             Text(
                 text = weightLabel,
-                style = SwissType.monoBadge.copy(fontSize = 9.sp, fontWeight = FontWeight.Medium),
-                color = fg.copy(alpha = 0.65f),
+                style = SwissType.monoBadge.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                color = swiss.inkSecondary,
                 modifier = Modifier.padding(bottom = 1.dp)
             )
         }
@@ -1039,7 +1048,7 @@ private fun AttendanceTabContent(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         if (overall == null || overall?.totalHours == 0) {
@@ -1062,8 +1071,8 @@ private fun AttendanceTabContent(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(22.dp),
-                    color = swiss.bgSurface,
-                    border = BorderStroke(1.dp, swiss.borderSubtle)
+                    border = swiss.glassEdge,
+                    color = swiss.glassFill
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(
@@ -1072,7 +1081,7 @@ private fun AttendanceTabContent(
                             verticalAlignment = Alignment.Top
                         ) {
                             Column {
-                                Text("FREKWENCJA OGÓLNA", style = SwissType.kicker, color = swiss.inkMuted)
+                                Text("Frekwencja ogólna", style = MaterialTheme.typography.titleSmall, color = swiss.inkSecondary)
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     text = "${NumberFormatting.format("%.1f", simPct)}%",
@@ -1107,9 +1116,9 @@ private fun AttendanceTabContent(
                             ) {
                                 Text(
                                     text = when {
-                                        balance.maxMissableToTarget > 0 -> "+${balance.maxMissableToTarget}H ZAPASU"
-                                        atTarget -> "NA PROGU"
-                                        else -> "-${balance.recoveryNeededToTarget}H DO PROGU"
+                                        balance.maxMissableToTarget > 0 -> "+${balance.maxMissableToTarget} godz. zapasu"
+                                        atTarget -> "Na progu"
+                                        else -> "${balance.recoveryNeededToTarget} godz. do progu"
                                     },
                                     style = SwissType.monoBadge,
                                     color = when {
@@ -1129,7 +1138,7 @@ private fun AttendanceTabContent(
                                 .fillMaxWidth()
                                 .height(4.dp)
                                 .clip(RoundedCornerShape(999.dp)),
-                            color = if (simPct < 50f) swiss.signal else swiss.safe,
+                            color = swiss.accent,
                             trackColor = swiss.bgSurfaceElevated
                         )
 
@@ -1145,7 +1154,7 @@ private fun AttendanceTabContent(
                         }
 
                         Spacer(Modifier.height(14.dp))
-                        Text("PRÓG DOCELOWY", style = SwissType.kicker, color = swiss.inkMuted)
+                        Text("Próg docelowy", style = MaterialTheme.typography.titleSmall, color = swiss.inkSecondary)
                         Spacer(Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf(50, 65, 75, 85).forEach { pct ->
@@ -1225,7 +1234,7 @@ private fun SwissAttendanceStatPill(
     ) {
         Text(
             text = value,
-            style = SwissType.monoNumber.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+            style = SwissType.monoNumber.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
             color = valueColor,
             maxLines = 1
         )
@@ -1254,9 +1263,8 @@ private fun SwissSubjectAttendanceRow(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = swiss.bgSurface,
-        border = BorderStroke(1.dp, if (subj.isCritical) swiss.signalBorder else swiss.borderSubtle)
+        shape = MaterialTheme.shapes.medium,
+        color = if (subj.isCritical) swiss.signalTint else Color.Transparent
     ) {
         Row(
             modifier = Modifier
@@ -1267,7 +1275,7 @@ private fun SwissSubjectAttendanceRow(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = subj.subject,
+                    text = LocalPersonalization.current.journalSubjectName(subj.subject),
                     style = MaterialTheme.typography.titleMedium,
                     color = swiss.inkPrimary,
                     maxLines = 1,
@@ -1286,7 +1294,7 @@ private fun SwissSubjectAttendanceRow(
             }
             Text(
                 text = "${NumberFormatting.format("%.0f", subj.percentage)}%",
-                style = SwissType.monoNumber.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                style = SwissType.monoNumber.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
                 color = accent
             )
         }
@@ -1324,7 +1332,7 @@ private fun ExamsTabContent(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         if (events.isEmpty()) {
@@ -1341,21 +1349,20 @@ private fun ExamsTabContent(
         } else {
             items(events, key = { it.id }) { event ->
                 val isExam = event.type == SchoolEventType.EXAM
-                val isQuiz = event.type == SchoolEventType.QUIZ
 
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { selectedEvent = event },
                     shape = RoundedCornerShape(18.dp),
-                    color = if (isExam) swiss.signalTint else swiss.bgSurface,
-                    border = BorderStroke(1.dp, if (isExam) swiss.signalBorder else swiss.borderSubtle)
+                    border = swiss.glassEdge,
+                    color = swiss.glassFill
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(
@@ -1364,19 +1371,21 @@ private fun ExamsTabContent(
                         ) {
                             Text(
                                 text = event.date.format(dateFormatter),
-                                style = SwissType.monoNumber.copy(fontWeight = FontWeight.Bold, fontSize = 15.sp),
+                                style = SwissType.monoNumber.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
                                 color = if (isExam) swiss.signal else swiss.inkPrimary
                             )
                             Text(
-                                text = event.date.format(dayFormatter).uppercase(Locale("pl", "PL")),
+                                text = event.date.format(dayFormatter),
                                 style = SwissType.kicker,
                                 color = swiss.inkMuted
                             )
                         }
 
                         Column(modifier = Modifier.weight(1f)) {
+                            Text(event.badgeLabel(), style = MaterialTheme.typography.labelMedium,
+                                color = if (isExam) swiss.signal else swiss.accent)
                             Text(
-                                text = event.subject?.takeIf { it.isNotBlank() } ?: event.title,
+                                text = event.subject?.takeIf { it.isNotBlank() }?.let { LocalPersonalization.current.journalSubjectName(it) } ?: event.title,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = swiss.inkPrimary,
                                 maxLines = 1,
@@ -1391,30 +1400,6 @@ private fun ExamsTabContent(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = when {
-                                isExam -> swiss.signal
-                                isQuiz -> swiss.bgSurfaceElevated
-                                else -> swiss.bgSurfaceElevated
-                            },
-                            border = BorderStroke(
-                                1.dp,
-                                when {
-                                    isExam -> swiss.signal
-                                    isQuiz -> swiss.borderActive
-                                    else -> swiss.borderSubtle
-                                }
-                            )
-                        ) {
-                            Text(
-                                text = event.badgeLabel().uppercase(Locale("pl", "PL")),
-                                style = SwissType.monoBadge,
-                                color = if (isExam) swiss.inkOnLight else swiss.inkPrimary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
                         }
                     }
                 }
@@ -1483,19 +1468,19 @@ private fun ExamDetailsSheet(
                     border = BorderStroke(1.dp, if (isExam) swiss.signal else swiss.borderActive)
                 ) {
                     Text(
-                        event.badgeLabel().uppercase(Locale("pl", "PL")),
+                        event.badgeLabel(),
                         style = SwissType.monoBadge,
                         color = if (isExam) swiss.inkOnLight else swiss.inkPrimary,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
                 countdown?.let {
-                    Text(it.uppercase(Locale("pl", "PL")), style = SwissType.kicker, color = swiss.inkMuted)
+                    Text(it, style = SwissType.kicker, color = swiss.inkMuted)
                 }
             }
 
             Text(
-                event.subject?.takeIf { it.isNotBlank() } ?: event.title,
+                event.subject?.takeIf { it.isNotBlank() }?.let { LocalPersonalization.current.journalSubjectName(it) } ?: event.title,
                 style = MaterialTheme.typography.headlineSmall,
                 color = swiss.inkPrimary
             )
@@ -1503,7 +1488,7 @@ private fun ExamDetailsSheet(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 details.forEach { (label, value) ->
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(label.uppercase(Locale("pl", "PL")), style = SwissType.kicker, color = swiss.inkMuted)
+                        Text(label, style = SwissType.kicker, color = swiss.inkMuted)
                         Text(value, style = MaterialTheme.typography.bodyLarge, color = swiss.inkPrimary)
                     }
                 }
@@ -1536,15 +1521,15 @@ private fun MessagesTabContent(
     val swiss = LocalSwissColors.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
-                color = swiss.bgSurface,
-                border = BorderStroke(1.dp, swiss.borderSubtle)
+                border = swiss.glassEdge,
+                color = swiss.glassFill
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     if (!needsReauth) Row(
@@ -1558,7 +1543,7 @@ private fun MessagesTabContent(
                                 .background(if (vulcanAccount != null) swiss.safe else swiss.signal)
                         )
                         Text(
-                            text = if (vulcanAccount != null) "KONTO EDUVULCAN AKTYWNE" else "BRAK POŁĄCZENIA Z EDUVULCAN",
+                            text = if (vulcanAccount != null) "Konto eduVULCAN jest aktywne" else "Brak połączenia z eduVULCAN",
                             style = SwissType.kicker,
                             color = swiss.inkMuted
                         )
@@ -1571,7 +1556,7 @@ private fun MessagesTabContent(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Synchronizacja prywatnych wiadomości z dziennika eduVULCAN nie jest jeszcze obsługiwana w tej wersji aplikacji. Bieżące komunikaty szkoły znajdziesz w Ogłoszeniach ZSE.",
+                        text = "Aplikacja nie pobiera prywatnych wiadomości z eduVULCAN. Komunikaty szkoły znajdziesz w ogłoszeniach ZSE.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = swiss.inkSecondary
                     )
@@ -1616,8 +1601,8 @@ private fun SwissEmptyJournalState(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = swiss.bgSurface,
-        border = BorderStroke(1.dp, swiss.borderSubtle)
+        border = swiss.glassEdge,
+        color = swiss.glassFill
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
             Text(text = title, style = MaterialTheme.typography.titleMedium, color = swiss.inkPrimary)
