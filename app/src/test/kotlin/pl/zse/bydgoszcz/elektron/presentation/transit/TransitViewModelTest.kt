@@ -283,7 +283,9 @@ class TransitViewModelTest {
     }
 
     @Test fun oneRideServerPagesFillThreeInitiallyAndThreeMorePerClick() = runTest(timeout = 60.seconds) {
-        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        // Wyniki kolejnych stron i dojścia trafiają w aplikacji na ten sam wątek UI.
+        // Unconfined pozwalał dwóm wątkom IO nadpisywać sobie listę kursów.
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val app = ApplicationProvider.getApplicationContext<Context>()
         val directory = File(app.cacheDir, "transit-batches-${System.nanoTime()}").apply { mkdirs() }
         val context = object : ContextWrapper(app) { override fun getCacheDir() = directory }
@@ -315,10 +317,12 @@ class TransitViewModelTest {
             okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK").body(json.toResponseBody()).build()
         }.build()
         val catalog = TransitStopCatalog(context, client)
+        // Test zaczyna się z zapisanym celem, jak przy przejściu ze Startu do Odjazdów.
+        prefs.select(goal)
+        prefs.setEnabled(true)
         val vm = TransitViewModel(prefs, catalog, TransitJourneyRepository(client, catalog))
         val owner = ViewModelStore().apply { put("transit", vm) }
         try {
-            prefs.select(goal); prefs.setEnabled(true)
             vm.settings.first { it.ready && it.preferences.visible && it.preferences.destination?.key == goal.key }
             // The home card can begin a one-ride request immediately before the full tab
             // asks for three; the same active batch must expand instead of ignoring it.
