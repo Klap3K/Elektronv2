@@ -45,7 +45,7 @@ import androidx.compose.ui.window.DialogProperties
 fun CrashReportDialog(report: String, onDismiss: () -> Unit) {
     ReportDialog(
         title = "Aplikacja nieoczekiwanie się zamknęła",
-        intro = "Wyślij raport - pomoże naprawić ten błąd. Napisz w wiadomości, co robiłeś/aś tuż przed awarią.",
+        intro = "Zgłoś błąd - pomoże to go naprawić. Napisz, co robiłeś/aś tuż przed awarią.",
         report = report,
         issueUrl = CrashReport.issueUrl(report),
         onDismiss = onDismiss
@@ -53,7 +53,7 @@ fun CrashReportDialog(report: String, onDismiss: () -> Unit) {
 }
 
 /**
- * Raport z surowymi logami do skopiowania, wysłania e-mailem na adres dewelopera albo
+ * Raport z surowymi logami do skopiowania albo
  * zgłoszenia na GitHubie. Wspólny dla awarii i "Zgłoś problem" w Ustawieniach.
  */
 @Composable
@@ -105,25 +105,20 @@ fun ReportDialog(
                 Text(
                     info ?: "Raport zawiera wersję aplikacji, model telefonu, opis błędu i ostatnie logi " +
                         "aplikacji - bez danych osobowych. Nic nie zostanie wysłane bez Twojej zgody. " +
-                        "Przy zgłoszeniu e-mailem raport kopiuje się do schowka - wklej go w treści " +
-                        "wiadomości. Zgłoszenie na GitHubie jest publiczne.",
+                        "Zgłoszenie na GitHubie jest publiczne. Pełny raport trafia do schowka - " +
+                        "jeśli chcesz, wklej go w treści zgłoszenia.",
                     style = MaterialTheme.typography.bodySmall,
                     color = if (info != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(16.dp))
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    // Raport do schowka, a w wiadomości prośba o wklejenie - pełne logi w treści
-                    // e-maila (mailto / EXTRA_TEXT) programy pocztowe ucinały.
+                    // Adres zgłoszenia mieści tylko skrócony raport - pełny czeka w schowku.
                     Button(
                         onClick = {
                             copy()
-                            if (openEmail(context, CrashReport.emailSubject(report))) onDismiss()
-                            else info = "Brak aplikacji pocztowej - raport skopiowano. Wyślij go na ${CrashReport.CONTACT_EMAIL}."
+                            if (openUrl(context, issueUrl)) onDismiss()
+                            else info = "Nie udało się otworzyć przeglądarki. Raport jest w schowku."
                         },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Zgłoś przez e-mail") }
-                    OutlinedButton(
-                        onClick = { if (openUrl(context, issueUrl)) onDismiss() else info = "Nie udało się otworzyć przeglądarki." },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Zgłoś na GitHubie") }
                     OutlinedButton(onClick = copy, modifier = Modifier.fillMaxWidth()) { Text("Kopiuj logi") }
@@ -131,40 +126,6 @@ fun ReportDialog(
                 }
             }
         }
-    }
-}
-
-/** Treść e-maila ze zgłoszeniem - raport jest w schowku (skopiowany przed otwarciem poczty). */
-internal const val EMAIL_BODY =
-    "Opisz, co się stało i co robiłeś/aś tuż przed tym:\n\n\n\n" +
-        "--- Raport techniczny ---\n" +
-        "Logi aplikacji zostały automatycznie skopiowane do schowka - wklej je tutaj (przytrzymaj palec i wybierz Wklej).\n"
-
-/** Nowa wiadomość do dewelopera: adres, temat i prośba o wklejenie raportu ze schowka. */
-fun openEmail(context: Context, subject: String): Boolean {
-    val body = EMAIL_BODY
-    val intent = Intent(Intent.ACTION_SENDTO, Uri.parse(CrashReport.mailtoUri(subject, body)))
-        .putExtra(Intent.EXTRA_EMAIL, arrayOf(CrashReport.CONTACT_EMAIL))
-        .putExtra(Intent.EXTRA_SUBJECT, subject)
-        .putExtra(Intent.EXTRA_TEXT, body)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    return try {
-        context.startActivity(intent); true
-    } catch (_: ActivityNotFoundException) {
-        false
-    }
-}
-
-/** Pusta wiadomość do dewelopera (adres kontaktowy w "O aplikacji"). */
-fun openContactEmail(context: Context): Boolean {
-    val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${CrashReport.CONTACT_EMAIL}?subject=${Uri.encode("Elektron-Vulcan")}"))
-        .putExtra(Intent.EXTRA_EMAIL, arrayOf(CrashReport.CONTACT_EMAIL))
-        .putExtra(Intent.EXTRA_SUBJECT, "Elektron-Vulcan")
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    return try {
-        context.startActivity(intent); true
-    } catch (_: ActivityNotFoundException) {
-        false
     }
 }
 

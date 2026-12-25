@@ -22,7 +22,7 @@ Zespołu Szkół Elektronicznych w Bydgoszczy. Poniżej opisujemy, jakie dane pr
   aplikacji, model telefonu, wersja Androida, techniczny opis błędu, stan ustawień ważnych dla
   działania aplikacji (czy powiadomienia są włączone, oszczędzanie baterii, dokładne alarmy,
   rodzaj połączenia z internetem) i ostatnie logi samej aplikacji (komunikaty techniczne, np.
-  o błędach połączenia ze stroną szkoły - bez danych osobowych). Przy następnym uruchomieniu możesz go skopiować, wysłać e-mailem do dewelopera,
+  o błędach połączenia ze stroną szkoły - bez danych osobowych). Przy następnym uruchomieniu możesz go skopiować,
   zgłosić na GitHubie albo pominąć - w każdym przypadku raport jest potem usuwany.
   Aplikacja nigdy nie wysyła go sama. Taki sam raport (bez awarii) tworzy przycisk
   **Zgłoś problem** w Ustawieniach.

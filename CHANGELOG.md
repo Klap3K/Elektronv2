@@ -13,6 +13,7 @@ Wszystkie istotne zmiany w Elektron-Vulcan. Format oparty na
 - Kalendarz iCal: przypomnienia, odwołane wydarzenia i zmienione terminy z serii są odczytywane poprawnie.
 - Dyżury w weekend, godziny własnych aktywności i pierwsze powiadomienia o ogłoszeniach.
 - Odłączenie konta eduVULCAN wymaga potwierdzenia.
+- Zgłaszanie błędów przez GitHuba zamiast niedziałającego adresu e-mail.
 
 Szczegóły w [opisie wydania](release-notes/2.4.1.md).
 

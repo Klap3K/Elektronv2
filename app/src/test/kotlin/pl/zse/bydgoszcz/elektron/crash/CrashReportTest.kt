@@ -48,17 +48,6 @@ class CrashReportTest {
         assertTrue(CrashReport.title(r).startsWith("Awaria: IllegalStateException"))
     }
 
-    @Test fun mailtoGoesToContactAddressAndIsBounded() {
-        val uri = CrashReport.mailtoUri("eLektron: test", "x".repeat(20_000))
-        assertTrue(uri.startsWith("mailto:klap3k@users.noreply.github.com?subject=eLektron%3A%20test&body="))
-        assertTrue(uri.length < 20_000)
-    }
-
-    @Test fun feedbackWithoutCrashHasPlainSubject() {
-        val r = CrashReport.format("1.0.0-rc1", 20, "foss", "14", 34, "X", "t", "", logs = "linia")
-        assertEquals("Elektron-Vulcan: zgłoszenie problemu", CrashReport.emailSubject(r))
-    }
-
     @Test fun logsWithoutSystemNoise() {
         // Linie z prawdziwego raportu 1.0.0-rc1 (Pixel 9a, Android 17).
         val raw = """

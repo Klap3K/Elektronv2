@@ -11,14 +11,8 @@ object CrashReport {
 
     const val ISSUES_URL = "https://github.com/Klap3K/Elektronv2/issues/new"
 
-    /** Oficjalny adres kontaktowy dewelopera (raporty błędów, pytania). */
-    const val CONTACT_EMAIL = "klap3k@users.noreply.github.com"
-
-    /** Dłuższe ślady stosu są przycinane (w e-mailu jest pełny raport z logami). */
+    /** Dłuższe ślady stosu są przycinane (pełny raport zostaje w schowku). */
     private const val MAX_STACK_CHARS = 8_000
-
-    /** Ile znaków treści trafia do adresu mailto: (część programów pocztowych czyta tylko adres). */
-    private const val MAX_MAILTO_BODY = 6_000
 
     fun format(
         versionName: String,
@@ -85,21 +79,6 @@ object CrashReport {
             .toList()
             .takeLast(maxLines)
             .joinToString("\n")
-
-    /** Temat e-maila z raportem. */
-    fun emailSubject(report: String): String =
-        if (report.lineSequence().any { it.startsWith("--- ") } && title(report) == "Awaria aplikacji") "Elektron-Vulcan: zgłoszenie problemu"
-        else "Elektron-Vulcan: " + title(report)
-
-    /**
-     * Adres mailto: z tematem i treścią (przyciętą - pełna treść idzie też jako EXTRA_TEXT,
-     * którą czyta większość programów pocztowych, np. Gmail).
-     */
-    fun mailtoUri(subject: String, body: String): String {
-        val shortBody = if (body.length <= MAX_MAILTO_BODY) body
-            else body.take(MAX_MAILTO_BODY).trimEnd() + "\n… (przycięto - pełny raport skopiuj przyciskiem Kopiuj logi)"
-        return "mailto:$CONTACT_EMAIL?subject=${enc(subject)}&body=${enc(shortBody)}"
-    }
 
     fun trimStack(stack: String): String =
         if (stack.length <= MAX_STACK_CHARS) stack.trimEnd()

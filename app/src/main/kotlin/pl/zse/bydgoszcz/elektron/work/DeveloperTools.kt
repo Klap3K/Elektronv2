@@ -140,7 +140,7 @@ class DeveloperTools @Inject constructor(
 
     /**
      * Awaria aplikacji: wyjątek na wątku głównym - zadziała zwykła obsługa awarii, a po ponownym
-     * uruchomieniu pojawi się okno raportu (kopiowanie, e-mail, GitHub).
+     * uruchomieniu pojawi się okno raportu (kopiowanie, GitHub).
      */
     fun crash() {
         Handler(Looper.getMainLooper()).postDelayed({

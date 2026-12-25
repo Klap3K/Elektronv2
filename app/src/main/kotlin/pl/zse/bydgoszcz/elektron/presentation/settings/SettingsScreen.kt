@@ -15,7 +15,6 @@ import androidx.compose.foundation.clickable
 import android.os.SystemClock
 import android.widget.Toast
 import androidx.compose.foundation.layout.width
-import pl.zse.bydgoszcz.elektron.crash.openContactEmail
 import pl.zse.bydgoszcz.elektron.crash.ReportDialog
 import pl.zse.bydgoszcz.elektron.presentation.common.revealWhen
 import pl.zse.bydgoszcz.elektron.presentation.common.theme.LocalSwissColors
@@ -177,7 +176,7 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { confirmCrash = false },
             title = { Text("Symulować awarię?") },
-            text = { Text("Aplikacja zamknie się z błędem. Po ponownym uruchomieniu pojawi się okno raportu (kopiowanie logów, e-mail, GitHub).") },
+            text = { Text("Aplikacja zamknie się z błędem. Po ponownym uruchomieniu pojawi się okno raportu (kopiowanie logów, GitHub).") },
             confirmButton = { TextButton(onClick = { confirmCrash = false; viewModel.devCrash() }) { Text("Zamknij z błędem") } },
             dismissButton = { TextButton(onClick = { confirmCrash = false }) { Text("Anuluj") } }
         )
@@ -225,7 +224,7 @@ fun SettingsScreen(
     feedbackReport?.let { report ->
         ReportDialog(
             title = "Zgłoś problem",
-            intro = "Opisz w wiadomości, co nie działa. Raport techniczny poniżej zostanie dołączony.",
+            intro = "Opisz w zgłoszeniu, co nie działa. Raport techniczny poniżej możesz wkleić ze schowka.",
             report = report,
             issueUrl = CrashReport.feedbackUrl(
                 BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, BuildConfig.FLAVOR,
@@ -562,12 +561,8 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center)
                             RowDivider()
-                            // Raport z logami: kopiowanie, e-mail do dewelopera albo zgłoszenie na GitHubie.
+                            // Raport z logami: kopiowanie albo zgłoszenie na GitHubie.
                             ActionRow("Zgłoś problem", trailingChevron = true) { viewModel.openFeedback() }
-                            RowDivider()
-                            ActionRow("Napisz do autora", supporting = CrashReport.CONTACT_EMAIL, trailingIcon = true) {
-                                if (!openContactEmail(ctx)) SafeUrls.open(ctx, REPO_URL)
-                            }
                             RowDivider()
                             ActionRow("Kod źródłowy na GitHubie", trailingIcon = true) {
                                 SafeUrls.open(ctx, REPO_URL)
