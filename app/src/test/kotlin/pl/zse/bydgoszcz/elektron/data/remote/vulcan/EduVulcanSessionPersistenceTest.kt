@@ -609,4 +609,50 @@ class EduVulcanSessionPersistenceTest {
         assertTrue(res.isFailure)
         assertTrue(res.exceptionOrNull()?.message?.contains("429") == true)
     }
+
+    /** Klient z trzema przedmiotami; [statistics] zwraca kod i treść odpowiedzi dla danego przedmiotu. */
+    private fun attendanceClient(requested: MutableList<String>, statistics: (String) -> Pair<Int, String>) =
+        OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
+            val req = chain.request()
+            val path = req.url.encodedPath
+            val (code, body) = when {
+                path.endsWith("/api/Context") -> 200 to """{"uczniowie":[{"key":"student-key-1","idDziennik":42}]}"""
+                path.endsWith("/api/Przedmioty") ->
+                    200 to """[{"id":10,"nazwa":"Matematyka"},{"id":11,"nazwa":"Fizyka"},{"id":12,"nazwa":"Chemia"}]"""
+                path.endsWith("/api/FrekwencjaStatystyki") -> {
+                    val id = listOf("10", "11", "12").first { id -> req.url.queryParameterNames.any { req.url.queryParameter(it) == id } }
+                    requested += id
+                    statistics(id)
+                }
+                else -> 404 to ""
+            }
+            Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(code).message("x")
+                .body(body.toResponseBody("application/json; charset=utf-8".toMediaType())).build()
+        }).build()
+
+    @Test
+    fun `rate limit stops asking about the remaining subjects and keeps the fetched ones`() {
+        val requested = mutableListOf<String>()
+        val client = attendanceClient(requested) { id ->
+            if (id == "10") 200 to """{"statystyki":[{"kategoriaFrekwencji":1,"razem":20}]}""" else 429 to ""
+        }
+
+        val error = VulcanApiClient(client).fetchEduVulcanAttendance(testAccount()).exceptionOrNull()
+
+        assertTrue(error is PartialAttendanceException)
+        assertEquals(listOf("Matematyka"), (error as PartialAttendanceException).partial.map { it.subject })
+        assertEquals(listOf("10", "11"), requested.distinct())
+    }
+
+    @Test
+    fun `single failed subject does not hide the others`() {
+        val requested = mutableListOf<String>()
+        val client = attendanceClient(requested) { id ->
+            if (id == "11") 500 to "" else 200 to """{"statystyki":[{"kategoriaFrekwencji":1,"razem":20}]}"""
+        }
+
+        val error = VulcanApiClient(client).fetchEduVulcanAttendance(testAccount()).exceptionOrNull()
+
+        assertEquals(listOf("Matematyka", "Chemia"), (error as PartialAttendanceException).partial.map { it.subject })
+    }
 }

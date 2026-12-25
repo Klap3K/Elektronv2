@@ -347,6 +347,7 @@ class SettingsViewModel @Inject constructor(
     }
     fun setDutyClassSize(size: Int) = writeSetting {
         dutyRepo.setClassSize(size)
+        liveBellScheduler.requestReschedule()   // liczebność klasy zmienia tydzień dyżuru
     }
     fun saveDashboardLayout(order: List<DashboardCardItem>) = writeSetting {
         settings.setDashboardCardsOrder(DashboardLayoutUtils.encode(order))

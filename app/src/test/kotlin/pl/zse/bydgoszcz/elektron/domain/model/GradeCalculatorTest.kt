@@ -193,4 +193,16 @@ class GradeCalculatorTest {
         val simulatedAvg = GradeCalculator.calculateWeightedAverageWithVirtual(existingGrades, virtualGrades)
         assertEquals(4.17, simulatedAvg!!, 0.001)
     }
+
+    /** Własna ocena z pierwszego semestru zachowuje znacznik "aktywny" po rozpoczęciu drugiego. */
+    @Test
+    fun localEntryDoesNotSwitchViewToPastPeriod() {
+        val manual = StudentGrade(id = "manual_1", subject = "Biologia", value = "5", periodNumber = 1, isActivePeriod = true)
+        val notification = StudentGrade(id = "notif_grade_1", subject = "Chemia", value = "5", periodNumber = 1, isActivePeriod = true)
+        val diary = StudentGrade(id = "g1", subject = "Fizyka", value = "3", periodNumber = 2, isActivePeriod = true)
+        val summaries = GradeCalculator.summarizeBySubject(listOf(manual, notification, diary))
+        assertEquals(listOf("Fizyka"), summaries.map { it.subject })
+        assertEquals(1, GradeCalculator.activePeriod(listOf(manual)))
+        assertEquals(1, GradeCalculator.activePeriod(emptyList()))
+    }
 }

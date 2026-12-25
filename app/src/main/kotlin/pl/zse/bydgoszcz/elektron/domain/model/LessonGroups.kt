@@ -166,7 +166,10 @@ object LessonGroups {
     private fun groupVisible(g: LessonGroup, selections: Map<String, String>): Boolean {
         val p = parse(g.subject) ?: return true
         val label = p.label ?: return true          // lekcja bez podziału — zawsze
-        val choice = selections[p.base] ?: return true  // nie wybrano — pokazuj wszystko
+        // Szkoła miesza wielkość liter ("WF-j1", "wf-j2"), a [detect] łączy je w jeden przedmiot.
+        val choice = selections[p.base]
+            ?: selections.entries.firstOrNull { it.key.equals(p.base, ignoreCase = true) }?.value
+            ?: return true  // nie wybrano — pokazuj wszystko
         return choice == label
     }
 

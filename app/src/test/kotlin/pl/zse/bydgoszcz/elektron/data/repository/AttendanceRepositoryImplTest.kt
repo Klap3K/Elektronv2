@@ -212,4 +212,38 @@ class AttendanceRepositoryImplTest {
         assertEquals(0, result.getOrThrow())
         assertEquals(0, dao.getAll().first().size)
     }
+
+    @Test
+    fun partialDownloadUpdatesFetchedSubjectsAndKeepsTheRest() = runTest {
+        val client = OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
+            val req = chain.request()
+            val path = req.url.encodedPath
+            val (code, body) = when {
+                path.endsWith("/api/Context") -> 200 to """{"uczniowie":[{"key":"student-key","idDziennik":10}]}"""
+                path.endsWith("/api/Przedmioty") -> 200 to """[{"id":1,"nazwa":"Matematyka"},{"id":2,"nazwa":"Fizyka"}]"""
+                path.endsWith("/api/FrekwencjaStatystyki") && req.url.queryParameter("idPrzedmiot") == "1" ->
+                    200 to """{"statystyki":[{"kategoriaFrekwencji":1,"razem":20}]}"""
+                path.endsWith("/api/FrekwencjaStatystyki") -> 429 to ""
+                else -> 404 to ""
+            }
+            Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(code).message("x")
+                .body(body.toResponseBody("application/json; charset=utf-8".toMediaType())).build()
+        }).build()
+        val account = testAccount("EfebSso=fresh")
+        val dao = FakeAttendanceDao().apply {
+            upsertAll(listOf(
+                AttendanceEntity("Matematyka", 5, 0, 0, 0, 0, 1L),
+                AttendanceEntity("Fizyka", 7, 1, 0, 0, 0, 1L)
+            ))
+        }
+        val repo = AttendanceRepositoryImpl(
+            dao = dao,
+            calendarRepository = FakeCalendarRepo(account, Result.success(account)),
+            vulcanApiClient = VulcanApiClient(client),
+            settingsRepository = FakeSettings()
+        )
+
+        assertTrue(repo.sync().isFailure)
+        assertEquals(mapOf("Matematyka" to 20, "Fizyka" to 7), dao.getAll().first().associate { it.subject to it.presentHours })
+    }
 }

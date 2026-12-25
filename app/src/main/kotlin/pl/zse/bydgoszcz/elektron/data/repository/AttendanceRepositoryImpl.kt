@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import pl.zse.bydgoszcz.elektron.data.local.AttendanceDao
 import pl.zse.bydgoszcz.elektron.data.local.AttendanceEntity
 import pl.zse.bydgoszcz.elektron.data.remote.vulcan.EduVulcanSessionExpiredException
+import pl.zse.bydgoszcz.elektron.data.remote.vulcan.PartialAttendanceException
 import pl.zse.bydgoszcz.elektron.data.remote.vulcan.VulcanApiClient
 import pl.zse.bydgoszcz.elektron.domain.model.LessonGroups
 import pl.zse.bydgoszcz.elektron.domain.model.OverallAttendance
@@ -98,7 +99,16 @@ class AttendanceRepositoryImpl @Inject constructor(
                 val current = dao.getAll().first()
                 return@withContext Result.success(current.size)
             }
-            return@withContext Result.failure(res.exceptionOrNull() ?: Exception("Błąd pobierania frekwencji"))
+            val error = res.exceptionOrNull() ?: Exception("Błąd pobierania frekwencji")
+            // Pobrane przedmioty zapisujemy obok starych; wynik nadal jest błędem (dane niepełne).
+            if (error is PartialAttendanceException && error.partial.isNotEmpty()) {
+                calendarRepository.withAccountLock {
+                    if (calendarRepository.vulcanAccount.first()?.sameDiaryAs(account) == true) {
+                        dao.upsertAll(error.partial.map { it.toEntity() })
+                    }
+                }
+            }
+            return@withContext Result.failure(error)
         }
 
         val current = dao.getAll().first()

@@ -79,6 +79,7 @@ internal fun CalendarSection(
     var showTargetThresholdDialog by remember { mutableStateOf(false) }
     var showAppBridgeDialog by remember { mutableStateOf(false) }
     var showUrlDialog by remember { mutableStateOf(false) }
+    var confirmDisconnect by remember { mutableStateOf(false) }
 
     var isAppInstalled by remember { mutableStateOf(EduVulcanAppBridge.isEduVulcanAppInstalled(context)) }
     var isBridgeEnabled by remember { mutableStateOf(EduVulcanAppBridge.isNotificationBridgeEnabled(context)) }
@@ -184,7 +185,7 @@ internal fun CalendarSection(
                 label = "Odłącz konto eduVULCAN",
                 destructive = true,
                 enabled = !isRegistering,
-                onClick = onDisconnectVulcan
+                onClick = { confirmDisconnect = true }
             )
         } else {
             ActionRow(
@@ -280,6 +281,21 @@ internal fun CalendarSection(
                 onClick = onClear
             )
         }
+    }
+
+    // Odłączenie kasuje też własne oceny, których nie da się pobrać ponownie.
+    if (confirmDisconnect) {
+        AlertDialog(
+            onDismissRequest = { confirmDisconnect = false },
+            title = { Text("Odłączyć konto eduVULCAN?") },
+            text = { Text("Z telefonu zostaną usunięte oceny (także dodane ręcznie), sprawdziany i frekwencja. Dane w dzienniku eduVULCAN się nie zmienią.") },
+            confirmButton = {
+                TextButton(onClick = { confirmDisconnect = false; onDisconnectVulcan() }) {
+                    Text("Odłącz", color = LocalSwissColors.current.signal)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmDisconnect = false }) { Text("Anuluj") } }
+        )
     }
 
     // --- Dialog sprawdzianów, prac klasowych i zadań domowych ---

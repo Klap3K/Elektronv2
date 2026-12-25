@@ -27,6 +27,17 @@ data class StudentGrade(
     /** Wartość liczbowa w skali 1.0–6.0 (lub null dla np/nb/+/procentów). */
     val numericValue: Double?
         get() = GradeCalculator.parseNumericGrade(value)
+
+    /** Wpis z telefonu (dodany ręcznie albo z powiadomienia), a nie z dziennika. */
+    val isLocalEntry: Boolean get() = isLocalId(id)
+
+    companion object {
+        const val MANUAL_ID_PREFIX = "manual_"
+        const val NOTIFICATION_ID_PREFIX = "notif_"
+
+        fun isLocalId(id: String): Boolean =
+            id.startsWith(MANUAL_ID_PREFIX) || id.startsWith(NOTIFICATION_ID_PREFIX)
+    }
 }
 
 /**
@@ -39,7 +50,9 @@ data class VirtualGrade(
     val subject: String,
     val value: String,
     val weight: Double = 1.0,
-    val description: String = "Symulacja"
+    val description: String = "Symulacja",
+    /** Okres, w którym dodano symulację - bez tego przechodziła do drugiego semestru. */
+    val periodNumber: Int = 1
 ) {
     /** Wartość liczbowa w skali 1.0–6.0 (lub null dla niepoprawnych wpisów). */
     val numericValue: Double?
@@ -161,6 +174,16 @@ object GradeCalculator {
     }
 
     /**
+     * Bieżący okres. Decydują wpisy z dziennika: własna ocena zapisana w poprzednim semestrze
+     * zachowuje znacznik "aktywny" i przełączała widok na miniony okres.
+     */
+    fun activePeriod(allGrades: List<StudentGrade>): Int =
+        allGrades.firstOrNull { it.isActivePeriod && !it.isLocalEntry }?.periodNumber
+            ?: allGrades.firstOrNull { it.isActivePeriod }?.periodNumber
+            ?: allGrades.maxOfOrNull { it.periodNumber }
+            ?: 1
+
+    /**
      * Grupuje listę ocen po przedmiocie i wylicza średnią ważoną (lub pobiera średnią z API Vulcana).
      */
     fun summarizeBySubject(
@@ -169,10 +192,7 @@ object GradeCalculator {
     ): List<SubjectGradesSummary> {
         if (allGrades.isEmpty()) return emptyList()
 
-        val targetPeriod = periodNumber
-            ?: allGrades.firstOrNull { it.isActivePeriod }?.periodNumber
-            ?: allGrades.maxOfOrNull { it.periodNumber }
-            ?: 1
+        val targetPeriod = periodNumber ?: activePeriod(allGrades)
 
         val filtered = allGrades.filter { it.periodNumber == targetPeriod }
         return filtered

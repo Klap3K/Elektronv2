@@ -12,6 +12,16 @@ object IcalParser {
     private val DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMdd")
     private val TIME_FORMATTER = DateTimeFormatter.ofPattern("HHmmss")
 
+    private val ESCAPED = Regex("\\\\([nN,;\\\\])")
+    private val SUBJECT_LINE = Regex("^\\s*przedmiot\\s*[:-]\\s*(.+)$", RegexOption.IGNORE_CASE)
+
+    /** "test" tylko na początku wyrazu - "protest" to nie sprawdzian. */
+    private val TYPE_KEYWORDS = listOf(
+        Regex("sprawdzian|praca klasowa|klas[óo]wk|(?<!\\p{L})test") to SchoolEventType.EXAM,
+        Regex("kartk[óo]wk") to SchoolEventType.QUIZ,
+        Regex("zadanie domowe|praca domowa") to SchoolEventType.HOMEWORK
+    )
+
     /**
      * Parsuje treść pliku iCalendar (.ics) i zwraca listę wydarzeń szkolnych.
      */
@@ -20,20 +30,27 @@ object IcalParser {
         val events = mutableListOf<SchoolEvent>()
 
         var inEvent = false
+        // Komponenty wewnątrz wydarzenia (VALARM) mają własne DESCRIPTION i SUMMARY.
+        var nested = 0
         var currentProperties = mutableMapOf<String, String>()
 
         for (line in unfolded) {
             val trimmed = line.trim()
             if (trimmed.equals("BEGIN:VEVENT", ignoreCase = true)) {
                 inEvent = true
+                nested = 0
                 currentProperties = mutableMapOf()
             } else if (trimmed.equals("END:VEVENT", ignoreCase = true)) {
                 if (inEvent) {
                     parseEvent(currentProperties)?.let { events.add(it) }
                     inEvent = false
                 }
-            } else if (inEvent && trimmed.isNotEmpty()) {
-                val colonIdx = trimmed.indexOf(':')
+            } else if (inEvent && trimmed.startsWith("BEGIN:", ignoreCase = true)) {
+                nested++
+            } else if (inEvent && trimmed.startsWith("END:", ignoreCase = true)) {
+                nested = (nested - 1).coerceAtLeast(0)
+            } else if (inEvent && nested == 0 && trimmed.isNotEmpty()) {
+                val colonIdx = valueSeparator(trimmed)
                 if (colonIdx > 0) {
                     val rawKey = trimmed.substring(0, colonIdx)
                     val rawValue = trimmed.substring(colonIdx + 1)
@@ -48,6 +65,15 @@ object IcalParser {
         }
 
         return events.sortedWith(compareBy({ it.date }, { it.timeFrom ?: LocalTime.MIN }))
+    }
+
+    /** Dwukropek przed wartością; ten w parametrze w cudzysłowie (np. ALTREP="cid:1") się nie liczy. */
+    private fun valueSeparator(line: String): Int {
+        var quoted = false
+        line.forEachIndexed { i, c ->
+            if (c == '"') quoted = !quoted else if (c == ':' && !quoted) return i
+        }
+        return -1
     }
 
     private fun unfoldLines(content: String): List<String> {
@@ -74,24 +100,26 @@ object IcalParser {
         return result
     }
 
-    private fun unescape(value: String): String {
-        return value
-            .replace("\\n", "\n", ignoreCase = true)
-            .replace("\\,", ",")
-            .replace("\\;", ";")
-            .replace("\\\\", "\\")
-    }
+    // Jeden przebieg: przy kolejnych replace() zapis "\\n" (ukośnik i litera n) zamieniał się w nowy wiersz.
+    private fun unescape(value: String): String =
+        ESCAPED.replace(value) { m -> if (m.groupValues[1].equals("n", ignoreCase = true)) "\n" else m.groupValues[1] }
 
     private fun parseEvent(props: Map<String, String>): SchoolEvent? {
         val summary = props["SUMMARY"]?.trim() ?: return null
+        if (props["STATUS"]?.trim().equals("CANCELLED", ignoreCase = true)) return null
         val description = props["DESCRIPTION"]?.trim()
         val location = props["LOCATION"]?.trim()
-        val uid = props["UID"]?.trim() ?: UUID.randomUUID().toString()
 
         // Odczyt daty rozpoczęcia
         val dtStartEntry = props.entries.firstOrNull { it.key.startsWith("DTSTART", ignoreCase = true) }
             ?: return null
         val dtStartRaw = dtStartEntry.value.trim()
+
+        // Bez UID identyfikator z treści (stały między synchronizacjami). Zmienione wystąpienie serii
+        // ma to samo UID co seria - bez RECURRENCE-ID zostawało tylko jedno z nich.
+        val uid = props["UID"]?.trim()?.takeIf { it.isNotEmpty() }
+            ?: UUID.nameUUIDFromBytes("$summary|$dtStartRaw|${description.orEmpty()}".toByteArray()).toString()
+        val id = props["RECURRENCE-ID"]?.trim()?.takeIf { it.isNotEmpty() }?.let { "$uid#$it" } ?: uid
 
         val parsedStart = parseDateTime(dtStartRaw) ?: return null
         val date = parsedStart.first
@@ -103,7 +131,7 @@ object IcalParser {
         val (type, subject) = classifyEvent(summary, description)
 
         return SchoolEvent(
-            id = uid,
+            id = id,
             title = summary,
             description = description,
             type = type,
@@ -148,17 +176,18 @@ object IcalParser {
      * Klasyfikuje wydarzenie na podstawie tytułu i opisu oraz próbuje wyodrębnić nazwę przedmiotu.
      */
     fun classifyEvent(summary: String, description: String?): Pair<SchoolEventType, String?> {
-        val combined = if (description != null) "$summary $description".lowercase() else summary.lowercase()
-
-        val type = when {
-            combined.contains("sprawdzian") || combined.contains("praca klasowa") || combined.contains("test") -> SchoolEventType.EXAM
-            combined.contains("kartkówk") || combined.contains("kartkowk") -> SchoolEventType.QUIZ
-            combined.contains("zadanie domowe") || combined.contains("praca domowa") -> SchoolEventType.HOMEWORK
-            else -> SchoolEventType.OTHER
-        }
+        // Najpierw tytuł: "Kartkówka" z opisem "test ze słówek" to nadal kartkówka.
+        val type = typeOf(summary) ?: description?.let(::typeOf) ?: SchoolEventType.OTHER
 
         val subject = extractSubject(summary, description)
         return type to subject
+    }
+
+    /** Rodzaj według słowa, które w tekście pada pierwsze. */
+    private fun typeOf(text: String): SchoolEventType? {
+        val lower = text.lowercase()
+        return TYPE_KEYWORDS.mapNotNull { (regex, type) -> regex.find(lower)?.let { it.range.first to type } }
+            .minByOrNull { it.first }?.second
     }
 
     private fun extractSubject(summary: String, description: String?): String? {
@@ -188,11 +217,7 @@ object IcalParser {
         if (description != null) {
             val descLines = description.lines()
             for (line in descLines) {
-                val lower = line.lowercase().trim()
-                if (lower.startsWith("przedmiot:") || lower.startsWith("przedmiot -")) {
-                    val candidate = line.substringAfter(':').substringAfter('-').trim()
-                    if (candidate.isNotBlank()) return cleanSubjectCandidate(candidate)
-                }
+                SUBJECT_LINE.find(line)?.let { return cleanSubjectCandidate(it.groupValues[1]) }
             }
         }
 

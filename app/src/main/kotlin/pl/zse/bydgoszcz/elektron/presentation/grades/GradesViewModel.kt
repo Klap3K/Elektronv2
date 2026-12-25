@@ -57,11 +57,31 @@ class GradesViewModel @Inject constructor(
         grades.map { it.periodNumber }.distinct().sorted().ifEmpty { listOf(1) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), listOf(1))
 
+    private val _virtualGrades = MutableStateFlow<List<VirtualGrade>>(emptyList())
+
+    /** Symulacje pokazywanego okresu - ocena „co jeśli” z jednego semestru nie zmienia drugiego. */
+    val virtualGrades: StateFlow<List<VirtualGrade>> = combine(
+        allGrades,
+        _selectedPeriod,
+        _virtualGrades
+    ) { grades, selected, virtuals ->
+        val period = selected ?: GradeCalculator.activePeriod(grades)
+        virtuals.filter { it.periodNumber == period }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val subjectSummaries: StateFlow<List<SubjectGradesSummary>> = combine(
         allGrades,
-        _selectedPeriod
-    ) { grades, period ->
-        GradeCalculator.summarizeBySubject(grades, period)
+        _selectedPeriod,
+        _virtualGrades
+    ) { grades, selected, virtuals ->
+        val period = selected ?: GradeCalculator.activePeriod(grades)
+        val summaries = GradeCalculator.summarizeBySubject(grades, period)
+        // Symulacja przedmiotu bez ocen też musi być widoczna i liczyć się do średniej.
+        val simulatedOnly = virtuals.filter { it.periodNumber == period }.map { it.subject }
+            .distinctBy { it.lowercase() }
+            .filter { subject -> summaries.none { it.subject.equals(subject, ignoreCase = true) } }
+            .map { SubjectGradesSummary(it, period, emptyList(), null, null, null) }
+        summaries + simulatedOnly
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val overallAverage: StateFlow<Double?> = combine(subjectSummaries) { (summaries) ->
@@ -87,12 +107,9 @@ class GradesViewModel @Inject constructor(
         )
     )
 
-    private val _virtualGrades = MutableStateFlow<List<VirtualGrade>>(emptyList())
-    val virtualGrades: StateFlow<List<VirtualGrade>> = _virtualGrades.asStateFlow()
-
     val overallSimulatedAverage: StateFlow<Double?> = combine(
         subjectSummaries,
-        _virtualGrades
+        virtualGrades
     ) { summaries, virtuals ->
         if (virtuals.isEmpty()) return@combine null
         val simulatedSummaries = summaries.map { summary ->
@@ -122,7 +139,8 @@ class GradesViewModel @Inject constructor(
                 subject = cleanSubj,
                 value = cleanVal,
                 weight = weight.coerceAtLeast(0.5),
-                description = description.ifBlank { "Symulacja" }
+                description = description.ifBlank { "Symulacja" },
+                periodNumber = displayedPeriod()
             )
         )
         _virtualGrades.value = current
@@ -132,13 +150,15 @@ class GradesViewModel @Inject constructor(
         _virtualGrades.value = _virtualGrades.value.filter { it.id != id }
     }
 
+    /** Czyści symulacje pokazywanego okresu (wszystkie albo jednego przedmiotu). */
     fun clearVirtualGrades(subject: String? = null) {
-        if (subject == null) {
-            _virtualGrades.value = emptyList()
-        } else {
-            _virtualGrades.value = _virtualGrades.value.filter { !it.subject.equals(subject, ignoreCase = true) }
+        val period = displayedPeriod()
+        _virtualGrades.value = _virtualGrades.value.filterNot {
+            it.periodNumber == period && (subject == null || it.subject.equals(subject, ignoreCase = true))
         }
     }
+
+    private fun displayedPeriod(): Int = _selectedPeriod.value ?: GradeCalculator.activePeriod(allGrades.value)
 
     fun selectPeriod(period: Int) {
         _selectedPeriod.value = period
@@ -218,9 +238,8 @@ class GradesViewModel @Inject constructor(
         val cleanSubj = subject.trim()
         val cleanVal = value.trim()
         if (cleanSubj.isBlank() || cleanVal.isBlank()) return
-        val period = _selectedPeriod.value
-            ?: allGrades.value.firstOrNull { it.isActivePeriod }?.periodNumber
-            ?: 1
+        val activePeriod = GradeCalculator.activePeriod(allGrades.value)
+        val period = _selectedPeriod.value ?: activePeriod
         val todayStr = pl.zse.bydgoszcz.elektron.domain.util.AppClock.today().format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
 
         viewModelScope.launch {
@@ -235,7 +254,7 @@ class GradesViewModel @Inject constructor(
                     teacher = null,
                     dateText = todayStr,
                     periodNumber = period,
-                    isActivePeriod = true,
+                    isActivePeriod = period == activePeriod,
                     isSuperseded = false,
                     apiSubjectAverage = null,
                     proposedGrade = null,

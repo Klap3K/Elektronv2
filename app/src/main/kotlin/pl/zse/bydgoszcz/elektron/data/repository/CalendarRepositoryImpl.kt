@@ -42,6 +42,7 @@ import pl.zse.bydgoszcz.elektron.data.local.SchoolEventEntity
 import pl.zse.bydgoszcz.elektron.data.remote.parser.IcalParser
 import pl.zse.bydgoszcz.elektron.data.remote.vulcan.EduVulcanSessionCookieStore
 import pl.zse.bydgoszcz.elektron.data.remote.vulcan.EduVulcanSessionExpiredException
+import pl.zse.bydgoszcz.elektron.data.remote.vulcan.PartialAttendanceException
 import pl.zse.bydgoszcz.elektron.data.remote.vulcan.EduVulcanWebAuthenticator
 import pl.zse.bydgoszcz.elektron.data.remote.vulcan.VulcanApiClient
 import pl.zse.bydgoszcz.elektron.domain.model.EduVulcanSession
@@ -693,6 +694,11 @@ class CalendarRepositoryImpl @Inject constructor(
                         }
                     },
                     onFailure = { err ->
+                        // Część przedmiotów pobrana: aktualizujemy je, pozostałe zostają z poprzedniej synchronizacji.
+                        if (err is PartialAttendanceException && err.partial.isNotEmpty()) {
+                            successAny = true
+                            attendanceDao.upsertAll(err.partial.map { it.toAttendanceEntity() })
+                        }
                         val ex = err as? Exception ?: IOException(err.message)
                         if (lastError == null) lastError = ex
                         if (eduVulcanError == null) eduVulcanError = ex
@@ -837,7 +843,9 @@ class CalendarRepositoryImpl @Inject constructor(
         val addrs = InetAddress.getAllByName(host)
         addrs.isNotEmpty() && addrs.none { addr ->
             addr.isAnyLocalAddress || addr.isLoopbackAddress || addr.isLinkLocalAddress ||
-                addr.isSiteLocalAddress || addr.isMulticastAddress
+                addr.isSiteLocalAddress || addr.isMulticastAddress ||
+                // Prywatne adresy IPv6 (fc00::/7) - isSiteLocalAddress zna tylko wycofane fec0::/10.
+                (addr is java.net.Inet6Address && (addr.address[0].toInt() and 0xfe) == 0xfc)
         }
     }.getOrDefault(false)
 

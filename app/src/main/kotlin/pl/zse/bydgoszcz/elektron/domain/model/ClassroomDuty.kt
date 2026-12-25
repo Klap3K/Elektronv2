@@ -50,9 +50,8 @@ data class ClassroomDuty(
                 null
             } else if (isDutyToday) {
                 0
-            } else if (isDutyThisWeek) {
-                if (date.dayOfWeek == DayOfWeek.SATURDAY) 2 else 1
             } else {
+                // Także w weekend po własnym tygodniu dyżuru: od poniedziałku dyżurują kolejne osoby.
                 val weeksDiff = (1..safeClassSize).firstOrNull { w ->
                     val idx = weekIndex + w
                     val d1 = ((idx * 2) % safeClassSize).toInt() + 1

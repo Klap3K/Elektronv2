@@ -61,7 +61,10 @@ fun BellsDialog(
     onDismiss: () -> Unit
 ) {
     val swiss = LocalSwissColors.current
-    val now = rememberNow().value.toLocalTime()
+    val current = rememberNow().value
+    val now = current.toLocalTime()
+    // W weekend dzwonków nie ma - bez tego sobotnia 10:00 pokazywała trwającą lekcję.
+    val schoolDay = current.dayOfWeek <= java.time.DayOfWeek.FRIDAY
 
     val slots = remember(lessons) {
         val fromPlan = lessons
@@ -93,8 +96,8 @@ fun BellsDialog(
                     .verticalScroll(rememberScrollState())
             ) {
                 slots.forEachIndexed { idx, slot ->
-                    val isOngoing = now >= slot.from && now < slot.to
-                    val isBreakAfter = slot.breakAfterMin != null && now >= slot.to &&
+                    val isOngoing = schoolDay && now >= slot.from && now < slot.to
+                    val isBreakAfter = schoolDay && slot.breakAfterMin != null && now >= slot.to &&
                         slots.getOrNull(idx + 1)?.let { now < it.from } == true
 
                     Row(

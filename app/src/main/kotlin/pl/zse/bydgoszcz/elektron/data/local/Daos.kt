@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import pl.zse.bydgoszcz.elektron.domain.model.StudentGrade
 
 @Dao
 interface SchoolClassDao {
@@ -405,10 +406,11 @@ interface GradeDao {
         upsertAll(grades)
     }
 
+    /** Zwraca identyfikatory ocen z dziennika sprzed zapisu (bez wpisów własnych i z powiadomień). */
     @Transaction
     suspend fun replaceRemoteKeepingManual(remote: List<GradeEntity>): Set<String> {
         val existing = getAll()
-        val existingIds = existing.map { it.id }.toSet()
+        val existingIds = existing.map { it.id }.filterNot { StudentGrade.isLocalId(it) }.toSet()
         val manual = existing.filter { it.id.startsWith("manual_") }
         replaceAll((remote + manual).distinctBy { it.id })
         return existingIds

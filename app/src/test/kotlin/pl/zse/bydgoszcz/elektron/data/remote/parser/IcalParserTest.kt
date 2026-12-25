@@ -103,4 +103,57 @@ class IcalParserTest {
         assertEquals(LocalDate.of(2026, 10, 15), date)
         assertNotNull(time)
     }
+
+    private fun event(vararg lines: String) =
+        IcalParser.parse((listOf("BEGIN:VCALENDAR", "BEGIN:VEVENT") + lines + listOf("END:VEVENT", "END:VCALENDAR")).joinToString("\r\n"))
+
+    @Test
+    fun alarmInsideEventDoesNotReplaceItsText() {
+        val e = event("UID:1", "DTSTART;VALUE=DATE:20261015", "SUMMARY:Kartkówka: Chemia", "DESCRIPTION:Kwasy",
+            "BEGIN:VALARM", "ACTION:DISPLAY", "SUMMARY:Alarm", "DESCRIPTION:Przypomnienie", "END:VALARM", "LOCATION:sala 12").single()
+        assertEquals("Kartkówka: Chemia", e.title)
+        assertEquals("Kwasy", e.description)
+        assertEquals("sala 12", e.location)
+    }
+
+    @Test
+    fun changedOccurrenceOfSeriesHasItsOwnId() {
+        val series = event("UID:s", "DTSTART:20261015T080000", "SUMMARY:Koło")
+        val moved = event("UID:s", "RECURRENCE-ID;TZID=Europe/Warsaw:20261022T080000", "DTSTART:20261023T080000", "SUMMARY:Koło")
+        assertEquals("s", series.single().id)
+        assertEquals("s#20261022T080000", moved.single().id)
+    }
+
+    @Test
+    fun eventWithoutUidKeepsTheSameIdBetweenSyncs() {
+        val lines = arrayOf("DTSTART;VALUE=DATE:20261015", "SUMMARY:Wycieczka")
+        assertEquals(event(*lines).single().id, event(*lines).single().id)
+    }
+
+    @Test
+    fun cancelledEventIsSkipped() {
+        assertEquals(0, event("UID:1", "DTSTART;VALUE=DATE:20261015", "SUMMARY:Sprawdzian", "STATUS:CANCELLED").size)
+    }
+
+    @Test
+    fun escapesAndQuotedParameters() {
+        val e = event("UID:1", "DTSTART;VALUE=DATE:20261015", "SUMMARY;ALTREP=\"cid:part1\":Zebranie\\, godz. 17",
+            "DESCRIPTION:C:\\\\nowy\\ndruga linia").single()
+        assertEquals("Zebranie, godz. 17", e.title)
+        assertEquals("C:\\nowy\ndruga linia", e.description)
+    }
+
+    @Test
+    fun titleDecidesAboutTypeBeforeDescription() {
+        assertEquals(SchoolEventType.QUIZ, IcalParser.classifyEvent("Kartkówka: Chemia", "Krótki test ze wzorów").first)
+        assertEquals(SchoolEventType.HOMEWORK, IcalParser.classifyEvent("Zadanie domowe: powtórka do sprawdzianu", null).first)
+        assertEquals(SchoolEventType.EXAM, IcalParser.classifyEvent("Fizyka", "Sprawdzian z optyki").first)
+        assertEquals(SchoolEventType.OTHER, IcalParser.classifyEvent("Protest uczniów", null).first)
+    }
+
+    @Test
+    fun subjectFromDescriptionKeepsHyphen() {
+        assertEquals("Wiedza-praktyka", IcalParser.classifyEvent("Sprawdzian", "Przedmiot: Wiedza-praktyka").second)
+        assertEquals("Fizyka", IcalParser.classifyEvent("Sprawdzian", "Przedmiot - Fizyka").second)
+    }
 }

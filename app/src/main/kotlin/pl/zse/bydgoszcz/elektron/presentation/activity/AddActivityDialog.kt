@@ -50,6 +50,7 @@ fun AddActivityDialog(
     var timeFromStr by remember { mutableStateOf("") }
     var timeToStr by remember { mutableStateOf("") }
     var titleError by remember { mutableStateOf(false) }
+    var timeError by remember { mutableStateOf<String?>(null) }
 
     val dateFmt = remember { DateTimeFormatter.ofPattern("dd.MM.yyyy") }
 
@@ -127,8 +128,9 @@ fun AddActivityDialog(
                 ) {
                     OutlinedTextField(
                         value = timeFromStr,
-                        onValueChange = { timeFromStr = it },
+                        onValueChange = { timeFromStr = it; timeError = null },
                         label = { Text("Od (HH:mm)") },
+                        isError = timeError != null,
                         placeholder = { Text("16:00") },
                         singleLine = true,
                         leadingIcon = {
@@ -138,12 +140,17 @@ fun AddActivityDialog(
                     )
                     OutlinedTextField(
                         value = timeToStr,
-                        onValueChange = { timeToStr = it },
+                        onValueChange = { timeToStr = it; timeError = null },
                         label = { Text("Do (HH:mm)") },
+                        isError = timeError != null,
                         placeholder = { Text("17:30") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
+                }
+
+                timeError?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
 
                 OutlinedTextField(
@@ -164,12 +171,17 @@ fun AddActivityDialog(
                         titleError = true
                         return@Button
                     }
-                    val fromTime = runCatching {
-                        if (timeFromStr.isNotBlank()) LocalTime.parse(timeFromStr.trim()) else null
-                    }.getOrNull()
-                    val toTime = runCatching {
-                        if (timeToStr.isNotBlank()) LocalTime.parse(timeToStr.trim()) else null
-                    }.getOrNull()
+                    val fromTime = parseActivityTime(timeFromStr)
+                    val toTime = parseActivityTime(timeToStr)
+                    // Nieczytelna godzina przepadała bez śladu: aktywność zapisywała się bez niej.
+                    timeError = when {
+                        (timeFromStr.isNotBlank() && fromTime == null) || (timeToStr.isNotBlank() && toTime == null) ->
+                            "Podaj godzinę w formacie 16:00"
+                        fromTime != null && toTime != null && toTime < fromTime ->
+                            "Godzina zakończenia jest wcześniejsza niż rozpoczęcia"
+                        else -> null
+                    }
+                    if (timeError != null) return@Button
 
                     val activity = UserActivity(
                         id = UUID.randomUUID().toString(),
@@ -194,4 +206,12 @@ fun AddActivityDialog(
             }
         }
     )
+}
+
+private val ACTIVITY_TIME = Regex("""(\d{1,2})(?:[:.](\d{2}))?""")
+
+/** Godzina wpisana ręcznie: "16:00", "8:05", "8.05" albo "8"; null, gdy nie da się jej odczytać. */
+internal fun parseActivityTime(text: String): LocalTime? {
+    val (hour, minute) = ACTIVITY_TIME.matchEntire(text.trim())?.destructured ?: return null
+    return runCatching { LocalTime.of(hour.toInt(), minute.ifEmpty { "0" }.toInt()) }.getOrNull()
 }

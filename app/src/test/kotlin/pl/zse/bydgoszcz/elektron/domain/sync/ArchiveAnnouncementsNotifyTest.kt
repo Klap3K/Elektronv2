@@ -56,8 +56,10 @@ class ArchiveAnnouncementsNotifyTest {
         override suspend fun fetchPage() = SubstitutionsPage(setOf(raw), emptyList())
     }
 
+    private var newsAvailable = true
+
     private val anns = object : AnnouncementsSource {
-        override suspend fun fetchNewsFeed() = listOf(RssItemDto("https://zse.bydgoszcz.pl/nowy", "Nowy",
+        override suspend fun fetchNewsFeed() = if (!newsAvailable) throw java.io.IOException("strona szkoły nie odpowiada") else listOf(RssItemDto("https://zse.bydgoszcz.pl/nowy", "Nowy",
             "https://zse.bydgoszcz.pl/nowy", "Mon, 28 Sep 2026 10:00:00 +0200", "Opis", RssItemDto.Source.RSS_NEWS))
         override suspend fun fetchLatestFeed() = emptyList<RssItemDto>()
         override suspend fun fetchArticleHtml(url: String): String? = null
@@ -80,6 +82,25 @@ class ArchiveAnnouncementsNotifyTest {
             val outcome = t.coordinator.sync(SyncRequest.of(SyncOutcome.SUBSTITUTIONS))
             assertTrue(outcome.failures.isEmpty())
             assertTrue("stare ogłoszenie z archiwum powiadomione jako nowe: $posted", posted.isEmpty())
+        } finally {
+            db.close()
+        }
+    }
+
+    /** Pierwsze pobranie ogłoszeń się nie udało: następne udane to punkt odniesienia, nie nowości. */
+    @Test fun firstSuccessfulDownloadAfterFailureDoesNotNotify() = runBlocking {
+        val db = inMemoryDb()
+        try {
+            val settings = FakeSettings(classId = "o3").apply { notifyAnns.value = true }
+            val t = TestCoordinator(context, db, settings, school, subs, anns, sink)
+            newsAvailable = false
+            t.coordinator.sync(SyncRequest.full())
+            assertTrue(t.announcementsRepo.getAll().isEmpty())
+
+            newsAvailable = true
+            t.coordinator.sync(SyncRequest.full())
+            assertEquals(1, t.announcementsRepo.getAll().size)
+            assertTrue("pierwsze ogłoszenia powiadomione jako nowe: $posted", posted.isEmpty())
         } finally {
             db.close()
         }

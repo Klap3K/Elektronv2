@@ -61,7 +61,8 @@ class GradeRepositoryImpl @Inject constructor(
         val calRepo = calendarRepositoryProvider.get()
         val saved = calRepo.withAccountLock {
             if (calRepo.vulcanAccount.first()?.sameDiaryAs(account) != true) return@withAccountLock false
-            dao.replaceRemoteKeepingManual(remoteGrades.map { it.toEntity() })
+            // Pusta odpowiedź nie kasuje zapisanych ocen - tak samo jak w pełnej synchronizacji.
+            if (remoteGrades.isNotEmpty()) dao.replaceRemoteKeepingManual(remoteGrades.map { it.toEntity() })
             true
         }
         if (!saved) return@withContext Result.failure(IllegalStateException("Zmieniono konto dziennika."))

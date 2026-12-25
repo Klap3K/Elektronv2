@@ -43,7 +43,8 @@ class GradesViewModelTest {
             syncCalls++
             return syncResult
         }
-        override suspend fun upsertGrade(grade: StudentGrade) {}
+        val upserted = mutableListOf<StudentGrade>()
+        override suspend fun upsertGrade(grade: StudentGrade) { upserted += grade }
         override suspend fun deleteGrade(id: String) {}
         override suspend fun clearGrades() {}
     }
@@ -152,5 +153,65 @@ class GradesViewModelTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.needsEduVulcanReauth.collect {}
         }
+    }
+
+    private fun grade(id: String, period: Int, active: Boolean, value: String = "4") =
+        StudentGrade(id = id, subject = "Matematyka", value = value, periodNumber = period, isActivePeriod = active)
+
+    @Test
+    fun simulatedGradeStaysInItsPeriod() = runTest(testDispatcher) {
+        val repo = FakeGradeRepository().apply { gradesFlow.value = listOf(grade("a", 1, false), grade("b", 2, true)) }
+        val viewModel = GradesViewModel(repo, FakeCalendarRepository())
+        listOf(viewModel.virtualGrades, viewModel.subjectSummaries, viewModel.overallSimulatedAverage).forEach { flow ->
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { flow.collect {} }
+        }
+        advanceUntilIdle()
+
+        viewModel.addVirtualGrade("Matematyka", "6")
+        advanceUntilIdle()
+        assertEquals(1, viewModel.virtualGrades.value.size)
+        assertEquals(5.0, viewModel.overallSimulatedAverage.value!!, 0.001)
+
+        viewModel.selectPeriod(1)
+        advanceUntilIdle()
+        assertTrue(viewModel.virtualGrades.value.isEmpty())
+        assertNull(viewModel.overallSimulatedAverage.value)
+
+        viewModel.clearVirtualGrades()
+        viewModel.selectPeriod(2)
+        advanceUntilIdle()
+        assertEquals("czyszczenie pierwszego semestru nie rusza drugiego", 1, viewModel.virtualGrades.value.size)
+    }
+
+    @Test
+    fun simulationOfSubjectWithoutGradesIsVisibleAndCounted() = runTest(testDispatcher) {
+        val repo = FakeGradeRepository().apply { gradesFlow.value = listOf(grade("a", 1, true)) }
+        val viewModel = GradesViewModel(repo, FakeCalendarRepository())
+        listOf(viewModel.subjectSummaries, viewModel.overallSimulatedAverage).forEach { flow ->
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { flow.collect {} }
+        }
+        advanceUntilIdle()
+
+        viewModel.addVirtualGrade("Fizyka", "6")
+        advanceUntilIdle()
+
+        assertEquals(listOf("Matematyka", "Fizyka"), viewModel.subjectSummaries.value.map { it.subject })
+        assertEquals(5.0, viewModel.overallSimulatedAverage.value!!, 0.001)
+    }
+
+    @Test
+    fun manualGradeInPastPeriodIsNotMarkedActive() = runTest(testDispatcher) {
+        val repo = FakeGradeRepository().apply { gradesFlow.value = listOf(grade("a", 1, false), grade("b", 2, true)) }
+        val viewModel = GradesViewModel(repo, FakeCalendarRepository())
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.allGrades.collect {} }
+        advanceUntilIdle()
+
+        viewModel.selectPeriod(1)
+        viewModel.addManualGrade("Matematyka", "5", 1.0, null, null)
+        viewModel.selectPeriod(2)
+        viewModel.addManualGrade("Matematyka", "5", 1.0, null, null)
+        advanceUntilIdle()
+
+        assertEquals(listOf(1 to false, 2 to true), repo.upserted.map { it.periodNumber to it.isActivePeriod })
     }
 }

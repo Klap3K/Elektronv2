@@ -46,6 +46,10 @@ data class AttendanceBalance(
  */
 object AttendanceThresholdCalculator {
 
+    // Ułamki typu 0,8 nie mają dokładnego zapisu binarnego: (0,8 * 1 - 0) / (1 - 0,8) daje
+    // 4,000000000000001 i zwykłe ceil() zawyżało wynik o godzinę.
+    private const val ROUNDING_EPSILON = 1e-6
+
     const val DEFAULT_THRESHOLD = 0.50
     const val DEFAULT_TARGET_THRESHOLD_PERCENT = 75
 
@@ -78,7 +82,7 @@ object AttendanceThresholdCalculator {
         val maxMissable = if (isBelow || threshold <= 0.0) {
             if (threshold <= 0.0) Int.MAX_VALUE else 0
         } else {
-            val max = floor(p.toDouble() / threshold - total.toDouble()).toInt()
+            val max = floor(p.toDouble() / threshold - total.toDouble() + ROUNDING_EPSILON).toInt()
             max.coerceAtLeast(0)
         }
 
@@ -90,7 +94,7 @@ object AttendanceThresholdCalculator {
                 0
             }
         } else {
-            val needed = ceil((threshold * total.toDouble() - p.toDouble()) / (1.0 - threshold)).toInt()
+            val needed = ceil((threshold * total.toDouble() - p.toDouble()) / (1.0 - threshold) - ROUNDING_EPSILON).toInt()
             needed.coerceAtLeast(0)
         }
 

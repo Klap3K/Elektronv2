@@ -4,7 +4,17 @@ Wszystkie istotne zmiany w Elektron-Vulcan. Format oparty na
 [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numeracja wersji zgodna z
 [SemVer](https://semver.org/lang/pl/). W nawiasie `versionCode` z Androida.
 
-**Aktualna wersja stabilna [2.4.0] (build 66)** • [Pobierz Elektron-Vulcan.apk (v2.4.0)](https://github.com/Klap3K/Elektronv2/releases/download/v2.4.0/Elektron-Vulcan.apk)
+**Aktualna wersja stabilna [2.4.1] (build 67)** • [Pobierz Elektron-Vulcan.apk (v2.4.1)](https://github.com/Klap3K/Elektronv2/releases/download/v2.4.1/Elektron-Vulcan.apk)
+
+## [2.4.1] - 2026-12-25 (67)
+
+- Frekwencja: dokładna liczba godzin do odrobienia. Częściowe pobranie nie kasuje pozostałych przedmiotów.
+- Oceny: symulacje przypisane do semestru, poprawny odczyt ocen z powiadomień, ręczna ocena nie przełącza widoku na stary semestr.
+- Kalendarz iCal: przypomnienia, odwołane wydarzenia i zmienione terminy z serii są odczytywane poprawnie.
+- Dyżury w weekend, godziny własnych aktywności i pierwsze powiadomienia o ogłoszeniach.
+- Odłączenie konta eduVULCAN wymaga potwierdzenia.
+
+Szczegóły w [opisie wydania](release-notes/2.4.1.md).
 
 ## [2.4.0] - 2026-12-20 (66)
 

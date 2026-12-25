@@ -328,6 +328,16 @@ class EduVulcanSessionExpiredException(message: String) : IOException(message)
  */
 class EduVulcanAccessDeniedException(message: String) : IOException(message)
 
+/** HTTP 429: kolejne zapytania w tej synchronizacji tylko przedłużają blokadę. */
+class EduVulcanRateLimitedException(message: String) : IOException(message)
+
+/**
+ * Frekwencja pobrana tylko dla części przedmiotów ([partial]). Osobny błąd, bo taka lista podana
+ * jako pełny wynik kasowała z telefonu przedmioty, których zapytanie się nie udało.
+ */
+class PartialAttendanceException(val partial: List<SubjectAttendance>, cause: Throwable?) :
+    IOException("Nie udało się pobrać frekwencji ze wszystkich przedmiotów.", cause)
+
 /**
  * Klient API eduVULCAN (uczen.eduvulcan.pl) oraz starszego API mobilnego VULCAN UONET+ (Hebe).
  * Obsługuje pobieranie sprawdzianów, kartkówek, zadań domowych oraz statystyk frekwencji.
@@ -781,6 +791,10 @@ open class VulcanApiClient @Inject constructor(
                     )
                 } catch (expired: EduVulcanSessionExpiredException) {
                     throw expired
+                } catch (limited: EduVulcanRateLimitedException) {
+                    failedStats++
+                    lastStatError = limited
+                    break
                 } catch (e: Exception) {
                     failedStats++
                     lastStatError = e as? IOException ?: IOException(e.message, e)
@@ -792,7 +806,7 @@ open class VulcanApiClient @Inject constructor(
                     continue
                 }
                 val statBody = statRes.body.trim()
-                if (statBody.isBlank()) {
+                if (statBody.isBlank() || statBody == "null") {
                     succeededStats++
                     continue
                 }
@@ -863,6 +877,7 @@ open class VulcanApiClient @Inject constructor(
             if (subjArray.length() > 0 && succeededStats == 0 && failedStats > 0) {
                 return Result.failure(lastStatError ?: IOException("Nie udało się pobrać statystyk frekwencji z eduVULCAN."))
             }
+            if (failedStats > 0) return Result.failure(PartialAttendanceException(resultList, lastStatError))
 
             return Result.success(resultList)
         } catch (e: EduVulcanSessionExpiredException) {
@@ -1406,7 +1421,7 @@ open class VulcanApiClient @Inject constructor(
                 cookieStore.absorbSetCookies(res.headers("Set-Cookie"), currentUrl.toString())
                 val code = res.code
                 if (code == 429) {
-                    throw IOException("Serwer eduVULCAN chwilowo ograniczył liczbę zapytań (HTTP 429).")
+                    throw EduVulcanRateLimitedException("Serwer eduVULCAN chwilowo ograniczył liczbę zapytań (HTTP 429).")
                 }
                 if (code in 500..599) {
                     throw IOException("Serwer eduVULCAN jest chwilowo niedostępny (HTTP $code).")
@@ -1579,15 +1594,14 @@ open class VulcanApiClient @Inject constructor(
 
     private fun stripHtml(raw: String): String {
         if (raw.isBlank()) return ""
-        return raw
+        val withoutTags = raw
             .replace(Regex("(?i)<br\\s*/?>"), "\n")
             .replace(Regex("(?i)</(p|div|li|tr)>"), "\n")
             .replace(Regex("<[^>]+>"), "")
-            .replace("&nbsp;", " ")
-            .replace("&amp;", "&")
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&quot;", "\"")
+        // Encje w jednym przebiegu: edytor dziennika zapisuje też polskie znaki ("&oacute;"),
+        // a kolejne replace() zamieniały zapisane przez nauczyciela "&amp;lt;" na "<".
+        return org.jsoup.parser.Parser.unescapeEntities(withoutTags, false)
+            .replace('\u00a0', ' ')
             .replace(Regex("\\n{3,}"), "\n\n")
             .trim()
     }
@@ -1938,8 +1952,7 @@ open class VulcanApiClient @Inject constructor(
         if (clean.isBlank() || clean.equals("null", ignoreCase = true)) return null
         val formatters = listOf(
             DateTimeFormatter.ISO_LOCAL_DATE,
-            DateTimeFormatter.ofPattern("dd.MM.yyyy"),
-            DateTimeFormatter.ofPattern("d.MM.yyyy"),
+            DateTimeFormatter.ofPattern("d.M.yyyy"),
             DateTimeFormatter.ofPattern("yyyy/MM/dd")
         )
         for (fmt in formatters) {

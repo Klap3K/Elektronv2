@@ -545,7 +545,7 @@ class EduVulcanWebAuthenticator @Inject constructor(
                             if (t.indexOf('kup usług') !== -1 || t.indexOf('kup uslug') !== -1) return true;
                             if (t.indexOf('dodaj dostęp') !== -1 || t.indexOf('dodaj dostep') !== -1) return true;
                             if (t.indexOf('wyloguj') !== -1 || t.indexOf('zmień hasło') !== -1) return true;
-                            if (u.indexOf('/End/NieaktywnyUczen') !== -1) return true;
+                            if (u.indexOf('/end/nieaktywnyuczen') !== -1) return true;
                             if (u.indexOf('/logowanie') !== -1) return true;
                             if (u.indexOf('eduvulcan.pl/konto') !== -1) return true;
                             if (u.indexOf('dodaj-dostep') !== -1 || u.indexOf('sklep') !== -1 || u.indexOf('zakup') !== -1) return true;

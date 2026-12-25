@@ -446,7 +446,9 @@ class SyncCoordinator @Inject constructor(
                         pl.zse.bydgoszcz.elektron.domain.model.SubstitutionNotice.changedNotes(currentSubs, seenSubs, seenFingerprints)
                     if (classId != null) substitutionNotifier.notifyFresh(fresh)
                     val freshAnns = currentAnns.filter { it.id !in seenAnns }
-                    if (settings.notificationsAnnouncements.first() && freshAnns.isNotEmpty()) {
+                    // Bez zapisanych ogłoszeń (pierwsze pobranie się nie udało) nie ma z czym porównać -
+                    // całe archiwum ze strony szkoły wyglądałoby jak nowe.
+                    if (seenAnns.isNotEmpty() && settings.notificationsAnnouncements.first() && freshAnns.isNotEmpty()) {
                         freshAnns.take(5).forEach { sink.postAnnouncement(it) }
                     }
                 }

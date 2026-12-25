@@ -151,4 +151,12 @@ class LessonGroupsTest {
         assertFalse(LessonGroups.isReligion("wf"))
         assertFalse(LessonGroups.isReligion("j.angielski"))
     }
+
+    /** Szkoła zmienia czasem wielkość liter w skrócie; wybór grupy ma nadal działać. */
+    @Test
+    fun selectionSurvivesChangedLetterCase() {
+        val lessons = listOf(lesson(2, "Zaj.prakt-1/3", "Zaj.prakt-2/3"))
+        val out = LessonGroups.filter(lessons, mapOf("zaj.prakt" to "2/3"))
+        assertEquals(listOf("Zaj.prakt-2/3"), out.single().groups.map { it.subject })
+    }
 }

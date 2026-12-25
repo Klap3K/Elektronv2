@@ -143,4 +143,25 @@ class AttendanceThresholdCalculatorTest {
         assertFalse(bal.isBelowTarget)
         assertEquals("Brak zajęć", bal.shortSummary)
     }
+
+    /** Wzorzec na liczbach całkowitych: każdy próg procentowy z ustawień i każdy mały bilans godzin. */
+    @Test
+    fun balanceIsExactForEveryTargetPercent() {
+        for (target in 50..95) for (present in 0..40) for (absent in 0..40) {
+            if (present + absent == 0) continue
+            val balance = AttendanceThresholdCalculator.calculateBalance(present, absent, target)
+            val label = "$present/$absent, cel $target%"
+            fun meets(p: Int, a: Int) = 100 * p >= target * (p + a)
+            assertEquals(label, !meets(present, absent), balance.isBelowTarget)
+            if (balance.isBelowTarget) {
+                val needed = balance.recoveryNeededToTarget
+                assertTrue(label, meets(present + needed, absent))
+                assertFalse(label, meets(present + needed - 1, absent))
+            } else {
+                val missable = balance.maxMissableToTarget
+                assertTrue(label, meets(present, absent + missable))
+                assertFalse(label, meets(present, absent + missable + 1))
+            }
+        }
+    }
 }

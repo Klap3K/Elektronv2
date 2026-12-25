@@ -79,4 +79,23 @@ class ClassroomDutyTest {
         val res = ClassroomDuty.calculate(monday, studentNumber = 35, classSize = 30)
         assertNull(res.daysUntilDuty)
     }
+
+    @Test
+    fun weekendAfterOwnDutyWeekDoesNotAnnounceDutyOnMonday() {
+        val friday = LocalDate.of(2026, 10, 16)
+        val student = ClassroomDuty.calculate(friday, studentNumber = null, classSize = 30).currentDutyNumber1
+        val saturday = ClassroomDuty.calculate(friday.plusDays(1), student, classSize = 30)
+        val sunday = ClassroomDuty.calculate(friday.plusDays(2), student, classSize = 30)
+        // 30 osób po dwie na tydzień: następny dyżur za 15 tygodni.
+        assertEquals(14 * 7 + 2, saturday.daysUntilDuty)
+        assertEquals(14 * 7 + 1, sunday.daysUntilDuty)
+    }
+
+    @Test
+    fun weekendBeforeOwnDutyWeekCountsToMonday() {
+        val saturday = LocalDate.of(2026, 10, 17)
+        val next = ClassroomDuty.calculate(saturday.plusDays(2), studentNumber = null, classSize = 30).currentDutyNumber1
+        assertEquals(2, ClassroomDuty.calculate(saturday, next, classSize = 30).daysUntilDuty)
+        assertEquals(1, ClassroomDuty.calculate(saturday.plusDays(1), next, classSize = 30).daysUntilDuty)
+    }
 }

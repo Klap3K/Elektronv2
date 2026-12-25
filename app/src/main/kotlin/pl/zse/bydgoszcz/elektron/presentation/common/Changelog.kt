@@ -5,6 +5,12 @@ object Changelog {
     data class Entry(val versionCode: Int, val versionName: String, val items: List<String>)
 
     val entries: List<Entry> = listOf(
+        Entry(67, "2.4.1", listOf(
+            "Frekwencja podaje dokładną liczbę godzin do odrobienia. Przy częściowym pobraniu pozostałe przedmioty nie znikają.",
+            "Symulowane oceny należą do wybranego semestru. Oceny procentowe z powiadomień eduVULCAN zapisują się poprawnie.",
+            "Kalendarz iCal pomija odwołane wydarzenia i dobrze rozpoznaje kartkówki, sprawdziany oraz przeniesione terminy.",
+            "Poprawiliśmy dyżury w weekend, godziny własnych aktywności i powiadomienia o starych ogłoszeniach."
+        )),
         Entry(66, "2.4.0", listOf(
             "W planie tygodnia dotknij daty, aby zobaczyć lekcje. Odwołane zajęcia nie wydłużają dnia w podsumowaniu.",
             "W Dzienniku sprawdzisz oceny semestralne i roczne oraz ich średnie. Poprawiliśmy też import ocen z eduVULCAN.",

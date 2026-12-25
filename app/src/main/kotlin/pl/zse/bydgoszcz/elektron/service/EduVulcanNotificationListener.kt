@@ -21,11 +21,17 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import pl.zse.bydgoszcz.elektron.data.local.SchoolEventDao
 import pl.zse.bydgoszcz.elektron.data.local.SchoolEventEntity
+import pl.zse.bydgoszcz.elektron.data.repository.toDomain
+import pl.zse.bydgoszcz.elektron.data.repository.toEntity
+import pl.zse.bydgoszcz.elektron.domain.model.GradeCalculator
 import pl.zse.bydgoszcz.elektron.domain.model.SchoolEventType
+import pl.zse.bydgoszcz.elektron.domain.model.StudentGrade
 import pl.zse.bydgoszcz.elektron.domain.repository.AttendanceRepository
 import pl.zse.bydgoszcz.elektron.domain.repository.CalendarRepository
 import pl.zse.bydgoszcz.elektron.widget.WidgetUpdater
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -152,6 +158,9 @@ class EduVulcanNotificationListener : NotificationListenerService() {
         if (combined.isBlank()) return
 
         val lower = combined.lowercase(Locale.getDefault())
+        // Data powiadomienia, nie dzisiejsza: po ponownym podłączeniu usługi system podaje też
+        // wczorajsze, nadal widoczne powiadomienia - z datą "dziś" zapisywały się drugi raz.
+        val postedOn = Instant.ofEpochMilli(sbn.postTime).atZone(ZoneId.systemDefault()).toLocalDate()
 
         val entryPoint = runCatching {
             EntryPointAccessors.fromApplication(applicationContext, ListenerEntryPoint::class.java)
@@ -159,14 +168,7 @@ class EduVulcanNotificationListener : NotificationListenerService() {
 
         scope.launch {
             // 1. Sprawdź czy powiadomienie dotyczy sprawdzianu, kartkówki lub zadania domowego
-            val isExamOrQuiz = lower.contains("sprawdzian") ||
-                lower.contains("kartkówk") ||
-                lower.contains("kartkowk") ||
-                lower.contains("klasówk") ||
-                lower.contains("klasowk") ||
-                lower.contains("zadanie domowe") ||
-                lower.contains("terminarz") ||
-                lower.contains("test")
+            val isExamOrQuiz = EduVulcanNotificationParser.isExamOrHomework(combined)
 
             if (isExamOrQuiz) {
                 val eventType = when {
@@ -175,8 +177,8 @@ class EduVulcanNotificationListener : NotificationListenerService() {
                     else -> SchoolEventType.EXAM
                 }
 
-                val parsedDate = extractDateFromText(combined) ?: LocalDate.now().plusDays(1)
-                val parsedSubject = extractSubjectFromText(title, text)
+                val parsedDate = EduVulcanNotificationParser.date(combined, postedOn) ?: postedOn.plusDays(1)
+                val parsedSubject = EduVulcanNotificationParser.subject(title, text)
                 val eventTitle = title.ifBlank {
                     when (eventType) {
                         SchoolEventType.QUIZ -> "Kartkówka"
@@ -206,8 +208,10 @@ class EduVulcanNotificationListener : NotificationListenerService() {
             // 2. Jeśli powiadomienie dotyczy nowej oceny, frekwencji lub terminarza – zsynchronizuj dane z eduVULCAN
             val isGrade = lower.contains("ocen") || lower.contains("stopie")
             if (isGrade) {
-                extractGradeFromNotification(title, text)?.let { gradeEntity ->
-                    runCatching { entryPoint.gradeDao().upsert(gradeEntity) }
+                runCatching {
+                    val dao = entryPoint.gradeDao()
+                    val period = GradeCalculator.activePeriod(dao.getAll().map { it.toDomain() })
+                    EduVulcanNotificationParser.grade(title, text, postedOn, period)?.let { dao.upsert(it.toEntity()) }
                 }
             }
 
@@ -222,63 +226,60 @@ class EduVulcanNotificationListener : NotificationListenerService() {
             }
         }
     }
+}
 
-    private fun extractGradeFromNotification(title: String, body: String): pl.zse.bydgoszcz.elektron.data.local.GradeEntity? {
-        val combined = "$title $body"
-        val gradeMatch = Regex(
-            """(?:ocena|stopie[nń]|otrzymał[a]?\s+ocen[eę]|nowa\s+ocena)\s*[:\-]?\s*([1-6][+-]?|\d{1,3}%)""",
-            RegexOption.IGNORE_CASE
-        ).find(combined) ?: return null
-        val gradeValue = gradeMatch.groupValues[1].trim()
-        val subject = extractSubjectFromText(title, body) ?: "Przedmiot szkolny"
-        val todayStr = LocalDate.now().format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
-        return pl.zse.bydgoszcz.elektron.data.local.GradeEntity(
-            id = "notif_grade_${(subject + gradeValue + todayStr + body).hashCode()}",
+/** Odczyt danych z treści powiadomienia eduVULCAN (bez zależności od Androida). */
+internal object EduVulcanNotificationParser {
+
+    /** "test" tylko na początku wyrazu - "protest" to nie sprawdzian. */
+    private val EXAM_OR_HOMEWORK =
+        Regex("sprawdzian|kartk[óo]wk|klas[óo]wk|zadanie domowe|terminarz|(?<!\\p{L})test", RegexOption.IGNORE_CASE)
+
+    // Procent przed cyfrą, a cyfra bez dalszych cyfr: z "100%" i "10" wychodziła ocena 1.
+    private val GRADE = Regex(
+        """(?:ocen[aęy]|stopie[nń])\s*[:\-]?\s*(\d{1,3}%|[1-6][+-]?(?![\d%]|\.\d))""",
+        RegexOption.IGNORE_CASE
+    )
+    private val ISO_DATE = Regex("(\\d{4}-\\d{2}-\\d{2})")
+    private val DOT_DATE = Regex("(\\d{1,2}\\.\\d{1,2}\\.\\d{4})")
+    private val DOT_FORMAT = DateTimeFormatter.ofPattern("d.M.yyyy")
+    private val STORED_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy")
+
+    fun isExamOrHomework(text: String): Boolean = EXAM_OR_HOMEWORK.containsMatchIn(text)
+
+    /** Ocena z powiadomienia do czasu synchronizacji z dziennikiem; [period] - bieżący okres. */
+    fun grade(title: String, body: String, postedOn: LocalDate, period: Int): StudentGrade? {
+        val value = GRADE.find("$title $body")?.groupValues?.get(1) ?: return null
+        val subject = subject(title, body) ?: "Przedmiot szkolny"
+        val dateText = postedOn.format(STORED_FORMAT)
+        return StudentGrade(
+            id = "${StudentGrade.NOTIFICATION_ID_PREFIX}grade_${(subject + value + dateText + body).hashCode()}",
             subject = subject,
-            value = gradeValue,
-            weight = 1.0,
+            value = value,
             category = "Z powiadomienia eduVULCAN",
             description = body.takeIf { it.isNotBlank() },
-            teacher = null,
-            dateText = todayStr,
-            periodNumber = 1,
-            isActivePeriod = true,
-            isSuperseded = false,
-            apiSubjectAverage = null,
-            proposedGrade = null,
-            finalGrade = null,
+            dateText = dateText,
+            periodNumber = period,
             updatedAtEpochSeconds = System.currentTimeMillis() / 1000
         )
     }
 
-    private fun extractDateFromText(text: String): LocalDate? {
-        val isoRegex = Regex("(\\d{4}-\\d{2}-\\d{2})")
-        isoRegex.find(text)?.groupValues?.getOrNull(1)?.let { m ->
-            runCatching { return LocalDate.parse(m, DateTimeFormatter.ISO_LOCAL_DATE) }
-        }
-
-        val dotRegex = Regex("(\\d{1,2}\\.\\d{1,2}\\.\\d{4})")
-        dotRegex.find(text)?.groupValues?.getOrNull(1)?.let { m ->
-            for (pattern in listOf("dd.MM.yyyy", "d.MM.yyyy")) {
-                val d = runCatching { LocalDate.parse(m, DateTimeFormatter.ofPattern(pattern)) }.getOrNull()
-                if (d != null) return d
-            }
-        }
+    /** Data z treści; "jutro" i "dziś" liczone od dnia powiadomienia [postedOn]. */
+    fun date(text: String, postedOn: LocalDate): LocalDate? {
+        ISO_DATE.find(text)?.let { m -> runCatching { return LocalDate.parse(m.value) } }
+        DOT_DATE.find(text)?.let { m -> runCatching { return LocalDate.parse(m.value, DOT_FORMAT) } }
 
         val lower = text.lowercase(Locale.getDefault())
-        if (lower.contains("jutro")) return LocalDate.now().plusDays(1)
-        if (lower.contains("pojutrze")) return LocalDate.now().plusDays(2)
-        if (lower.contains("dzisiaj") || lower.contains("dziś")) return LocalDate.now()
+        if (lower.contains("jutro")) return postedOn.plusDays(1)
+        if (lower.contains("pojutrze")) return postedOn.plusDays(2)
+        if (lower.contains("dzisiaj") || lower.contains("dziś")) return postedOn
         return null
     }
 
-    private fun extractSubjectFromText(title: String, body: String): String? {
-        val combined = "$title: $body"
-        val afterColon = combined.substringAfter(":", "").trim()
-        if (afterColon.isNotBlank()) {
-            val candidate = afterColon.substringBefore("\n").substringBefore("(").substringBefore("-").trim()
-            if (candidate.length in 2..40) return candidate
-        }
-        return null
+    fun subject(title: String, body: String): String? {
+        val afterColon = "$title: $body".substringAfter(":", "").trim()
+        if (afterColon.isBlank()) return null
+        val candidate = afterColon.substringBefore("\n").substringBefore("(").substringBefore("-").trim()
+        return candidate.takeIf { it.length in 2..40 }
     }
 }

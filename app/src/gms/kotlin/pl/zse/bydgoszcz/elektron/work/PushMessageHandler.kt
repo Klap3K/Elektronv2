@@ -71,7 +71,9 @@ class PushMessageHandler @Inject constructor() {
             val seen = notificationsRepo.getSeenAnnouncementIds()
             if (id in seen) return@withNotifyLock
             sink.postAnnouncement(ann)
-            notificationsRepo.setSeenAnnouncementIds(seen + id)
+            // Pusta lista = pierwsza synchronizacja jeszcze się nie udała. Sam ten wpis sprawiłby,
+            // że uznałaby wszystkie starsze ogłoszenia za nowe.
+            if (seen.isNotEmpty()) notificationsRepo.setSeenAnnouncementIds(seen + id)
         }
     }
 
